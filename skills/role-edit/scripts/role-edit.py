@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# role-edit v1.7 — Edit existing 1C role rights in place
+# role-edit v1.12 — Edit existing 1C role rights in place
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import json
@@ -180,15 +180,19 @@ def _sg_find_v8project(start_dir):
 
 def _sg_get_edit_mode(cfg_dir):
     try:
-        pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(cfg_dir)
+        pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(os.path.abspath(cfg_dir))
         if not pj:
             return "deny"
         proj = json.loads(open(pj, encoding="utf-8-sig").read())
-        cfg_full = os.path.normcase(os.path.abspath(cfg_dir)).rstrip("\\/")
+        # configSrc — от каталога .v8-project.json, а не от рабочего каталога: иначе из подкаталога
+        # проекта база не сопоставляется и берётся правило проекта. Пути — настоящие (realpath):
+        # на macOS /var — ссылка на /private/var, и getcwd с путём аргумента иначе не совпадут.
+        proj_dir = os.path.dirname(pj)
+        cfg_full = os.path.normcase(os.path.realpath(cfg_dir)).rstrip("\\/")
         for db in proj.get("databases", []):
             src = db.get("configSrc")
             if src:
-                src_full = os.path.normcase(os.path.abspath(src)).rstrip("\\/")
+                src_full = os.path.normcase(os.path.realpath(os.path.join(proj_dir, src))).rstrip("\\/")
                 if cfg_full == src_full or cfg_full.startswith(src_full + os.sep):
                     if db.get("editingAllowedCheck"):
                         return db["editingAllowedCheck"]
@@ -687,16 +691,28 @@ PRESETS = {
 }
 
 
+# Регистр не важен: русский синоним или каноничное английское имя → каноничное английское.
+TYPE_ALIASES_CI = {k.lower(): v for k, v in TYPE_ALIASES.items()}
+for _alias_value in set(TYPE_ALIASES.values()):
+    TYPE_ALIASES_CI.setdefault(_alias_value.lower(), _alias_value)
+RIGHT_ALIASES_CI = {k.lower(): v for k, v in RIGHT_ALIASES.items()}
+for _right_value in set(RIGHT_ALIASES.values()):
+    RIGHT_ALIASES_CI.setdefault(_right_value.lower(), _right_value)
+
+
 def translate_object_name(name):
+    # Имя чередует тип и имя: Тип.Имя[.Тип.Имя...]. Переводим только позиции типа: иначе объект
+    # или реквизит с именем, совпадающим с русским типом («Документ», «Обработка»), уходит как
+    # Document/DataProcessor — узел не находится или пишется под чужим именем.
     parts = name.split('.')
     result = []
-    for p in parts:
-        result.append(TYPE_ALIASES.get(p, p))
+    for i, p in enumerate(parts):
+        result.append(TYPE_ALIASES_CI.get(p.lower(), p) if i % 2 == 0 else p)
     return '.'.join(result)
 
 
 def translate_right_name(name):
-    return RIGHT_ALIASES.get(name, name)
+    return RIGHT_ALIASES_CI.get(name.lower(), name)
 
 
 def get_object_type(object_name):
@@ -1151,10 +1167,10 @@ def validate_object_name(object_name):
 
 def resolve_preset(object_type, preset_name):
     preset = preset_name.lstrip('@')
-    if preset not in PRESETS:
+    if preset.lower() not in PRESETS:
         print(f"WARNING: Unknown preset '@{preset}'. Known: @view, @edit", file=sys.stderr)
         return []
-    type_map = PRESETS[preset]
+    type_map = PRESETS[preset.lower()]
     if object_type not in type_map:
         available = []
         for k in PRESETS:
@@ -1417,19 +1433,6 @@ def expand_self_closing(container, parent_indent):
     """If container is self-closing (no children, no text), add closing whitespace."""
     if len(container) == 0 and not (container.text and container.text.strip()):
         container.text = "\r\n" + parent_indent
-
-
-def import_fragment(xml_string, doc_root):
-    """Parse an XML fragment in the MD namespace context and return elements."""
-    wrapper = (
-        f'<_W xmlns="{MD_NS}" xmlns:xsi="{XSI_NS}" xmlns:v8="{V8_NS}" '
-        f'xmlns:xr="{XR_NS}" xmlns:xs="{XS_NS}">{xml_string}</_W>'
-    )
-    frag = etree.fromstring(wrapper.encode("utf-8"))
-    nodes = []
-    for child in frag:
-        nodes.append(child)
-    return nodes
 
 
 def parse_value_list(val, op_name):

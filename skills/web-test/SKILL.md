@@ -48,10 +48,25 @@ Read `.v8-project.json` from project root. Each database has `id` and optional `
 Construct URL as `http://localhost:8081/<id>` or use `webUrl` if set.
 Use `/web-publish` first if the database is not published.
 
-> **Отчёты и окружение (OpenCode).** Перед запуском выполни preflight навыка `1c-test` (`node <1c-test>/scripts/preflight.mjs [база]`): Playwright, Chromium, дисплей, доступность веб-клиента. Все артефакты — в `build/reports/web/`: регресс `test ... --format=allure --report-dir=build/reports/web/allure` (скриншоты и видео попадают туда же), JUnit — `node <1c-test>/scripts/allure-to-junit.mjs build/reports/web/allure build/reports/web/junit.xml`. Скриншот ошибки `exec`/`run` пишется в `$TMPDIR/web-test-error-shot.png` (путь — в поле `screenshot` ответа): скопируй его в `build/reports/web/`.
-> Текст ленты, HTML-поля и табличного документа лежит во фрейме: `getFormState().frameTexts` (или `readFrameText()`). Скриншот этого текста не заменяет. `"ok": true` на клике не проверяет надписи. В итог цитируй прочитанные строки. Не встраивай диагностический вывод в модуль конфигурации, чтобы прочитать форму.
+## Who logs in
+
+By default the session runs as the publication's user — pass nothing. To work as another infobase
+user, or when the publication has no user and 1C asks to log in, set `WEB_TEST_USER` (and
+`WEB_TEST_PASSWORD` unless it is empty) for `start` or `run`. The given user wins over the one in
+the publication. Explicit `--user=` / `--password=` still work and win per field; `--web` ignores
+the env pair.
+
+```bash
+WEB_TEST_USER="Иванов И.И." WEB_TEST_PASSWORD=secret node $RUN start <url>
+```
+
+A password may be a `secret://provider/ref` reference: pass it as is — the skill resolves it; any
+other string is the password.
+
+Take the password from the `.v8-project.json` entry with that `user`; no entry — ask the user.
 
 > **Отчёты и окружение (OpenCode).** Перед запуском выполни preflight навыка `1c-test` (`node <1c-test>/scripts/preflight.mjs [база]`): Playwright, Chromium, дисплей, доступность веб-клиента. Все артефакты — в `build/reports/web/`: регресс `test ... --format=allure --report-dir=build/reports/web/allure` (скриншоты и видео попадают туда же), JUnit — `node <1c-test>/scripts/allure-to-junit.mjs build/reports/web/allure build/reports/web/junit.xml`. Скриншот ошибки `exec`/`run` пишется в `$TMPDIR/web-test-error-shot.png` (путь — в поле `screenshot` ответа): скопируй его в `build/reports/web/`. На одну проверку смотри 1–2 скриншота, не пачку полноразмерных PNG: сначала текст и DOM. Цикл прогона в основном агенте не крути — его ведёт субагент `1c-tester`.
+> Текст ленты, HTML-поля и табличного документа лежит во фрейме: `getFormState().frameTexts` (или `readFrameText()`). Скриншот этого текста не заменяет. `"ok": true` на клике не проверяет надписи. В итог цитируй прочитанные строки. Не встраивай диагностический вывод в модуль конфигурации, чтобы прочитать форму.
 
 ## Execution modes
 
@@ -61,15 +76,26 @@ Use `/web-publish` first if the database is not published.
 
 ```bash
 node $RUN run <url> script.js   # exits when done, no session
+node $RUN run <url> script.js --timeout-min=10   # bound the script (default 30 min)
 ```
+
+The bound covers the script, not the 1C startup: `--timeout=<ms>`, `--timeout-min=<min>` or `WEB_TEST_EXEC_TIMEOUT_MS`. Exit code of `run`: `0` — ok, `1` — script error, `2` — timeout.
+
+### Slides-only video (no 1C)
+
+`node $RUN play <slides.mjs> --out=<file.mp4>` — a narrated video from a module of slide specs, no 1C connection; `node $RUN preview <slides.mjs>` — a PNG per step first; `node $RUN deck <slides.mjs> --out=<file.html>` — a live HTML presentation with manual steps. See [slides.md](slides.md).
+
+### Other web pages
+
+An adjacent web system next to 1C in one video, or a video of a web product without 1C (`start <url> --web`) — `web.open`, `setActiveContext`, `web.highlight` / `web.mask`. See [web-pages.md](web-pages.md).
 
 ### Interactive mode (step-by-step development)
 
 ```bash
-# 1. Open the session once. `open` starts the browser server as a separate background process,
-#    waits until 1C is loaded and returns JSON — run it as an ordinary shell call (no background
-#    flag, no polling). Calling `open` again with the same URL returns the live session.
-node $RUN open <url>
+# 1. Start session in the background — `start` stays running as the server, so don't wait on
+#    its stdout. Poll `status` instead: it exits 0 only once the session is loaded and live.
+node $RUN start <url>            # run_in_background=true
+for i in {1..60}; do node $RUN status >/dev/null 2>&1 && break; sleep 2; done   # exit 0 = ready
 
 # 2. Execute scripts against running session
 cat <<'SCRIPT' | node $RUN exec -
@@ -80,8 +106,9 @@ SCRIPT
 # 2b. Execute without video recording (for debugging/testing)
 cat script.js | node $RUN exec - --no-record
 
-# 2c. Override exec HTTP timeout (default 30 min). Use for long scripts
-#     such as multi-block recordings + addNarration.
+# 2c. Timeout for one exec call (default 30 min). Use for long scripts
+#     such as multi-block recordings + addNarration. On timeout the script keeps
+#     running and the session stays busy until it ends.
 cat script.js | node $RUN exec - --timeout-min=120
 cat script.js | node $RUN exec - --timeout=7200000
 WEB_TEST_EXEC_TIMEOUT_MS=7200000 node $RUN exec script.js
@@ -93,7 +120,48 @@ node $RUN shot result.png
 node $RUN stop
 ```
 
-**Session lifetime (OpenCode).** The OpenCode shell can end the processes of a call when the call returns (and does at its 2-minute timeout), so `start` run as an ordinary call dies together with the browser. `open` detaches the server, so the same browser and the same 1C seance serve every following `exec`/`shot` — across shell calls, without `background: true`. Do not close the session between steps and do not run `stop` + `open` to "refresh" it; if something looks stuck, use `closeForm()` or `getFormState()`. `exec` without a session fails with "No active session" — then call `open` again. The session closes itself after `WEB_TEST_IDLE_MIN` minutes without requests (default 30; `--idle-min=N` for `open`, 0 — never); a running `exec` is never cut. A different URL in `open` closes the old session and opens the new one. The session is per OS user: its file (port and token) is in the user's temp directory, and the server answers only requests with that token, so other users of an RDP server cannot reach your browser. On Windows PowerShell there is no `<<` heredoc: write the script to a file and run `node $RUN exec step.js`. `start` (foreground server) still works for a shell with `background: true`.
+`start` is a **background tool call** (it stays running as the server), not a line in a shell
+script. Use `exec`/`shot`/`stop` from other shells.
+
+### Parallel sessions
+
+A single task can keep using the name-less session: `start`/`exec`/`stop` work as before (session
+`default`). For parallel tasks, give each a name and pass the same `--session=<name>` to every
+command. Names are short ASCII tokens: letters, digits, `.`, `_`, `-` (max 64).
+
+`start` is a **background tool call**, not a line in a shell script: it stays running as the server.
+Run it with `run_in_background=true` and do not wait for its stdout:
+
+```bash
+node $RUN start <url> --session=orders      # run_in_background=true
+```
+
+Then, in separate shell calls, wait for readiness, execute the script, take a shot and stop:
+
+```bash
+for i in {1..60}; do node $RUN status --session=orders >/dev/null 2>&1 && break; sleep 2; done
+cat <<'SCRIPT' | node $RUN exec - --session=orders
+console.log(await getFormState());
+SCRIPT
+node $RUN shot result.png --session=orders
+node $RUN stop --session=orders
+```
+
+Run these calls in the skill shell where `$RUN` is set; do not save the block as a standalone
+script. A file form (`exec script.js --session=orders`) takes the script path, not the session;
+`exec -` reads the script from stdin. `sessions` lists live ones:
+
+```bash
+node $RUN sessions                          # live sessions: session, url, cwd
+```
+
+Pass the same `--session` to `status`/`exec`/`shot`/`stop`; without it the command means `default`,
+which may be another task's session. `start` fails if the name is already live — choose another.
+Stop only a session you started. `run` and `test` take no `--session`.
+
+Use a name unique to this task. If `start` exits, read its output instead of polling.
+
+Clipboard writes are serialized across sessions on this machine; parallel field fills are safe.
 
 ### Writing exec scripts
 
@@ -114,6 +182,7 @@ await navigateSection('Продажи');
 
 #### `openCommand(name)` → form state
 Open a command from the function panel (fuzzy). Returns form state of the opened form.
+1C closes the function panel once a command opens a form: before the next command of the section call `navigateSection` again (it toggles the panel — called on an open panel it hides it).
 ```js
 const form = await openCommand('Заказы клиентов');
 ```
@@ -143,7 +212,7 @@ Returns current form structure. This is the primary way to understand what's on 
 
 **form** — active form number, or `null` when no form is open (desktop).
 
-**formCount** — number of open forms. Use this to know how many windows are stacked. `0` means desktop.
+**formCount** — number of open forms.
 
 **openForms** — array of all open form numbers (e.g. `[0, 1]`). Works even when the open-windows tab bar is hidden in 1C settings.
 
@@ -175,6 +244,8 @@ await clickElement(r.clicked.group, { expand: false });      // stable key — s
 
 **table** — backward-compatible alias for the first grid: `{ present, columns, rowCount }`.
 
+**htmlFields** — HTML document fields on screen: `[{ name, label? }]`. Enter one with `getHtmlFrame()`. A field on an inactive page, in a collapsed group or hidden by the form is not listed until shown.
+
 **reportSettings** — for DCS reports: human-readable filter settings instead of raw technical names:
 ```js
 const form = await getFormState();
@@ -189,6 +260,15 @@ const form = await getFormState();
 **confirmation** — if present, a Yes/No dialog is shown. Call `clickElement('Да')` or `clickElement('Нет')`.
 
 **errors.stateText** — array of SpreadsheetDocument state messages (e.g. `"Не установлено значение параметра \"X\""`, `"Отчет не сформирован..."`, `"Изменились настройки..."`). Present when the report area shows an info bar instead of data. The same info bar carries `"Поиск..."` while a list is still searching — actions do not return while it is up, so a filtered list never hands you the previous rows.
+
+#### `getHtmlFrame(name?)` → Playwright FrameLocator
+Entry into an HTML document field (its HTML or React app) of the active form, by field name or title from `htmlFields`. `name` may be omitted when the form shows one HTML field. Inside the frame the page is the application's own — work with it in plain Playwright:
+```js
+const app = await getHtmlFrame('Чат');
+await app.getByTestId('chat-message').filter({ visible: true }).fill('text');  // hidden duplicates
+await app.getByRole('button', { name: 'Отправить' }).click();
+```
+Throws (with the list of fields) when the name is unknown, when several fields are shown and no name is given, or when the field is not visible yet — open its page or expand its group first. Raw Playwright actions don't auto-detect 1C errors: after one that calls the 1C server, check `getFormState().errors`. Don't keep using a frame after a modal window opened over the form — clicks would land on the modal.
 
 ### Reading data
 
@@ -282,7 +362,7 @@ Sections + all open tabs.
 
 **Return shape convention.** All action functions return a **flat form state** (same shape as `getFormState()`) with action-specific extras: `clicked`, `focused`, `selected`, `filled`, `notFilled`, `closed`, `opened`, `navigated`, `deleted`, `filtered`, `unfiltered`. Errors always sit at the top level under `.errors` (when present) — the exec-wrapper automatically throws on `.errors.modal` / `.errors.balloon`.
 
-#### `clickElement(text, { dblclick?, table?, expand?, modifier?, scroll? })` → form state
+#### `clickElement(text, { dblclick?, table?, expand?, modifier?, scroll?, file? })` → form state
 Click button, hyperlink, tab, navigation panel link, or grid row (fuzzy match).
 
 **Disabled controls throw.** `clickElement`, `fillFields`, and `selectValue` throw `"X" is disabled` on an unavailable control instead of reporting a fake success — check `getFormState().buttons[].disabled` / `fields[].disabled` first.
@@ -305,6 +385,11 @@ Click button, hyperlink, tab, navigation panel link, or grid row (fuzzy match).
   ```js
   await clickElement('ИСУ ФХД');                      // select row
   await clickElement('ИСУ ФХД', { expand: true });    // expand/collapse
+  ```
+- **Choose a file or folder** with `file`: for a button that opens a file selection dialog («Добавить из файла...», «Загрузить»), clicks it and picks the path in whatever dialog appears — the 1C «Выбор файлов» window, or (Windows) the native file/folder dialog of the 1C file system extension. A folder can be chosen only in the native dialog. Returns `file: { path, via: 'html' | 'native' }`; throws if the path is missing or no dialog appears within `timeout` (default 10 s):
+  ```js
+  await clickElement('Добавить из файла...', { file: 'build/МоёРасширение.cfe' });
+  await clickElement('Выбрать каталог', { file: 'C:/Exchange/out' });
   ```
 - **Focus a field** (last resort, when no `table` given): if `text` matches no clickable control but matches a form field's name/label, clicks the input to focus it **without changing its value**. Returns `focused: { field, id, ok }` (`ok: false` if the field couldn't take focus). Use it to drive focus-dependent keys:
   ```js
@@ -478,16 +563,17 @@ Clear filters. Without arguments clears all, with `{ field }` clears specific ba
 #### `getPage()` → Playwright Page (raw, for advanced scripting)
 #### `startRecording(path, opts?)` / `stopRecording()` → MP4 video recording (`{ force: true }` to restart if already recording)
 #### `showCaption(text, opts?)` / `hideCaption()` → text overlay on page
-#### `showTitleSlide(text, opts?)` / `hideTitleSlide()` → full-screen title card (intro/outro)
+#### `speak(text, opts?)` → one narrated phrase; `await v.at(word)` — act on its words ([recording.md](recording.md))
+#### `showSlide(spec, tts?)` / `hideSlide()` / `prepareSlides(specs, tts?)` → animated slides: title and closing cards ([recording.md](recording.md)), presentation inserts ([slides.md](slides.md)); a slides-only video without 1C — `run.mjs play` / `preview` ([slides.md](slides.md))
 #### `isRecording()` → boolean
 #### `setHighlight(on)` / `isHighlightMode()` → auto-highlight mode for video
 #### `highlight(text)` / `unhighlight()` → manual element highlighting (error lists available elements)
-#### `addNarration(videoPath, opts?)` → narrated MP4 with TTS voiceover
+#### `addNarration(videoPath, opts?)` → narrated MP4 with TTS voiceover (and background music: `{ music: 'bright' }`)
+#### `withMusic(music, fn)` → background music while `fn` runs (long actions without speech); a slide takes `music` too
 #### `getCaptions()` → caption timestamps from last recording
 
 See [recording.md](recording.md) for setup (ffmpeg), highlight mode, TTS narration, API details, and examples.
-If `.v8-project.json` has `ffmpegPath`, pass it to `startRecording({ ffmpegPath })`.
-If `.v8-project.json` has `tts` config, pass it to `addNarration()` (provider, voice, apiKey).
+`ffmpegPath` and `tts` from `.v8-project.json` are picked up automatically (recording, slides, `addNarration`); pass options only to override them.
 
 ## Common patterns
 
@@ -610,7 +696,14 @@ await page.keyboard.press('F8');  // example: create new item in focused referen
 
 On error (auto-screenshot taken):
 ```json
-{ "ok": false, "error": "Element not found", "output": "...", "screenshot": "<$TMPDIR>/web-test-error-shot.png", "elapsed": 1.5 }
+{ "ok": false, "error": "Element not found", "output": "...", "screenshot": "<project>/.web-test-state/error-shots/error-default-1-script.png", "elapsed": 1.5 }
+```
+
+The `screenshot` field carries the path; use it.
+
+On `run` timeout:
+```json
+{ "ok": false, "error": "Script timed out after 600000ms (--timeout)", "output": "...", "timedOut": true, "elapsed": 600.1 }
 ```
 
 ## Avoiding loops
@@ -625,7 +718,7 @@ On error (auto-screenshot taken):
 - **Headed mode** — 1C requires visible browser, no headless
 - **Startup time** — 1C loads 30-60s on initial connect (built into `start`)
 - **Fuzzy matching** — all name lookups: exact > startsWith > includes
-- **Clipboard paste** — all text fields filled via Ctrl+V (triggers 1C events properly). The OS clipboard is automatically saved before each action and restored after, so a local user's clipboard survives a test run. Opt out with `--no-preserve-clipboard` (any command), `WEB_TEST_PRESERVE_CLIPBOARD=0` env, or `preserveClipboard: false` in `webtest.config.mjs`
+- **Clipboard paste** — all text fields filled via Ctrl+V (triggers 1C events properly). The OS clipboard is automatically saved before each action and restored after, so a local user's clipboard survives a test run. Opt out with `--no-preserve-clipboard` (any command), `WEB_TEST_PRESERVE_CLIPBOARD=0` env, or `preserveClipboard: false` in `webtest.config.mjs`. Pastes are serialized across parallel sessions.
 - **Cyrillic in bash** — use `cat <<'SCRIPT' | node $RUN exec -` to avoid escaping issues
 - **Non-breaking spaces** — 1C uses `\u00a0` instead of regular spaces. All matching is normalized internally
 - **Section panel display** — `navigateSection()` works with any panel position (side, top) but requires "Picture and text" or "Text" display mode. Icon-only mode is not supported — API cannot read section names from icons alone
