@@ -1,4 +1,4 @@
-﻿# skd-validate v1.7 — Validate 1C DCS structure
+﻿# skd-validate v1.11 — Validate 1C DCS structure
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 [CmdletBinding(PositionalBinding=$false)]
 param(
@@ -26,7 +26,7 @@ $ErrorActionPreference = "Stop"
 # --- Resolve path ---
 
 if (-not [System.IO.Path]::IsPathRooted($TemplatePath)) {
-	$TemplatePath = Join-Path (Get-Location).Path $TemplatePath
+	$TemplatePath = Join-Path (Get-Location).ProviderPath $TemplatePath
 }
 # A: Directory → Ext/Template.xml
 if (Test-Path $TemplatePath -PathType Container) {
@@ -53,7 +53,7 @@ if (-not (Test-Path $TemplatePath)) {
 	exit 1
 }
 
-$resolvedPath = (Resolve-Path $TemplatePath).Path
+$resolvedPath = (Resolve-Path $TemplatePath).ProviderPath
 $fileName = [System.IO.Path]::GetFileName($resolvedPath)
 
 # --- Output infrastructure ---
@@ -101,6 +101,7 @@ $finalize = {
 	} else {
 		Out-Line ""
 		$note = if ($script:xsdNote) { "; $($script:xsdNote)" } else { "" }
+		if ($script:stopped -and $script:errors -ge $MaxErrors) { Out-Line "Stopped after $MaxErrors errors. Fix and re-run." }
 		Out-Line "=== Result: $($script:errors) errors, $($script:warnings) warnings ($checks checks$note) ==="
 		$result = $script:output.ToString()
 	}
@@ -110,6 +111,79 @@ $finalize = {
 		$utf8Bom = New-Object System.Text.UTF8Encoding $true
 		[System.IO.File]::WriteAllText($OutFile, $result, $utf8Bom)
 		Write-Host "Written to: $OutFile"
+	}
+}
+
+# Чужой файл → подсказка правильного валидатора. Общий эталон (семья foreign_validator_hint);
+# тело копируется во все *-validate без изменений. Возвращает $null, если корень не распознан
+# или неоднозначен (Configuration без маркеров или с обоими наборами).
+function Get-ForeignValidatorHint($Root, $Path) {
+	if (-not $Root) { return $null }
+	$mdNs = "http://v8.1c.ru/8.3/MDClasses"
+	$mxNs = "http://v8.1c.ru/8.2/data/spreadsheet"
+	$mxDocNs = "http://v8.1c.ru/spreadsheet/document"
+	$typeHints = @{
+		"ExternalDataProcessor" = @("an external data processor", "epf-validate")
+		"ExternalReport"        = @("an external report", "erf-validate")
+		"Subsystem"             = @("a subsystem", "subsystem-validate")
+		"XDTOPackage"           = @("an XDTO package", "xdto-validate")
+	}
+	$rootHints = @{
+		"Form"                  = @("a managed form", "form-validate")
+		"Rights"                = @("a role", "role-validate")
+		"CommandInterface"      = @("a command interface", "interface-validate")
+		"DataCompositionSchema" = @("a data composition schema", "skd-validate")
+	}
+	$rootName = $Root.LocalName
+	$rootNs = $Root.NamespaceURI
+	$family = $null
+	$skill = $null
+	if ($rootName -eq "MetaDataObject" -and $rootNs -eq $mdNs) {
+		$typeNodes = @()
+		foreach ($c in $Root.ChildNodes) {
+			if ($c.NodeType -eq 'Element' -and $c.NamespaceURI -eq $mdNs) { $typeNodes += $c }
+		}
+		if ($typeNodes.Count -ne 1) { return $null }
+		$typeName = $typeNodes[0].LocalName
+		if ($typeName -eq "Configuration") {
+			$props = $null
+			foreach ($c in $typeNodes[0].ChildNodes) {
+				if ($c.NodeType -eq 'Element' -and $c.LocalName -ceq "Properties" -and $c.NamespaceURI -eq $mdNs) { $props = $c; break }
+			}
+			$hasExt = $false
+			$hasBase = $false
+			if ($props) {
+				foreach ($p in $props.ChildNodes) {
+					if ($p.NodeType -ne 'Element') { continue }
+					if ($p.LocalName -ceq "ObjectBelonging" -or $p.LocalName -ceq "ConfigurationExtensionPurpose") { $hasExt = $true }
+					if ($p.LocalName -ceq "CompatibilityMode" -or $p.LocalName -ceq "DataLockControlMode" -or $p.LocalName -ceq "ObjectAutonumerationMode") { $hasBase = $true }
+				}
+			}
+			if ($hasExt -and -not $hasBase) { $family = "a configuration extension root"; $skill = "cfe-validate" }
+			elseif ($hasBase -and -not $hasExt) { $family = "a configuration root"; $skill = "cf-validate" }
+			else { return $null }
+		} elseif ($typeHints.ContainsKey($typeName)) {
+			$family = $typeHints[$typeName][0]
+			$skill = $typeHints[$typeName][1]
+		} else {
+			$family = "a metadata object"
+			$skill = "meta-validate"
+		}
+	} elseif ((($rootName -ceq "document") -and ($rootNs -eq $mxNs)) -or (($rootName -ceq "SpreadsheetDocument") -and ($rootNs -eq $mxDocNs))) {
+		$family = "a spreadsheet document"
+		$skill = "mxl-validate"
+	} elseif ($rootHints.ContainsKey($rootName)) {
+		$family = $rootHints[$rootName][0]
+		$skill = $rootHints[$rootName][1]
+	} else {
+		return $null
+	}
+	$invoke = if ($Path) { "use /$skill `"$Path`"" } else { "use /$skill" }
+	return [pscustomobject]@{
+		Family  = $family
+		Skill   = $skill
+		Error   = "1. Wrong validator: this is $family — $invoke"
+		Warning = "1. Wrong validator: this is $family — $invoke; only the basic structure was checked here"
 	}
 }
 
@@ -150,6 +224,13 @@ $ns.AddNamespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
 $ns.AddNamespace("dcsat", "http://v8.1c.ru/8.1/data-composition-system/area-template")
 
 $root = $xmlDoc.DocumentElement
+
+$foreignHint = Get-ForeignValidatorHint $root $resolvedPath
+if ($foreignHint -and $foreignHint.Skill -ne "skd-validate") {
+	Report-Error $foreignHint.Error
+	& $finalize
+	exit 1
+}
 
 # --- 3. Root element checks ---
 
@@ -1038,7 +1119,7 @@ function Test-XsdVersionDir([string]$dir) {
 # от текущего каталога; xsdPath из него, иначе .v8-xsd рядом с ним. Нет проекта — нет схем.
 function Resolve-XsdRoot([string]$templateDir) {
 	$pj = Find-V8Project $templateDir
-	if (-not $pj) { $pj = Find-V8Project (Get-Location).Path }
+	if (-not $pj) { $pj = Find-V8Project (Get-Location).ProviderPath }
 	if (-not $pj) { return $null }
 	$pjDir = [System.IO.Path]::GetDirectoryName($pj)
 	$rel = ".v8-xsd"

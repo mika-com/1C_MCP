@@ -1,4 +1,4 @@
-﻿# meta-info v1.15 — Compact summary of 1C metadata object
+﻿# meta-info v1.18 — Compact summary of 1C metadata object
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 [CmdletBinding(PositionalBinding=$false)]
 param(
@@ -20,14 +20,16 @@ try {
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+if ($Offset -lt 0) { $Offset = 0 }
 
 # --- Output helper (always collect, paginate at the end) ---
 $script:lines = @()
 function Out([string]$text) { $script:lines += $text }
 
 # --- Resolve path ---
+$rawObjectPath = $ObjectPath
 if (-not [System.IO.Path]::IsPathRooted($ObjectPath)) {
-	$ObjectPath = Join-Path (Get-Location).Path $ObjectPath
+	$ObjectPath = Join-Path (Get-Location).ProviderPath $ObjectPath
 }
 
 # Directory -> find XML inside or as sibling
@@ -360,16 +362,22 @@ function Format-Type($typeNode) {
 function Format-SingleType([string]$raw, $parentNode) {
 	switch -Wildcard ($raw) {
 		"xs:string" {
+			# Параметры всегда явно: без квалификаторов платформа читает строку как неограниченную.
 			$sq = $parentNode.SelectSingleNode("v8:StringQualifiers/v8:Length", $ns)
-			$len = if ($sq) { $sq.InnerText } else { "" }
-			if ($len) { return "Строка($len)" } else { return "Строка" }
+			$al = $parentNode.SelectSingleNode("v8:StringQualifiers/v8:AllowedLength", $ns)
+			$len = if ($sq) { $sq.InnerText } else { "0" }
+			if ($al -and $al.InnerText -eq 'Fixed') { return "Строка($len,fixed)" }
+			return "Строка($len)"
 		}
 		"xs:decimal" {
+			# Параметры всегда явно: без квалификаторов платформа читает число как 0,0.
 			$dg = $parentNode.SelectSingleNode("v8:NumberQualifiers/v8:Digits", $ns)
 			$fr = $parentNode.SelectSingleNode("v8:NumberQualifiers/v8:FractionDigits", $ns)
-			$d = if ($dg) { $dg.InnerText } else { "" }
+			$sg = $parentNode.SelectSingleNode("v8:NumberQualifiers/v8:AllowedSign", $ns)
+			$d = if ($dg) { $dg.InnerText } else { "0" }
 			$f = if ($fr) { $fr.InnerText } else { "0" }
-			if ($d) { return "Число($d,$f)" } else { return "Число" }
+			if ($sg -and $sg.InnerText -eq 'Nonnegative') { return "Число($d,$f,nonneg)" }
+			return "Число($d,$f)"
 		}
 		"xs:boolean" { return "Булево" }
 		"xs:dateTime" {
@@ -1743,6 +1751,32 @@ if ($Mode -ne "brief" -and $script:typeSetGlossary.Count -gt 0) {
 }
 
 # --- Pagination and output ---
+# --- Paging footer: line range + ready next-page command ---
+function Format-PagingCommand([object[]]$pairs) {
+	$parts = @()
+	for ($i = 0; $i + 1 -lt $pairs.Count; $i += 2) {
+		$name = [string]$pairs[$i]
+		$value = $pairs[$i + 1]
+		if ($null -eq $value -or ($value -is [string] -and $value -eq '')) { continue }
+		if ($value -is [bool]) { if ($value) { $parts += $name }; continue }
+		$s = [string]$value
+		if ($s.StartsWith('-') -or $s -notmatch '^[\w./:-]+$') {
+			$s = "'" + ($s -replace "'", "''") + "'"
+		}
+		$parts += "$name $s"
+	}
+	return ($parts -join ' ')
+}
+function Get-PagingFooter([int]$total, [int]$offset, [int]$end, [string]$command) {
+	$limit = $end - $offset
+	$nextEnd = [Math]::Min($end + $limit, $total)
+	return @(
+		"",
+		"[TRUNCATED] Showing lines $($offset + 1)-$end of $total ($($total - $end) more).",
+		"NEXT PAGE (lines $($end + 1)-$nextEnd): $command"
+	)
+}
+
 $totalLines = $script:lines.Count
 $outLines = $script:lines
 
@@ -1756,15 +1790,15 @@ if ($Offset -gt 0) {
 
 if ($Limit -gt 0 -and $outLines.Count -gt $Limit) {
 	$shown = $outLines[0..($Limit - 1)]
-	$remaining = $totalLines - $Offset - $Limit
-	$shown += ""
-	$shown += "[ОБРЕЗАНО] Показано $Limit из $totalLines строк. Используйте -Offset $($Offset + $Limit) для продолжения."
+	$end = $Offset + $Limit
+	$pagingCmd = '/meta-info ' + (Format-PagingCommand @('-ObjectPath', $rawObjectPath, '-Mode', $Mode, '-Name', $Name, '-Limit', $Limit, '-Offset', $end, '-OutFile', $OutFile))
+	$shown += Get-PagingFooter $totalLines $Offset $end $pagingCmd
 	$outLines = $shown
 }
 
 if ($OutFile) {
 	if (-not [System.IO.Path]::IsPathRooted($OutFile)) {
-		$OutFile = Join-Path (Get-Location).Path $OutFile
+		$OutFile = Join-Path (Get-Location).ProviderPath $OutFile
 	}
 	$utf8 = New-Object System.Text.UTF8Encoding($true)
 	[System.IO.File]::WriteAllLines($OutFile, $outLines, $utf8)

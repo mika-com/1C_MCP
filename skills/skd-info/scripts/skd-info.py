@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# skd-info v1.12 — Analyze 1C DCS structure
+# skd-info v1.17 — Analyze 1C DCS structure
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 
 import argparse
@@ -98,7 +98,10 @@ def get_compact_type(value_type_node):
         elif raw == "xs:boolean":
             types.append("Boolean")
         elif raw == "xs:dateTime":
-            types.append("DateTime")
+            # Состав даты — из DateFractions; без квалификатора платформа читает DateTime
+            df = value_type_node.find("v8:DateQualifiers/v8:DateFractions", NSMAP)
+            frac = (df.text or "").strip() if df is not None else ""
+            types.append("Date" if frac == "Date" else ("Time" if frac == "Time" else "DateTime"))
         elif raw == "v8:StandardPeriod":
             types.append("StandardPeriod")
         elif raw == "v8:StandardBeginningDate":
@@ -370,6 +373,34 @@ def get_support_status_for_path(target_path):
         return "не на поддержке"
 
 
+# ── Paging footer: line range + ready next-page command ──
+
+def format_paging_command(pairs):
+    parts = []
+    for i in range(0, len(pairs), 2):
+        name, value = pairs[i], pairs[i + 1]
+        if value is None or value is False or (isinstance(value, str) and value == ""):
+            continue
+        if value is True:
+            parts.append(name)
+            continue
+        s = str(value)
+        if s.startswith("-") or not all(c.isalnum() or c in "._/:-" for c in s):
+            s = "'" + s.replace("'", "'\\''") + "'"
+        parts.append(f"{name} {s}")
+    return " ".join(parts)
+
+
+def paging_footer(total, offset, end, command):
+    limit = end - offset
+    next_end = min(end + limit, total)
+    return [
+        "",
+        f"[TRUNCATED] Showing lines {offset + 1}-{end} of {total} ({total - end} more).",
+        f"NEXT PAGE (lines {end + 1}-{next_end}): {command}",
+    ]
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -385,6 +416,8 @@ def main():
     parser.add_argument("-OutFile", default=None)
     parser.add_argument("-Raw", action="store_true")
     args = ci_parse_args(parser)
+    args.Offset = max(0, args.Offset)
+    raw_flags = [a.lower() for a in sys.argv[1:]]
 
     # --- Resolve path ---
     original_path = args.TemplatePath
@@ -1298,14 +1331,20 @@ def main():
                         lines.append(f"  {f}")
 
                 # Data parameters
-                data_params = settings.findall("dcsset:dataParameters/dcsset:item", NSMAP)
+                data_params = settings.findall("dcsset:dataParameters/dcscor:item", NSMAP)
                 if data_params:
                     dp_strs = []
                     for dp in data_params:
                         dp_param = dp.find("dcscor:parameter", NSMAP)
-                        dp_val = dp.find("dcscor:value", NSMAP)
-                        if dp_param is not None and dp_val is not None:
-                            dp_strs.append(f'{(dp_param.text or "")}="{(dp_val.text or "")}"')
+                        dp_vals = dp.findall("dcscor:value", NSMAP)
+                        if dp_param is not None and dp_vals:
+                            # Стандартный период — по варианту; список значений — в квадратных скобках
+                            vs = []
+                            for v in dp_vals:
+                                var = v.find("v8:variant", NSMAP)
+                                vs.append('"%s"' % (var.text or "") if var is not None else '"%s"' % "".join(v.itertext()))
+                            v_text = "[" + ", ".join(vs) + "]" if len(vs) > 1 else vs[0]
+                            dp_strs.append(f'{(dp_param.text or "")}={v_text}')
                     if dp_strs:
                         lines.append("")
                         lines.append("DataParams: " + ", ".join(dp_strs))
@@ -1817,8 +1856,28 @@ def main():
 
     result = lines
     total_lines = len(result)
+    if args.Raw:
+        if ("-limit" in raw_flags and args.Limit != 0) or ("-offset" in raw_flags and args.Offset != 0):
+            print("[WARN] -Limit/-Offset ignored with -Raw: full raw output is written.", file=sys.stderr)
 
-    # OutFile
+    # Pagination
+    if not args.Raw and args.Offset > 0:
+        if args.Offset >= total_lines:
+            print(f"[INFO] Offset {args.Offset} exceeds total lines ({total_lines}). Nothing to show.")
+            sys.exit(0)
+        result = result[args.Offset:]
+
+    page = result
+    if not args.Raw and args.Limit > 0 and len(page) > args.Limit:
+        shown = page[:args.Limit]
+        end = args.Offset + args.Limit
+        paging_cmd = "/skd-info " + format_paging_command([
+            "-TemplatePath", args.TemplatePath, "-Mode", args.Mode, "-Name", args.Name,
+            "-Batch", args.Batch if args.Batch > 0 else "", "-Limit", args.Limit,
+            "-Offset", end, "-Raw", bool(args.Raw), "-OutFile", args.OutFile,
+        ])
+        page = shown + paging_footer(total_lines, args.Offset, end, paging_cmd)
+
     if args.OutFile:
         out_path = args.OutFile
         if not os.path.isabs(out_path):
@@ -1827,25 +1886,10 @@ def main():
             # Хвостовой перевод строки — как у PS-порта (WriteAllLines его добавляет).
             # Это текстовый отчёт, а не XML метаданных: канон Конфигуратора сюда не
             # относится, важен лишь паритет портов.
-            fh.write("\n".join(result) + "\n")
-        print(f"Written {total_lines} lines to {args.OutFile}")
-        sys.exit(0)
-
-    # Pagination
-    if args.Offset > 0:
-        if args.Offset >= total_lines:
-            print(f"[INFO] Offset {args.Offset} exceeds total lines ({total_lines}). Nothing to show.")
-            sys.exit(0)
-        result = result[args.Offset:]
-
-    if not args.Raw and len(result) > args.Limit:
-        shown = result[:args.Limit]
-        for line in shown:
-            print(line)
-        print("")
-        print(f"[TRUNCATED] Shown {args.Limit} of {total_lines} lines. Use -Offset {args.Offset + args.Limit} to continue.")
+            fh.write("\n".join(page) + "\n")
+        print(f"Written {len(page)} lines to {args.OutFile}")
     else:
-        for line in result:
+        for line in page:
             print(line)
 
 

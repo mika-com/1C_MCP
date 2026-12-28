@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# subsystem-edit v1.25 — Edit existing 1C subsystem XML (+тип Bot; cfe-diff/cfe-borrow: недостающие типы)
+# subsystem-edit v1.31 — Edit existing 1C subsystem XML (+тип Bot; cfe-diff/cfe-borrow: недостающие типы)
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 
 import argparse
@@ -182,15 +182,19 @@ def _sg_find_v8project(start_dir):
 
 def _sg_get_edit_mode(cfg_dir):
     try:
-        pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(cfg_dir)
+        pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(os.path.abspath(cfg_dir))
         if not pj:
             return "deny"
         proj = json.loads(open(pj, encoding="utf-8-sig").read())
-        cfg_full = os.path.normcase(os.path.abspath(cfg_dir)).rstrip("\\/")
+        # configSrc — от каталога .v8-project.json, а не от рабочего каталога: иначе из подкаталога
+        # проекта база не сопоставляется и берётся правило проекта. Пути — настоящие (realpath):
+        # на macOS /var — ссылка на /private/var, и getcwd с путём аргумента иначе не совпадут.
+        proj_dir = os.path.dirname(pj)
+        cfg_full = os.path.normcase(os.path.realpath(cfg_dir)).rstrip("\\/")
         for db in proj.get("databases", []):
             src = db.get("configSrc")
             if src:
-                src_full = os.path.normcase(os.path.abspath(src)).rstrip("\\/")
+                src_full = os.path.normcase(os.path.realpath(os.path.join(proj_dir, src))).rstrip("\\/")
                 if cfg_full == src_full or cfg_full.startswith(src_full + os.sep):
                     if db.get("editingAllowedCheck"):
                         return db["editingAllowedCheck"]
@@ -479,14 +483,19 @@ CONTENT_TYPE_MAP = {
 }
 
 
+CONTENT_TYPE_MAP_CI = {k.lower(): v for k, v in CONTENT_TYPE_MAP.items()}
+
+
 def normalize_content_ref(ref):
     if not ref or '.' not in ref:
         return ref
     dot_idx = ref.index('.')
     type_part = ref[:dot_idx]
     name_part = ref[dot_idx + 1:]
-    if type_part in CONTENT_TYPE_MAP:
-        type_part = CONTENT_TYPE_MAP[type_part]
+    # Хеш-таблица PS ищет ключ без учёта регистра.
+    mapped = CONTENT_TYPE_MAP_CI.get(type_part.lower())
+    if mapped:
+        type_part = mapped
     return f'{type_part}.{name_part}'
 
 
@@ -727,30 +736,36 @@ def main():
     # --- Operations ---
     def do_add_content(items):
         nonlocal add_count
+        props_indent = get_child_indent(props_el)
         content_el = None
         for child in props_el:
             if isinstance(child.tag, str) and localname(child) == "Content":
                 content_el = child
                 break
+        # Content в XSD — последний в Properties; каркасы без него (заимствованные и старые) не запрещают правку
         if content_el is None:
-            print("No <Content> element found", file=sys.stderr)
-            sys.exit(1)
+            content_el = etree.Element(f"{{{MD_NS}}}Content")
+            insert_before_closing(props_el, content_el, props_indent)
+            info("Created <Content> element")
 
+        # Сравнения состава и дочерних — без учёта регистра, как -in/-eq в PS.
         existing = set()
         for child in content_el:
             if isinstance(child.tag, str) and localname(child) == "Item":
-                existing.add((child.text or "").strip())
+                existing.add((child.text or "").strip().lower())
 
-        props_indent = get_child_indent(props_el)
         if len(content_el) == 0 and not (content_el.text and content_el.text.strip()):
             expand_self_closing(content_el, props_indent)
-        content_indent = get_child_indent(content_el)
+            # Дети — на уровень глубже самой <Content>, а не на её отступе
+            content_indent = props_indent + "\t"
+        else:
+            content_indent = get_child_indent(content_el)
 
         for raw_item in items:
             item = normalize_content_ref(raw_item)
             if item != raw_item:
                 print(f'[NORM] Content: {raw_item} -> {item}')
-            if item in existing:
+            if item.lower() in existing:
                 warn(f"Content already contains: {item}")
                 continue
             frag_xml = f'<xr:Item xsi:type="xr:MDObjectRef">{item}</xr:Item>'
@@ -767,14 +782,16 @@ def main():
             if isinstance(child.tag, str) and localname(child) == "Content":
                 content_el = child
                 break
+        # Нет <Content> — состав пуст; удалять нечего, но и падать незачем
         if content_el is None:
-            print("No <Content> element found", file=sys.stderr)
-            sys.exit(1)
+            for item in items:
+                warn(f"Content item not found: {item}")
+            return
 
         for item in items:
             found = False
             for child in list(content_el):
-                if isinstance(child.tag, str) and localname(child) == "Item" and (child.text or "").strip() == item:
+                if isinstance(child.tag, str) and localname(child) == "Item" and (child.text or "").strip().lower() == item.lower():
                     remove_with_indent(child)
                     remove_count += 1
                     info(f"Removed content: {item}")
@@ -790,7 +807,7 @@ def main():
             sys.exit(1)
 
         for child in child_objs_el:
-            if isinstance(child.tag, str) and localname(child) == "Subsystem" and (child.text or "").strip() == child_name:
+            if isinstance(child.tag, str) and localname(child) == "Subsystem" and (child.text or "").strip().lower() == child_name.lower():
                 warn(f"ChildObjects already contains: {child_name}")
                 return
 
@@ -828,7 +845,7 @@ def main():
 
         found = False
         for child in list(child_objs_el):
-            if isinstance(child.tag, str) and localname(child) == "Subsystem" and (child.text or "").strip() == child_name:
+            if isinstance(child.tag, str) and localname(child) == "Subsystem" and (child.text or "").strip().lower() == child_name.lower():
                 remove_with_indent(child)
                 remove_count += 1
                 info(f"Removed child subsystem: {child_name}")
@@ -842,19 +859,23 @@ def main():
         prop_def = ci_json(parse_json_input(
             json_val, "-Value for operation 'set-property'", "a JSON object {name, value}", inline=True))
         prop_name = str(prop_def["name"])
-        prop_value = str(prop_def.get("value", ""))
+        # null — пустое значение, как "$($propDef.value)" в PS.
+        raw_value = prop_def.get("value")
+        prop_value = "" if raw_value is None else str(raw_value)
+        # PS сравнивает имя свойства через -eq/-in, а они регистронезависимы.
+        prop_key = prop_name.lower()
 
         prop_el = None
         for child in props_el:
-            if isinstance(child.tag, str) and localname(child) == prop_name:
+            if isinstance(child.tag, str) and localname(child).lower() == prop_key:
                 prop_el = child
                 break
         if prop_el is None:
             print(f"Property '{prop_name}' not found in Properties", file=sys.stderr)
             sys.exit(1)
 
-        bool_props = ["IncludeInCommandInterface", "UseOneCommand", "IncludeHelpInContents"]
-        if prop_name in bool_props:
+        bool_props = ["includeincommandinterface", "useonecommand", "includehelpincontents"]
+        if prop_key in bool_props:
             prop_el.text = prop_value.lower()
             # Clear children
             for ch in list(prop_el):
@@ -863,8 +884,8 @@ def main():
             info(f"Set {prop_name} = {prop_value}")
             return
 
-        ml_props = ["Synonym", "Explanation"]
-        if prop_name in ml_props:
+        ml_props = ["synonym", "explanation"]
+        if prop_key in ml_props:
             if not prop_value:
                 # Clear - make self-closing
                 for ch in list(prop_el):

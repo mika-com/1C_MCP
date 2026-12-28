@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# mxl-info v1.5 — Analyze 1C spreadsheet structure
+# mxl-info v1.9 — Analyze 1C spreadsheet structure
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 
 import argparse
@@ -46,6 +46,8 @@ parser.add_argument("-MaxParams", type=int, default=10, help="Max parameters to 
 parser.add_argument("-Limit", type=int, default=150, help="Max lines to show")
 parser.add_argument("-Offset", type=int, default=0, help="Lines to skip")
 args = ci_parse_args(parser)
+args.Offset = max(0, args.Offset)
+raw_tokens = [a.lower() for a in sys.argv[1:]]
 
 # --- Resolve template path ---
 template_path = args.TemplatePath
@@ -63,8 +65,58 @@ if not os.path.isfile(template_path):
     print(f"File not found: {template_path}", file=sys.stderr)
     sys.exit(1)
 
+# Ошибка разбора XML — блок строк вместо трассы: место, сообщение парсера и выдержка строки файла
+# с указателем. Номера и выдержка в портах совпадают, текст сообщения — нет: у lxml он свой,
+# у .NET ещё и зависит от языка ОС.
+def format_xml_parse_error(path, exception):
+    # Не XMLSyntaxError — файл не прочитан (заблокирован, нет прав): это не синтаксис, и звать это
+    # «not well-formed» значит отправить искать ошибку, которой нет.
+    if not isinstance(exception, etree.XMLSyntaxError):
+        return [f'[ERROR] Cannot read XML: {exception}']
+    line_no, pos = exception.position
+    # Хвост «line N, column M» повторяет заголовок; срезаем его по самим номерам, как в PS-порте.
+    msg = re.sub(rf',?\s*\S+\s+{line_no},\s*\S+\s+{pos}\.?\s*$', '', exception.msg or str(exception))
+    # Пустой файл .NET относит к строке 0, позиции 0, а lxml — к 1:1; приводим к общему виду.
+    if line_no < 1:
+        line_no, pos = 1, 1
+    out = [f'[ERROR] Not well-formed XML (line {line_no}, position {pos}):', f'        {msg}']
+    with open(path, encoding='utf-8-sig', errors='replace', newline='') as f:
+        file_lines = f.read().split('\n')
+    if line_no > len(file_lines):
+        return out
+    raw = file_lines[line_no - 1].rstrip('\r').replace('\t', ' ')
+    # Только пробел (табы уже заменены): TrimStart() и str.lstrip() считают пробелами разные
+    # символы, и на управляющем символе в начале строки указатель в портах разъезжался.
+    text = raw.lstrip(' ')
+    # Пустая строка (обрыв файла) ничего не показывает — без выдержки.
+    if not text:
+        return out
+    col = max(0, pos - 1 - (len(raw) - len(text)))
+    # Длинную строку (base64 картинки) режем до окна вокруг позиции — иначе в вывод уйдут килобайты.
+    prefix = ''
+    suffix = ''
+    if len(text) > 120:
+        start = max(0, min(col - 60, len(text) - 120))
+        if start > 0:
+            prefix = '...'
+        if start + 120 < len(text):
+            suffix = '...'
+        text = text[start:start + 120]
+        col -= start
+    col = min(col, len(text))
+    gutter = f'        {line_no} | '
+    out.append(gutter + prefix + text + suffix)
+    out.append(' ' * (len(gutter) + len(prefix) + col) + '^')
+    return out
+
+
 # --- Load XML ---
-tree = etree.parse(template_path, etree.XMLParser(remove_blank_text=True))
+try:
+    tree = etree.parse(template_path, etree.XMLParser(remove_blank_text=True))
+except Exception as e:
+    for line in format_xml_parse_error(template_path, e):
+        print(line)
+    sys.exit(1)
 root = tree.getroot()
 
 NS = {
@@ -288,6 +340,15 @@ def truncate_list(items, max_count):
 template_name = os.path.basename(os.path.dirname(os.path.dirname(template_path)))
 
 if args.Format == "json":
+    ignored = []
+    if "-limit" in raw_tokens and args.Limit != 0:
+        ignored.append("-Limit")
+    if "-offset" in raw_tokens and args.Offset != 0:
+        ignored.append("-Offset")
+    if "-maxparams" in raw_tokens and args.MaxParams != 10:
+        ignored.append("-MaxParams")
+    if ignored:
+        print(f"[WARN] {'/'.join(ignored)} ignored with -Format json: full JSON is output.", file=sys.stderr)
     result = {
         "name": template_name,
         "rows": doc_height,
@@ -533,6 +594,34 @@ lines.append(f"  Merges: {merge_count}")
 lines.append(f"  Drawings: {drawing_count}")
 
 # --- Truncation protection ---
+# ── Paging footer: line range + ready next-page command ──
+
+def format_paging_command(pairs):
+    parts = []
+    for i in range(0, len(pairs), 2):
+        name, value = pairs[i], pairs[i + 1]
+        if value is None or value is False or (isinstance(value, str) and value == ""):
+            continue
+        if value is True:
+            parts.append(name)
+            continue
+        s = str(value)
+        if s.startswith("-") or not all(c.isalnum() or c in "._/:-" for c in s):
+            s = "'" + s.replace("'", "'\\''") + "'"
+        parts.append(f"{name} {s}")
+    return " ".join(parts)
+
+
+def paging_footer(total, offset, end, command):
+    limit = end - offset
+    next_end = min(end + limit, total)
+    return [
+        "",
+        f"[TRUNCATED] Showing lines {offset + 1}-{end} of {total} ({total - end} more).",
+        f"NEXT PAGE (lines {end + 1}-{next_end}): {command}",
+    ]
+
+
 total_lines = len(lines)
 
 if args.Offset > 0:
@@ -541,13 +630,23 @@ if args.Offset > 0:
         sys.exit(0)
     lines = lines[args.Offset:]
 
-if len(lines) > args.Limit:
+if args.Limit > 0 and len(lines) > args.Limit:
     shown = lines[:args.Limit]
     for l in shown:
         print(l)
-    remaining = total_lines - args.Offset - args.Limit
-    print("")
-    print(f"[TRUNCATED] Shown {args.Limit} of {total_lines} lines. Use -Offset {args.Offset + args.Limit} to continue.")
+    end = args.Offset + args.Limit
+    pairs = []
+    if args.TemplatePath:
+        pairs += ["-TemplatePath", args.TemplatePath]
+    else:
+        pairs += ["-ProcessorName", args.ProcessorName, "-TemplateName", args.TemplateName, "-SrcDir", args.SrcDir]
+    if args.Format != "text":
+        pairs += ["-Format", args.Format]
+    pairs += ["-WithText", bool(args.WithText), "-MaxParams", args.MaxParams if args.MaxParams != 10 else "",
+              "-Limit", args.Limit, "-Offset", end]
+    paging_cmd = "/mxl-info " + format_paging_command(pairs)
+    for fl in paging_footer(total_lines, args.Offset, end, paging_cmd):
+        print(fl)
 else:
     for l in lines:
         print(l)

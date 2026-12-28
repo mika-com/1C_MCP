@@ -1,4 +1,4 @@
-﻿# mxl-info v1.5 — Analyze 1C spreadsheet structure
+﻿# mxl-info v1.9 — Analyze 1C spreadsheet structure
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 [CmdletBinding(PositionalBinding=$false)]
 param(
@@ -25,8 +25,10 @@ try {
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+if ($Offset -lt 0) { $Offset = 0 }
 
 # --- Resolve template path ---
+$rawTemplatePath = $TemplatePath
 
 if (-not $TemplatePath) {
 	if (-not $ProcessorName -or -not $TemplateName) {
@@ -41,11 +43,66 @@ if (-not (Test-Path $TemplatePath)) {
 	exit 1
 }
 
+# Ошибка разбора XML — блок строк вместо трассы: место, сообщение парсера и выдержка строки файла
+# с указателем. Номера и выдержка в портах совпадают, текст сообщения — нет: у lxml он свой,
+# у .NET ещё и зависит от языка ОС.
+function Format-XmlParseError {
+	param([string]$path, $exception)
+	$ex = $exception
+	while ($ex -and -not ($ex -is [System.Xml.XmlException])) { $ex = $ex.InnerException }
+	# Не XmlException — файл не прочитан (заблокирован, нет прав): это не синтаксис, и звать это
+	# «not well-formed» значит отправить искать ошибку, которой нет.
+	if (-not $ex) {
+		# Обёртку «Exception calling "Load"…» снимаем: причина — во внутреннем исключении.
+		$inner = $exception
+		while ($inner.InnerException) { $inner = $inner.InnerException }
+		return @("[ERROR] Cannot read XML: $($inner.Message)")
+	}
+	$lineNo = $ex.LineNumber
+	$pos = $ex.LinePosition
+	# Хвост «Line N, position M.» («строка N, позиция M.») повторяет заголовок; срезаем его по самим
+	# номерам, чтобы не зависеть от языка сообщения.
+	$msg = $ex.Message -replace ",?\s*\S+\s+$lineNo,\s*\S+\s+$pos\.?\s*$", ''
+	# Пустой файл .NET относит к строке 0, позиции 0, а lxml — к 1:1; приводим к общему виду.
+	if ($lineNo -lt 1) { $lineNo = 1; $pos = 1 }
+	$out = @("[ERROR] Not well-formed XML (line $lineNo, position $pos):", "        $msg")
+	$fileLines = [System.IO.File]::ReadAllText($path) -split "`n"
+	if ($lineNo -gt $fileLines.Count) { return $out }
+	$raw = $fileLines[$lineNo - 1].TrimEnd("`r").Replace("`t", ' ')
+	# Только пробел (табы уже заменены): TrimStart() и str.lstrip() считают пробелами разные
+	# символы, и на управляющем символе в начале строки указатель в портах разъезжался.
+	$text = $raw.TrimStart(' ')
+	# Пустая строка (обрыв файла) ничего не показывает — без выдержки.
+	if ($text -eq '') { return $out }
+	$col = [Math]::Max(0, $pos - 1 - ($raw.Length - $text.Length))
+	# Длинную строку (base64 картинки) режем до окна вокруг позиции — иначе в вывод уйдут килобайты.
+	$prefix = ''
+	$suffix = ''
+	if ($text.Length -gt 120) {
+		$start = [Math]::Max(0, [Math]::Min($col - 60, $text.Length - 120))
+		if ($start -gt 0) { $prefix = '...' }
+		if ($start + 120 -lt $text.Length) { $suffix = '...' }
+		$text = $text.Substring($start, 120)
+		$col -= $start
+	}
+	$col = [Math]::Min($col, $text.Length)
+	$gutter = "        $lineNo | "
+	$out += $gutter + $prefix + $text + $suffix
+	$out += (' ' * ($gutter.Length + $prefix.Length + $col)) + '^'
+	return $out
+}
+
 # --- Load XML ---
 
 $xmlDoc = New-Object System.Xml.XmlDocument
 $xmlDoc.PreserveWhitespace = $false
-$xmlDoc.Load((Resolve-Path $TemplatePath).Path)
+$resolvedPath = (Resolve-Path $TemplatePath).ProviderPath
+try {
+	$xmlDoc.Load($resolvedPath)
+} catch {
+	foreach ($l in (Format-XmlParseError $resolvedPath $_.Exception)) { Write-Host $l }
+	exit 1
+}
 
 $nsMgr = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $nsMgr.AddNamespace("d", "http://v8.1c.ru/8.2/data/spreadsheet")
@@ -284,6 +341,13 @@ function Truncate-List {
 $templateName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($TemplatePath)))
 
 if ($Format -eq "json") {
+	$jsonIgnored = @()
+	if ($PSBoundParameters.ContainsKey('Limit') -and $Limit -ne 0) { $jsonIgnored += '-Limit' }
+	if ($PSBoundParameters.ContainsKey('Offset') -and $Offset -ne 0) { $jsonIgnored += '-Offset' }
+	if ($PSBoundParameters.ContainsKey('MaxParams') -and $MaxParams -ne 10) { $jsonIgnored += '-MaxParams' }
+	if ($jsonIgnored.Count -gt 0) {
+		[Console]::Error.WriteLine("[WARN] $($jsonIgnored -join '/') ignored with -Format json: full JSON is output.")
+	}
 	$result = @{
 		name        = $templateName
 		rows        = $docHeight
@@ -342,7 +406,7 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 }
 function Get-SupportStatusForPath([string]$targetPath) {
 	try {
-		$rp = (Resolve-Path $targetPath).Path
+		$rp = (Resolve-Path $targetPath).ProviderPath
 		$elemUuid = $null
 		$binPath = $null
 		# Reads the uuid of the first metadata element in an .xml file (or $null).
@@ -544,6 +608,31 @@ $lines += "  Merges: $mergeCount"
 $lines += "  Drawings: $drawingCount"
 
 # --- Truncation protection ---
+# --- Paging footer: line range + ready next-page command ---
+function Format-PagingCommand([object[]]$pairs) {
+	$parts = @()
+	for ($i = 0; $i + 1 -lt $pairs.Count; $i += 2) {
+		$name = [string]$pairs[$i]
+		$value = $pairs[$i + 1]
+		if ($null -eq $value -or ($value -is [string] -and $value -eq '')) { continue }
+		if ($value -is [bool]) { if ($value) { $parts += $name }; continue }
+		$s = [string]$value
+		if ($s.StartsWith('-') -or $s -notmatch '^[\w./:-]+$') {
+			$s = "'" + ($s -replace "'", "''") + "'"
+		}
+		$parts += "$name $s"
+	}
+	return ($parts -join ' ')
+}
+function Get-PagingFooter([int]$total, [int]$offset, [int]$end, [string]$command) {
+	$limit = $end - $offset
+	$nextEnd = [Math]::Min($end + $limit, $total)
+	return @(
+		"",
+		"[TRUNCATED] Showing lines $($offset + 1)-$end of $total ($($total - $end) more).",
+		"NEXT PAGE (lines $($end + 1)-$nextEnd): $command"
+	)
+}
 
 $totalLines = $lines.Count
 
@@ -555,12 +644,17 @@ if ($Offset -gt 0) {
 	$lines = $lines[$Offset..($totalLines - 1)]
 }
 
-if ($lines.Count -gt $Limit) {
+if ($Limit -gt 0 -and $lines.Count -gt $Limit) {
 	$shown = $lines[0..($Limit - 1)]
 	foreach ($l in $shown) { Write-Host $l }
-	$remaining = $totalLines - $Offset - $Limit
-	Write-Host ""
-	Write-Host "[TRUNCATED] Shown $Limit of $totalLines lines. Use -Offset $($Offset + $Limit) to continue."
+	$end = $Offset + $Limit
+	$pairs = @()
+	if ($rawTemplatePath) { $pairs += @('-TemplatePath', $rawTemplatePath) }
+	else { $pairs += @('-ProcessorName', $ProcessorName, '-TemplateName', $TemplateName, '-SrcDir', $SrcDir) }
+	if ($Format -ne 'text') { $pairs += @('-Format', $Format) }
+	$pairs += @('-WithText', [bool]$WithText, '-MaxParams', $(if ($MaxParams -ne 10) { $MaxParams } else { '' }), '-Limit', $Limit, '-Offset', $end)
+	$pagingCmd = '/mxl-info ' + (Format-PagingCommand $pairs)
+	foreach ($fl in (Get-PagingFooter $totalLines $Offset $end $pagingCmd)) { Write-Host $fl }
 } else {
 	foreach ($l in $lines) { Write-Host $l }
 }

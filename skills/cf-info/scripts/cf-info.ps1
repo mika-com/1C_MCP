@@ -1,4 +1,4 @@
-﻿# cf-info v1.9 — Compact summary of 1C configuration root
+﻿# cf-info v1.13 — Compact summary of 1C configuration root
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 [CmdletBinding(PositionalBinding=$false)]
 param(
@@ -28,8 +28,10 @@ $script:lines = @()
 function Out([string]$text) { $script:lines += $text }
 
 # --- Resolve path ---
+if ($Offset -lt 0) { $Offset = 0 }
+$rawConfigPath = $ConfigPath
 if (-not [System.IO.Path]::IsPathRooted($ConfigPath)) {
-	$ConfigPath = Join-Path (Get-Location).Path $ConfigPath
+	$ConfigPath = Join-Path (Get-Location).ProviderPath $ConfigPath
 }
 
 # Directory -> find Configuration.xml
@@ -196,7 +198,7 @@ function Get-HomePageLayout {
 	$result = [ordered]@{ template = ""; left = @(); right = @() }
 	$tmplNode = $hpDoc.DocumentElement.SelectSingleNode("hp:WorkingAreaTemplate", $hpNs)
 	if ($tmplNode) { $result.template = $tmplNode.InnerText.Trim() }
-	foreach ($colName in @("LeftColumn","RightColumn")) {
+	foreach ($colName in @("Column","LeftColumn","RightColumn")) {
 		$colNode = $hpDoc.DocumentElement.SelectSingleNode("hp:$colName", $hpNs)
 		if (-not $colNode) { continue }
 		$items = @()
@@ -220,7 +222,8 @@ function Get-HomePageLayout {
 				roles = $roles
 			}
 		}
-		if ($colName -eq "LeftColumn") { $result.left = $items } else { $result.right = $items }
+		# Шаблон OneColumn хранит единственную колонку в <Column>
+		if ($colName -eq "RightColumn") { $result.right = $items } else { $result.left = $items }
 	}
 	return $result
 }
@@ -399,7 +402,8 @@ if ($Mode -eq "overview" -and -not $Section) {
 		$rn = $script:homePage.right.Count
 		Out "--- Начальная страница ---"
 		Out "  Шаблон: $($script:homePage.template)"
-		Out "  LeftColumn: $ln, RightColumn: $rn  (детали: -Section home-page)"
+		if ($script:homePage.template -eq "OneColumn") { Out "  Column: $ln  (детали: -Section home-page)" }
+		else { Out "  LeftColumn: $ln, RightColumn: $rn  (детали: -Section home-page)" }
 		Out ""
 	}
 
@@ -434,7 +438,11 @@ if ($Section -eq "home-page") {
 		Out ""
 		Out "Шаблон: $($script:homePage.template)"
 		Out ""
-		foreach ($side in @(@("LeftColumn","left"), @("RightColumn","right"))) {
+		# У OneColumn единственная колонка — <Column>; подписи — XML-имена, как их ждёт платформа
+		# Присваивание, не вывод if: конвейер развернул бы внешний массив из одного элемента
+		$sides = @(@("LeftColumn","left"), @("RightColumn","right"))
+		if ($script:homePage.template -eq "OneColumn") { $sides = @(,@("Column","left")) }
+		foreach ($side in $sides) {
 			$items = $script:homePage[$side[1]]
 			$lbl = $side[0]
 			if ($items.Count -eq 0) { Out "${lbl}: —"; Out ""; continue }
@@ -547,7 +555,8 @@ if ($Mode -eq "full" -and -not $Section) {
 		$rn = $script:homePage.right.Count
 		Out "--- Начальная страница ---"
 		Out "  Шаблон: $($script:homePage.template)"
-		Out "  LeftColumn: $ln, RightColumn: $rn  (детали: -Section home-page)"
+		if ($script:homePage.template -eq "OneColumn") { Out "  Column: $ln  (детали: -Section home-page)" }
+		else { Out "  LeftColumn: $ln, RightColumn: $rn  (детали: -Section home-page)" }
 		Out ""
 	}
 
@@ -641,14 +650,47 @@ if ($Mode -eq "full" -and -not $Section) {
 }
 
 # --- Pagination and output ---
+# --- Paging footer: line range + ready next-page command ---
+function Format-PagingCommand([object[]]$pairs) {
+	$parts = @()
+	for ($i = 0; $i + 1 -lt $pairs.Count; $i += 2) {
+		$name = [string]$pairs[$i]
+		$value = $pairs[$i + 1]
+		if ($null -eq $value -or ($value -is [string] -and $value -eq '')) { continue }
+		if ($value -is [bool]) { if ($value) { $parts += $name }; continue }
+		$s = [string]$value
+		if ($s.StartsWith('-') -or $s -notmatch '^[\w./:-]+$') {
+			$s = "'" + ($s -replace "'", "''") + "'"
+		}
+		$parts += "$name $s"
+	}
+	return ($parts -join ' ')
+}
+function Get-PagingFooter([int]$total, [int]$offset, [int]$end, [string]$command) {
+	$limit = $end - $offset
+	$nextEnd = [Math]::Min($end + $limit, $total)
+	return @(
+		"",
+		"[TRUNCATED] Showing lines $($offset + 1)-$end of $total ($($total - $end) more).",
+		"NEXT PAGE (lines $($end + 1)-$nextEnd): $command"
+	)
+}
+
 $total = $script:lines.Count
-if ($Offset -gt 0 -or $Limit -lt $total) {
+if ($Offset -gt 0) {
+	if ($Offset -ge $total) {
+		Write-Host "[INFO] Offset $Offset exceeds total lines ($total). Nothing to show."
+		exit 0
+	}
+}
+if ($Offset -gt 0 -or ($Limit -gt 0 -and $Limit -lt $total)) {
 	$start = [Math]::Min($Offset, $total)
-	$end = [Math]::Min($start + $Limit, $total)
+	$end = if ($Limit -gt 0) { [Math]::Min($start + $Limit, $total) } else { $total }
 	$page = $script:lines[$start..($end - 1)]
 	$result = ($page -join "`n")
 	if ($end -lt $total) {
-		$result += "`n`n... ($end of $total lines, use -Offset $end to continue)"
+		$pagingCmd = '/cf-info ' + (Format-PagingCommand @('-ConfigPath', $rawConfigPath, '-Mode', $Mode, '-Section', $Section, '-Limit', $Limit, '-Offset', $end, '-OutFile', $OutFile))
+		$result += "`n" + ((Get-PagingFooter $total $start $end $pagingCmd) -join "`n")
 	}
 } else {
 	$result = ($script:lines -join "`n")

@@ -1,4 +1,4 @@
-# meta-info v1.15 — Compact summary of 1C metadata object (Python port)
+# meta-info v1.18 — Compact summary of 1C metadata object (Python port)
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
@@ -47,7 +47,7 @@ object_path = args.ObjectPath
 mode = args.Mode
 drill_name = args.Name
 limit = args.Limit
-offset = args.Offset
+offset = max(0, args.Offset)
 out_file = args.OutFile
 
 # ── output helper ────────────────────────────────────────────
@@ -431,15 +431,23 @@ def format_type(type_node_el):
 
 def format_single_type(raw, parent_node):
     if raw == "xs:string":
+        # Параметры всегда явно: без квалификаторов платформа читает строку как неограниченную.
         sq = find(parent_node, "v8:StringQualifiers/v8:Length")
-        length = inner_text(sq) if sq is not None else ""
-        return f"Строка({length})" if length else "Строка"
+        al = find(parent_node, "v8:StringQualifiers/v8:AllowedLength")
+        length = inner_text(sq) if sq is not None else "0"
+        if al is not None and inner_text(al) == "Fixed":
+            return f"Строка({length},fixed)"
+        return f"Строка({length})"
     if raw == "xs:decimal":
+        # Параметры всегда явно: без квалификаторов платформа читает число как 0,0.
         dg = find(parent_node, "v8:NumberQualifiers/v8:Digits")
         fr = find(parent_node, "v8:NumberQualifiers/v8:FractionDigits")
-        d = inner_text(dg) if dg is not None else ""
+        sg = find(parent_node, "v8:NumberQualifiers/v8:AllowedSign")
+        d = inner_text(dg) if dg is not None else "0"
         f = inner_text(fr) if fr is not None else "0"
-        return f"Число({d},{f})" if d else "Число"
+        if sg is not None and inner_text(sg) == "Nonnegative":
+            return f"Число({d},{f},nonneg)"
+        return f"Число({d},{f})"
     if raw == "xs:boolean":
         return "Булево"
     if raw == "xs:dateTime":
@@ -1741,6 +1749,33 @@ if mode != "brief" and type_set_glossary:
             out(l)
 
 # ── Pagination and output ────────────────────────────────────
+# ── Paging footer: line range + ready next-page command ──
+
+def format_paging_command(pairs):
+    parts = []
+    for i in range(0, len(pairs), 2):
+        name, value = pairs[i], pairs[i + 1]
+        if value is None or value is False or (isinstance(value, str) and value == ""):
+            continue
+        if value is True:
+            parts.append(name)
+            continue
+        s = str(value)
+        if s.startswith("-") or not all(c.isalnum() or c in "._/:-" for c in s):
+            s = "'" + s.replace("'", "'\\''") + "'"
+        parts.append(f"{name} {s}")
+    return " ".join(parts)
+
+
+def paging_footer(total, offset, end, command):
+    limit = end - offset
+    next_end = min(end + limit, total)
+    return [
+        "",
+        f"[TRUNCATED] Showing lines {offset + 1}-{end} of {total} ({total - end} more).",
+        f"NEXT PAGE (lines {end + 1}-{next_end}): {command}",
+    ]
+
 
 total_lines = len(lines)
 out_lines = lines[:]
@@ -1753,9 +1788,12 @@ if offset > 0:
 
 if limit > 0 and len(out_lines) > limit:
     shown = out_lines[:limit]
-    remaining = total_lines - offset - limit
-    shown.append("")
-    shown.append(f"[ОБРЕЗАНО] Показано {limit} из {total_lines} строк. Используйте -Offset {offset + limit} для продолжения.")
+    end = offset + limit
+    paging_cmd = "/meta-info " + format_paging_command([
+        "-ObjectPath", args.ObjectPath, "-Mode", args.Mode, "-Name", args.Name,
+        "-Limit", limit, "-Offset", end, "-OutFile", args.OutFile,
+    ])
+    shown.extend(paging_footer(total_lines, offset, end, paging_cmd))
     out_lines = shown
 
 if out_file:

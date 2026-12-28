@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env python3
-# mxl-compile v1.56 — Compile 1C spreadsheet from JSON
+# mxl-compile v1.67 — Compile 1C spreadsheet from JSON
 # Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import hashlib
@@ -10,6 +10,42 @@ import re
 import sys
 
 from lxml import etree
+
+# --- Булевы флаги DSL: прощающий ввод ---
+# Флаг строкой или числом — однозначная ошибка автора JSON: true|да|истина|1 / false|нет|ложь|0 (без
+# регистра; 1/0 — и числом) приводим к bool молча. Иное — ошибка без записи: молчаливое «false» из «yes»
+# хуже отказа. Без общего читателя порты расходились: PS (-eq) принимал "false", py (is) — нет.
+def to_dsl_bool(value, key, default):
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        t = value.strip().lower()
+        if t in ('true', 'да', 'истина', '1'):
+            return True
+        if t in ('false', 'нет', 'ложь', '0'):
+            return False
+    elif isinstance(value, (int, float)):
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+    shown = f'"{value}"' if isinstance(value, str) else f"{value}"
+    print(f"[ERROR] {key} = {shown}: expected true or false", file=sys.stderr)
+    sys.exit(1)
+
+
+def get_dsl_bool(obj, keys, default):
+    """Первый найденный ключ из keys (синонимы, без регистра) → to_dsl_bool; не dict / нет ключа → default."""
+    if not isinstance(obj, dict):
+        return default
+    for k in keys:
+        for actual in obj:
+            if isinstance(actual, str) and actual.lower() == k.lower():
+                return to_dsl_bool(obj[actual], k, default)
+    return default
+
 
 # Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
 # регистр не различают, в argparse совпадение точное.
@@ -182,15 +218,19 @@ def _sg_find_v8project(start_dir):
 
 def _sg_get_edit_mode(cfg_dir):
     try:
-        pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(cfg_dir)
+        pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(os.path.abspath(cfg_dir))
         if not pj:
             return "deny"
         proj = json.loads(open(pj, encoding="utf-8-sig").read())
-        cfg_full = os.path.normcase(os.path.abspath(cfg_dir)).rstrip("\\/")
+        # configSrc — от каталога .v8-project.json, а не от рабочего каталога: иначе из подкаталога
+        # проекта база не сопоставляется и берётся правило проекта. Пути — настоящие (realpath):
+        # на macOS /var — ссылка на /private/var, и getcwd с путём аргумента иначе не совпадут.
+        proj_dir = os.path.dirname(pj)
+        cfg_full = os.path.normcase(os.path.realpath(cfg_dir)).rstrip("\\/")
         for db in proj.get("databases", []):
             src = db.get("configSrc")
             if src:
-                src_full = os.path.normcase(os.path.abspath(src)).rstrip("\\/")
+                src_full = os.path.normcase(os.path.realpath(os.path.join(proj_dir, src))).rstrip("\\/")
                 if cfg_full == src_full or cfg_full.startswith(src_full + os.sep):
                     if db.get("editingAllowedCheck"):
                         return db["editingAllowedCheck"]
@@ -608,6 +648,69 @@ def resolve_type_str(type_str):
     return type_str
 
 
+# Разбор примитивного типа DSL: Number / String / Date / DateTime / Time — с синонимами
+# (decimal, numeric, Число, Строка, Дата …), в любом регистре, с пробелами в скобках.
+# Тело общее у всех навыков-компиляторов (семья в check-inline-drift); умолчание для голого типа
+# зависит от места (хранимый реквизит — 10,0 и 10, СКД — без ограничения) и приходит аргументами.
+# Возврат: None — не примитив (ссылки, Boolean, …); {'error'} — база примитива узнана, а
+# параметры нет (вызывающий сообщает ошибку своим способом); иначе описание квалификаторов.
+def parse_primitive_type(type_str, def_digits, def_fraction, def_length):
+    m = re.match(r'^\s*([^\s(]+)\s*(\(.*)?$', type_str or '')
+    if not m:
+        return None
+    rest = m.group(2) or ''
+    kind = {
+        'number': 'Number', 'decimal': 'Number', 'numeric': 'Number', 'число': 'Number',
+        'string': 'String', 'строка': 'String',
+        'date': 'Date', 'дата': 'Date', 'datetime': 'DateTime', 'датавремя': 'DateTime',
+        'time': 'Time', 'время': 'Time',
+    }.get(m.group(1).lower())
+    if not kind:
+        return None
+    bad = {'error': (f"Invalid type '{type_str}'. Expected Number, Number(D), Number(D,F), Number(D,F,nonneg), "
+                     "String, String(N), String(N,fixed), Date, DateTime, Time")}
+    parts = []
+    if rest:
+        m2 = re.match(r'^\((.*)\)\s*$', rest)
+        if not m2:
+            return bad
+        parts = [p.strip().lower() for p in m2.group(1).split(',')]
+    if kind == 'Number':
+        sign = 'Any'
+        if parts and (parts[-1] == 'nonneg' or parts[-1] == 'any'):
+            if parts[-1] == 'nonneg':
+                sign = 'Nonnegative'
+            parts = parts[:-1]
+        if len(parts) > 2:
+            return bad
+        for p in parts:
+            if not re.match(r'^[0-9]{1,9}$', p):
+                return bad
+        d = int(parts[0]) if len(parts) >= 1 else def_digits
+        f = int(parts[1]) if len(parts) >= 2 else (0 if len(parts) == 1 else def_fraction)
+        # Дробная часть у числа без ограничения (0,F) платформа молча обнуляет — это ошибка ввода
+        if d > 38 or f > d:
+            return bad
+        return {'kind': 'Number', 'digits': d, 'fraction': f, 'sign': sign}
+    if kind == 'String':
+        allowed = 'Variable'
+        if len(parts) == 2:
+            if parts[1] == 'fixed' or parts[1] == 'fix':
+                allowed = 'Fixed'
+            elif parts[1] != 'variable':
+                return bad
+        if len(parts) > 2 or (len(parts) >= 1 and not re.match(r'^[0-9]{1,9}$', parts[0])):
+            return bad
+        length = int(parts[0]) if len(parts) >= 1 else def_length
+        # Фиксированную длину у неограниченной строки платформа молча снимает — это ошибка ввода
+        if allowed == 'Fixed' and length == 0:
+            return bad
+        return {'kind': 'String', 'length': length, 'allowed': allowed}
+    if parts:
+        return bad
+    return {'kind': 'Date', 'fractions': kind}
+
+
 def canon_value_type(type_str, where):
     """Канон типа: развёрнутая запись со всеми умолчаниями. Она же ложится в ключ дедупликации
     палитры, поэтому «Число(15,3)» и «Number(15,3)» обязаны дать ОДНУ запись формата — иначе
@@ -620,21 +723,22 @@ def canon_value_type(type_str, where):
         p = resolve_type_str(raw.strip())
         if not p:
             continue
-        m_str = re.match(r'^String(\((\d+)(\s*,\s*(fixed|variable))?\))?$', p)
-        m_num = re.match(r'^Number(\((\d+)(\s*,\s*(\d+))?(\s*,\s*(nonneg|any))?\))?$', p)
+        prim = parse_primitive_type(p, 0, 0, 0)
         if p == 'Boolean':
             canon, kind = 'Boolean', 'Boolean'
-        elif m_str:
-            length = m_str.group(2) if m_str.group(2) else '0'
-            al = 'fixed' if (m_str.group(4) and m_str.group(4).lower() == 'fixed') else 'variable'
-            canon, kind = f'String({length},{al})', 'String'
-        elif m_num:
-            digits = m_num.group(2) if m_num.group(2) else '0'
-            fraction = m_num.group(4) if m_num.group(4) else '0'
-            sign = 'nonneg' if (m_num.group(6) and m_num.group(6).lower() == 'nonneg') else 'any'
-            canon, kind = f'Number({digits},{fraction},{sign})', 'Number'
-        elif p in ('Date', 'DateTime', 'Time'):
-            canon, kind = p, 'Date'
+        elif prim:
+            # Примитивы: голый тип ячейки — без ограничения (Number 0,0, String 0).
+            if prim.get('error'):
+                print(f"{prim['error']} ({where})", file=sys.stderr)
+                sys.exit(1)
+            if prim['kind'] == 'String':
+                al = 'fixed' if prim['allowed'] == 'Fixed' else 'variable'
+                canon, kind = f"String({prim['length']},{al})", 'String'
+            elif prim['kind'] == 'Number':
+                sign = 'nonneg' if prim['sign'] == 'Nonnegative' else 'any'
+                canon, kind = f"Number({prim['digits']},{prim['fraction']},{sign})", 'Number'
+            else:
+                canon, kind = prim['fractions'], 'Date'
         elif re.match(r'^(DefinedType|Characteristic)\.(.+)$', p):
             canon, kind = p, f'set:{p}'
         elif '.' in p:
@@ -755,7 +859,7 @@ def cell_note(cell, where):
         if raw.get('style'):
             style = str(raw.get('style'))
         if raw.get('autoSize') is not None:
-            auto_size = raw.get('autoSize') is True or str(raw.get('autoSize')).lower() == 'true'
+            auto_size = get_dsl_bool(raw, ['autoSize'], False)
         raw_box = raw.get('box') or {}
         for side in ('top', 'left', 'bottom', 'right'):
             if raw_box.get(side) is not None:
@@ -906,10 +1010,10 @@ def main():
             return
         face = font_def.get('face', 'Arial') if font_def else 'Arial'
         size = to_font_size(font_def.get('size', 10)) if font_def else 10
-        bold = 'true' if font_def and font_def.get('bold') is True else 'false'
-        italic = 'true' if font_def and font_def.get('italic') is True else 'false'
-        underline = 'true' if font_def and font_def.get('underline') is True else 'false'
-        strikeout = 'true' if font_def and font_def.get('strikeout') is True else 'false'
+        bold = 'true' if font_def and get_dsl_bool(font_def, ['bold'], False) else 'false'
+        italic = 'true' if font_def and get_dsl_bool(font_def, ['italic'], False) else 'false'
+        underline = 'true' if font_def and get_dsl_bool(font_def, ['underline'], False) else 'false'
+        strikeout = 'true' if font_def and get_dsl_bool(font_def, ['strikeout'], False) else 'false'
 
         idx = len(font_entries)
         font_map[name] = idx
@@ -1081,7 +1185,7 @@ def main():
             if val.get('width') is not None:
                 width = val['width']
             if val.get('gap') is not None:
-                gap = 'true' if val['gap'] is True else 'false'
+                gap = 'true' if to_dsl_bool(val['gap'], 'gap', False) else 'false'
         else:
             style = str(val)
         if style == 'thin':
@@ -1124,7 +1228,7 @@ def main():
             props = resolve_style(name, '')
         if row.get('height'):
             props['height'] = int(row['height'])
-        if row.get('hidden') is True:
+        if get_dsl_bool(row, ['hidden'], False):
             props['hidden'] = 'true'
         return props
 
@@ -1185,7 +1289,7 @@ def main():
                         continue
                     # wrap — не имя, а сокращение: булево вместо перечисления textPlacement.
                     if tag == 'wrap':
-                        if val is True or str(val) == 'true':
+                        if to_dsl_bool(val, 'wrap', False):
                             props['textPlacement'] = 'Wrap'
                         continue
                     if tag not in kinds:
@@ -1197,7 +1301,7 @@ def main():
                         ln_val['Kind'] = 'Drawing' if tag == 'drawingBorder' else 'Cell'
                         props[tag] = register_line(ln_val)
                     elif kind == 'bool':
-                        props[tag] = 'true' if (val is True or str(val) == 'true') else 'false'
+                        props[tag] = 'true' if to_dsl_bool(val, raw, False) else 'false'
                     elif kind == 'int':
                         props[tag] = int(val)
                     elif kind == 'enum':
@@ -1549,7 +1653,7 @@ def main():
         if hf.get('font') and str(hf['font']) in font_map:
             props['font'] = font_map[str(hf['font'])]
         # Признак вывода и стартовая страница осмысленны только вместе: платформа пишет их парой.
-        props['height'] = -1 if (hf.get('show') is False or str(hf.get('show')).lower() == 'false') else 1
+        props['height'] = -1 if not get_dsl_bool(hf, ['show'], True) else 1
         props['width'] = int(hf['startPage']) if hf.get('startPage') else 1
         if hf.get('verticalAlignment'):
             props['verticalAlignment'] = str(hf['verticalAlignment'])
@@ -1633,8 +1737,8 @@ def main():
         # Поэтому и ключ один, а форма значения выбирает способ.
         tr = pic_def.get('transparent')
         if tr is not None:
-            if isinstance(tr, bool) or str(tr).lower() in ('true', 'false'):
-                entry['Transparent'] = 'true' if (tr is True or str(tr).lower() == 'true') else 'false'
+            if isinstance(tr, (str, bool, int, float)):
+                entry['Transparent'] = 'true' if to_dsl_bool(tr, 'transparent', False) else 'false'
             elif isinstance(tr, dict) and 'x' in tr and 'y' in tr:
                 entry['PixelX'] = str(int(tr['x']))
                 entry['PixelY'] = str(int(tr['y']))
@@ -1687,7 +1791,7 @@ def main():
             v = (dr.get('sides') or {}).get(side)
             if v is not None:
                 tag = 'drawingHave' + side.capitalize() + 'Border'
-                props[tag] = 'true' if (v is True or str(v).lower() == 'true') else 'false'
+                props[tag] = 'true' if to_dsl_bool(v, side, False) else 'false'
         fmt_idx = register_format(props) if props else 0
         drawings.append({
             'Type': canon_type,
@@ -1807,6 +1911,8 @@ def main():
     # 7d. Rows -- main generation loop
     global_row = 0
     merges = []
+    vertical_unmerges = []
+    horizontal_unmerges = []
     named_items = []
     # Строка документа → колоночная раскладка. Нужна для вывода привязки именованной области:
     # на корпусе она совпадает с раскладкой накрытых строк у 1 021 570 областей из 1 044 339.
@@ -2059,7 +2165,7 @@ def main():
                 lines.append(f'\t\t\t\t\t<f>{cell_info["FormatIdx"]}</f>')
 
                 if cell_info['Param']:
-                    lines.append(f'\t\t\t\t\t<parameter>{cell_info["Param"]}</parameter>')
+                    lines.append(f'\t\t\t\t\t<parameter>{esc_xml_text(str(cell_info["Param"]))}</parameter>')
 
                 # Проверяем НАЛИЧИЕ ключа, а не истинность: пустая строка — это текст,
                 # платформа такие ячейки пишет с пустым <tl>, и по истинности он терялся.
@@ -2089,7 +2195,7 @@ def main():
                 # Пока она стояла внутри ветки параметра, две трети расшифровок терялись молча.
                 # Порядок тегов ячейки снят с корпуса: parameter · текст · detailParameter.
                 if cell_info['Detail']:
-                    lines.append(f'\t\t\t\t\t<detailParameter>{cell_info["Detail"]}</detailParameter>')
+                    lines.append(f'\t\t\t\t\t<detailParameter>{esc_xml_text(str(cell_info["Detail"]))}</detailParameter>')
 
                 # Третий параметр ячейки — имя параметра, которым подставляют картинку. Сама
                 # картинка при этом задаётся оформлением (picIndex), а параметр — тут, последним
@@ -2135,7 +2241,7 @@ def main():
     # Нужны для всего, что блоком не выражается: области не-Rows и пересекающиеся Rows.
     # Ось, которую не указали, означает «вся» — так же устроен ТабличныйДокумент.Область().
 
-    def to_area_range(spec, axis, where):
+    def to_area_range(spec, axis, where, allow_zero=False):
         """Диапазон — та же грамматика, что у columnWidths: число или "N-M". Список через
         запятую для области бессмыслен: область непрерывна, платформа разрывную не хранит."""
         if spec is None:
@@ -2156,7 +2262,9 @@ def main():
             print(f'namedAreas: invalid \'{axis}\' value "{s}": {where}', file=sys.stderr)
             sys.exit(1)
         # Платформа трактует 0 как 1 (см. описание Область()) — принимаем так же.
-        if frm < 1:
+        # Исключение — cols: 0-N (N >= 1) это roundtrip-sentinel beginColumn=-1 у
+        # Columns-области; одиночный 0 / 0-0 остаётся ошибкой обратного диапазона.
+        if frm < 1 and not (allow_zero and frm == 0 and to >= 1):
             frm = 1
         if to < frm:
             print(f'namedAreas: \'{axis}\' range is reversed "{s}": {where}', file=sys.stderr)
@@ -2191,7 +2299,10 @@ def main():
             print(f'namedAreas: \'name\' is required: {where}', file=sys.stderr)
             sys.exit(1)
         rows = to_area_range(na.get('rows'), 'rows', where)
-        cols = to_area_range(na.get('cols'), 'cols', where)
+        cols = to_area_range(na.get('cols'), 'cols', where, allow_zero=True)
+        # 0 в cols сохраняем только у Columns-области (rows отсутствуют).
+        if rows and cols and cols[0] == 0:
+            cols = (1, cols[1])
         if not rows and not cols:
             addr = None
             for k in ('area', 'at', 'address'):
@@ -2232,7 +2343,151 @@ def main():
             'BeginCol': cols[0] - 1 if cols else -1,
             'EndCol': cols[1] - 1 if cols else -1,
             'ColumnSet': na_set,
+            'HasRows': rows is not None,
+            'HasCols': cols is not None,
         })
+
+    # 7d-bis3. Сквозные объединения и анти-объединения.
+    # columnMerges -> <merge r=-1 c w> + <verticalUnmerge> на строку из exceptRows;
+    # rowMerges -> <merge r c=-1 h> + <horizontalUnmerge> на колонку из exceptCols.
+    # Служебные verticalUnmerges/horizontalUnmerges принимаются как есть для раундтрипа
+    # нестандартных анти-объединений.
+
+    def to_merge_range(spec, axis, where, key=None):
+        """1-based число или "N-M"; обратная граница и мусор — ошибка в stderr."""
+        if spec is None or str(spec).strip() == '':
+            print(f"'{axis}' is required: {where}", file=sys.stderr)
+            sys.exit(1)
+        s = str(spec).strip()
+        m = re.match(r'^(\d+)\s*-\s*(\d+)$', s)
+        if m:
+            frm, to = int(m.group(1)), int(m.group(2))
+        elif re.match(r'^\d+$', s):
+            frm = to = int(s)
+        else:
+            print(f'Invalid \'{axis}\' value "{s}": {where}', file=sys.stderr)
+            sys.exit(1)
+        if frm < 1 or to < frm:
+            print(f'Invalid \'{axis}\' value "{s}": {where}', file=sys.stderr)
+            sys.exit(1)
+        return frm, to
+
+    def to_except_values(spec, key, where):
+        if spec is None:
+            return []
+        if not isinstance(spec, (list, tuple)):
+            spec = [spec]
+        out = []
+        seen = set()
+        for el in spec:
+            if el is None or isinstance(el, bool):
+                print(f'Invalid \'{key}\' item "{el}": {where}', file=sys.stderr)
+                sys.exit(1)
+            s = str(el).strip()
+            m = re.match(r'^(\d+)\s*-\s*(\d+)$', s)
+            if m:
+                frm, to = int(m.group(1)), int(m.group(2))
+            elif re.match(r'^\d+$', s):
+                frm = to = int(s)
+            else:
+                print(f'Invalid \'{key}\' item "{s}": {where}', file=sys.stderr)
+                sys.exit(1)
+            if frm < 1 or to < frm:
+                print(f'Invalid \'{key}\' item "{s}": {where}', file=sys.stderr)
+                sys.exit(1)
+            for v in range(frm, to + 1):
+                if v not in seen:
+                    seen.add(v)
+                    out.append(v)
+        return out
+
+    def resolve_merge_column_set(item, where):
+        name = str(item.get('columnSet') or '')
+        if not name:
+            return ''
+        layout = next((x for x in column_layouts if x['Name'] == name), None)
+        if layout is None:
+            print(f'Unknown \'columnSet\': "{name}" is not declared in columnSets: {where}',
+                  file=sys.stderr)
+            sys.exit(1)
+        return layout['Id']
+
+    for mr_idx, mr in enumerate(defn.get('mergedRanges') or [], start=1):
+        where = f'mergedRanges item {mr_idx}'
+        if not isinstance(mr, dict):
+            print(f'mergedRanges item must be an object: {where}', file=sys.stderr)
+            sys.exit(1)
+        r_from, r_to = to_merge_range(mr.get('rows'), 'rows', where)
+        c_from, c_to = to_merge_range(mr.get('cols'), 'cols', where)
+        m_set = resolve_merge_column_set(mr, where)
+        merge = {'R': r_from - 1, 'C': c_from - 1, 'H': r_to - r_from, 'W': c_to - c_from}
+        if m_set:
+            merge['ColumnSet'] = m_set
+        merges.append(merge)
+
+    for cm_idx, cm in enumerate(defn.get('columnMerges') or [], start=1):
+        where = f'columnMerges item {cm_idx}'
+        if not isinstance(cm, dict):
+            print(f'columnMerges item must be an object: {where}', file=sys.stderr)
+            sys.exit(1)
+        c_from, c_to = to_merge_range(cm.get('cols'), 'cols', where)
+        c_set = resolve_merge_column_set(cm, where)
+        merge = {'R': -1, 'C': c_from - 1, 'W': c_to - c_from}
+        if c_set:
+            merge['ColumnSet'] = c_set
+        merges.append(merge)
+        for row in to_except_values(cm.get('exceptRows'), 'exceptRows', where):
+            vertical_unmerges.append({
+                'R': row - 1, 'C': c_from - 1, 'H': 0, 'W': c_to - c_from,
+            })
+
+    for rm_idx, rm in enumerate(defn.get('rowMerges') or [], start=1):
+        where = f'rowMerges item {rm_idx}'
+        if not isinstance(rm, dict):
+            print(f'rowMerges item must be an object: {where}', file=sys.stderr)
+            sys.exit(1)
+        r_from, r_to = to_merge_range(rm.get('rows'), 'rows', where)
+        r_set = resolve_merge_column_set(rm, where)
+        merge = {'R': r_from - 1, 'C': -1, 'H': r_to - r_from}
+        if r_set:
+            merge['ColumnSet'] = r_set
+        merges.append(merge)
+        for col in to_except_values(rm.get('exceptCols'), 'exceptCols', where):
+            horizontal_unmerges.append({
+                'R': r_from - 1, 'C': col - 1, 'H': r_to - r_from, 'W': 0,
+            })
+
+    for vu_idx, vu in enumerate(defn.get('verticalUnmerges') or [], start=1):
+        where = f'verticalUnmerges item {vu_idx}'
+        if not isinstance(vu, dict):
+            print(f'verticalUnmerges item must be an object: {where}', file=sys.stderr)
+            sys.exit(1)
+        if vu.get('rows') not in (None, ''):
+            r_from, r_to = to_merge_range(vu.get('rows'), 'rows', where)
+        else:
+            r_from, r_to = to_merge_range(vu.get('row'), 'row', where)
+        c_from, c_to = to_merge_range(vu.get('cols'), 'cols', where)
+        rec = {'R': r_from - 1, 'C': c_from - 1, 'H': r_to - r_from, 'W': c_to - c_from}
+        u_set = resolve_merge_column_set(vu, where)
+        if u_set:
+            rec['ColumnSet'] = u_set
+        vertical_unmerges.append(rec)
+
+    for hu_idx, hu in enumerate(defn.get('horizontalUnmerges') or [], start=1):
+        where = f'horizontalUnmerges item {hu_idx}'
+        if not isinstance(hu, dict):
+            print(f'horizontalUnmerges item must be an object: {where}', file=sys.stderr)
+            sys.exit(1)
+        r_from, r_to = to_merge_range(hu.get('rows'), 'rows', where)
+        if hu.get('cols') not in (None, ''):
+            c_from, c_to = to_merge_range(hu.get('cols'), 'cols', where)
+        else:
+            c_from, c_to = to_merge_range(hu.get('col'), 'col', where)
+        rec = {'R': r_from - 1, 'C': c_from - 1, 'H': r_to - r_from, 'W': c_to - c_from}
+        u_set = resolve_merge_column_set(hu, where)
+        if u_set:
+            rec['ColumnSet'] = u_set
+        horizontal_unmerges.append(rec)
 
     # 7d-bis2. Рисунки идут сразу после строк, до колонтитулов. Порядок тегов снят с корпуса:
     # у всех 11 268 рисунков он один и тот же.
@@ -2242,7 +2497,7 @@ def main():
         lines.append(f'\t\t<id>{dr["Id"]}</id>')
         lines.append(f'\t\t<formatIndex>{dr["FormatIdx"]}</formatIndex>')
         if dr['Detail']:
-            lines.append(f'\t\t<detailParameter>{dr["Detail"]}</detailParameter>')
+            lines.append(f'\t\t<detailParameter>{esc_xml_text(str(dr["Detail"]))}</detailParameter>')
         if dr['Text'] is not None:
             value = dr['Text']
             if isinstance(value, dict):
@@ -2324,7 +2579,7 @@ def main():
             out.append({
                 'B': frm - 1, 'E': to - 1,
                 'Name': g.get('name'),
-                'Collapsed': g.get('collapsed') is True or str(g.get('collapsed')).lower() == 'true',
+                'Collapsed': get_dsl_bool(g, ['collapsed'], False),
                 'Header': header,
             })
         for i in range(len(out)):
@@ -2399,14 +2654,53 @@ def main():
     emit_print_settings(lines, defn.get('printSettings'))
 
     # 7f. Merges
-    for m in merges:
+    # Порядок записи канонический для платформы: обычные (по строкам) -> r=-1 -> c=-1.
+    ordinary_merges = sorted(
+        (m for m in merges if m['R'] >= 0 and m['C'] >= 0), key=lambda m: (m['R'], m['C']))
+    # r=-1 сохраняем в порядке объявления: платформа их по оси не сортирует (в корпусе
+    # порядок следует за раскладками строк), а c=-1 упорядочивает по строке.
+    column_merge_objs = [m for m in merges if m['R'] == -1]
+    row_merge_objs = sorted(
+        (m for m in merges if m['C'] == -1 and m['R'] != -1),
+        key=lambda m: (m['R'], m.get('H', 0), m.get('W', 0), m.get('ColumnSet') or ''))
+    for m in ordinary_merges + column_merge_objs + row_merge_objs:
         lines.append('\t<merge>')
         lines.append(f'\t\t<r>{m["R"]}</r>')
         lines.append(f'\t\t<c>{m["C"]}</c>')
         if m.get('H'):
             lines.append(f'\t\t<h>{m["H"]}</h>')
-        lines.append(f'\t\t<w>{m["W"]}</w>')
+        if m.get('W'):
+            lines.append(f'\t\t<w>{m["W"]}</w>')
+        if m.get('ColumnSet'):
+            lines.append(f'\t\t<columnsID>{m["ColumnSet"]}</columnsID>')
         lines.append('\t</merge>')
+
+    # 7f-bis. Anti-merges. Платформа хранит их отдельными группами после merge и
+    # упорядочивает по (row, col); сортируем так же, чтобы раундтрип не давал шума.
+    for u in sorted(vertical_unmerges,
+                    key=lambda x: (x['R'], x['C'], x['W'], x['H'], x.get('ColumnSet') or '')):
+        lines.append('\t<verticalUnmerge>')
+        lines.append(f'\t\t<r>{u["R"]}</r>')
+        lines.append(f'\t\t<c>{u["C"]}</c>')
+        if u.get('H'):
+            lines.append(f'\t\t<h>{u["H"]}</h>')
+        lines.append(f'\t\t<w>{u["W"]}</w>')
+        if u.get('ColumnSet'):
+            lines.append(f'\t\t<columnsID>{u["ColumnSet"]}</columnsID>')
+        lines.append('\t</verticalUnmerge>')
+
+    for u in sorted(horizontal_unmerges,
+                    key=lambda x: (x['R'], x['C'], x['H'], x['W'], x.get('ColumnSet') or '')):
+        lines.append('\t<horizontalUnmerge>')
+        lines.append(f'\t\t<r>{u["R"]}</r>')
+        lines.append(f'\t\t<c>{u["C"]}</c>')
+        if u.get('H'):
+            lines.append(f'\t\t<h>{u["H"]}</h>')
+        if u.get('W'):
+            lines.append(f'\t\t<w>{u["W"]}</w>')
+        if u.get('ColumnSet'):
+            lines.append(f'\t\t<columnsID>{u["ColumnSet"]}</columnsID>')
+        lines.append('\t</horizontalUnmerge>')
 
     # 7g. Named items
     # Платформа хранит именованные элементы ОТСОРТИРОВАННЫМИ по имени: на выборке 541 макета
@@ -2422,17 +2716,17 @@ def main():
     for ni in sorted(named_items, key=lambda x: str(x['Name']).lower()):
         if ni.get('DrawingId'):
             lines.append('\t<namedItem xsi:type="NamedItemDrawing">')
-            lines.append(f'\t\t<name>{ni["Name"]}</name>')
+            lines.append(f'\t\t<name>{esc_xml_text(str(ni["Name"]))}</name>')
             lines.append(f'\t\t<drawingID>{ni["DrawingId"]}</drawingID>')
             lines.append('\t</namedItem>')
             continue
         # Тип области выводится из указанных осей, как в ТабличныйДокумент.Область():
         # нет колонок → полоса строк, нет строк → полоса колонок, обе → прямоугольник.
-        has_rows = int(ni['BeginRow']) >= 0
-        has_cols = int(ni.get('BeginCol', -1)) >= 0
+        has_rows = bool(ni.get('HasRows', int(ni['BeginRow']) >= 0))
+        has_cols = bool(ni.get('HasCols', int(ni.get('BeginCol', -1)) >= 0))
         area_type = 'Rectangle' if (has_rows and has_cols) else ('Columns' if has_cols else 'Rows')
         lines.append('\t<namedItem xsi:type="NamedItemCells">')
-        lines.append(f'\t\t<name>{ni["Name"]}</name>')
+        lines.append(f'\t\t<name>{esc_xml_text(str(ni["Name"]))}</name>')
         lines.append('\t\t<area>')
         lines.append(f'\t\t\t<type>{area_type}</type>')
         lines.append(f'\t\t\t<beginRow>{ni["BeginRow"]}</beginRow>')
@@ -2463,7 +2757,7 @@ def main():
             else:
                 lines.append(f'	<font ref="{esc_xml(fe["Ref"])}" kind="{fe["Kind"]}"/>')
             continue
-        lines.append(f'\t<font faceName="{fe["Face"]}" height="{fe["Size"]}" bold="{fe["Bold"]}" italic="{fe["Italic"]}" underline="{fe["Underline"]}" strikeout="{fe["Strikeout"]}" kind="Absolute" scale="100"/>')
+        lines.append(f'\t<font faceName="{esc_xml(str(fe["Face"]))}" height="{fe["Size"]}" bold="{fe["Bold"]}" italic="{fe["Italic"]}" underline="{fe["Underline"]}" strikeout="{fe["Strikeout"]}" kind="Absolute" scale="100"/>')
 
     # 7j. Format palette
     for key in format_order:
