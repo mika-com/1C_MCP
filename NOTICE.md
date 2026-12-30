@@ -6,15 +6,14 @@
 
 | Компонент | Где | Лицензия | Правообладатель |
 |-----------|-----|----------|-----------------|
-| [cc-1c-skills](https://github.com/Nikolay-Shirokov/cc-1c-skills) | `skills/` (81 навык, собраны `scripts/opencode_port.py build`; коммит — в [UPSTREAM](UPSTREAM)), большая часть `docs/`, `.v8-project.example.json`, `.v8-xsd/README.md`, `requirements.txt` | MIT | © 2025-2026 Nick Shirokov |
+| [cc-1c-skills](https://github.com/Nikolay-Shirokov/cc-1c-skills) | `skills/` (81 навык, собраны `scripts/opencode_port.py build`; коммит — в [UPSTREAM](UPSTREAM)), `.v8-project.example.json`, `.v8-xsd/README.md`, `requirements.txt` | MIT | © 2025-2026 Nick Shirokov |
 
 Навыки cc-1c-skills адаптированы под OpenCode v2 (формат SKILL.md, пути, вопросы через `question`, заметки
 агента); изменения описаны в `scripts/port_core.py`. Уведомление об авторских правах и текст MIT-лицензии
 cc-1c-skills сохранены в [LICENSE](LICENSE) и должны сохраняться во всех копиях.
 
 Собственные компоненты 1C-Agent (MIT, © 2026 mika-com): навыки `bsl-check`, `vrunner`, `1c-test`, `print-form` в `skills/`,
-`print-form`), `.opencode/`, `mcp/`, `plugins/`, `scripts/`, `tests/`, `install.ps1`, `install.cmd`, `templates/`,
-`docs/quickstart.md`, `docs/testing-guide.md`.
+`.opencode/`, `mcp/`, `plugins/`, `scripts/`, `tests/`, `install.ps1`, `install.cmd`, `templates/`.
 
 ## Не включено (устанавливается или вызывается отдельно)
 

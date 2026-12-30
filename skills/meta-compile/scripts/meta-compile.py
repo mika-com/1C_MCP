@@ -5804,8 +5804,7 @@ def get_new_object_position(cfg_dir):
     Файл ищем от рабочего каталога вверх, каталог конфигурации — запасной путь: так же
     его ищут support-guard и группа db-*, а скрипт навыка зовут по абсолютному пути, и cwd
     остаётся рабочим каталогом проекта.
-    configSrc считается от каталога .v8-project.json, как задокументировано в
-    docs/v8-project-guide.md. Реестр семьи: tests/skills/check-inline-drift.mjs.
+    configSrc считается от каталога .v8-project.json.
     """
     try:
         pj = _sg_find_v8project(os.getcwd()) or _sg_find_v8project(os.path.abspath(cfg_dir or "."))

@@ -25,7 +25,7 @@ argument-hint: "<Объект> <ИмяМакета> [bsp|epf|config]"
 ## 2. Макет
 
 1. Создай пустой макет: навык `template-add` — `-ObjectName <Объект> -TemplateName <ИмяМакета> -TemplateType SpreadsheetDocument [-SrcDir ...]`.
-2. Опиши макет JSON DSL (`docs/mxl-dsl-spec.md`, навык `mxl-compile`). Образец — `{SKILL_DIR}/examples/invoice.json`
+2. Опиши макет JSON DSL (навык `mxl-compile`). Образец — `{SKILL_DIR}/examples/invoice.json`
    (счёт на оплату). Правила:
    - области-строки с именами **`Заголовок`, `Шапка`, `ШапкаТаблицы`, `Строка`, `Итого`, `Подвал`, `Подписи`** —
      ровно те, что код будет получать через `ПолучитьОбласть`;
