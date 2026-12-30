@@ -443,18 +443,18 @@ function Emit-ComplexTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 		X "$indent<$particleTag>"
 		foreach ($e in $elems) { Emit-Property $e "$indent`t" $false }
 		if ($open -eq "true") {
-			X "$indent`t<xs:any namespace=`"
+			X "$indent`t<xs:any namespace=`"##any`" processContents=`"lax`" minOccurs=`"0`" maxOccurs=`"unbounded`"/>"
 		}
 		X "$indent</$particleTag>"
 	}
 
 	foreach ($a in $attrs) { Emit-Property $a "$indent" $false }
 	if ($open -eq "true") {
-		X "$indent<xs:anyAttribute namespace=`"
+		X "$indent<xs:anyAttribute namespace=`"##any`" processContents=`"lax`"/>"
 	}
 }
 
-# Attributes of a complexType tag itself (mirrors + XSD-native abstract/mixed)
+
 function ComplexTypeAttrs([System.Xml.XmlElement]$el) {
 	$open      = A $el "open"
 	$ordered   = A $el "ordered"

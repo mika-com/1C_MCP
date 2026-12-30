@@ -396,7 +396,7 @@ function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$ind
 		})
 
 		if ($children) {
-			$key = "$($childPkg.Namespace)
+			$key = "$($childPkg.Namespace)#$($children.GetAttribute('name'))"
 			$isAnon = -not $children.GetAttribute("name")
 			if (-not $isAnon -and $seen.Contains($key)) {
 				[void]$rows.Add([pscustomobject]@{ Indent = $indent + 1; Name = "(раскрыт выше)"; Type = ""; Flags = @(); Notes = @() })
@@ -581,14 +581,14 @@ function Show-Type($pkg, [string]$typeName) {
 	O ""
 
 	$seen = New-Object System.Collections.Generic.HashSet[string]
-	[void]$seen.Add("$($pkg.Namespace)
+	[void]$seen.Add("$($pkg.Namespace)#$typeName")
 	$rows = Get-PropRows $el $pkg $Depth 0 $seen
 	$own = @($rows | Where-Object { $_.Indent -eq 0 })
 	if ($RequiredOnly) {
 		$all = $rows.Count
 		$rows = Select-Required $rows
 		$ownReq = @($rows | Where-Object { $_.Indent -eq 0 })
-		# Фильтр обязан сообщать о себе: иначе список читается как полный
+
 		O "Свойства: обязательных $($ownReq.Count) из $($own.Count) (-RequiredOnly; скрыто строк: $($all - $rows.Count))"
 	} else {
 		O "Свойства ($($own.Count)):"

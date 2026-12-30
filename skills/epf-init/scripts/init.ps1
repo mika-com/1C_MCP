@@ -128,6 +128,16 @@ Write-XmlFile (Resolve-Path $SrcDir | Join-Path -ChildPath "$Name.xml") $xml $en
 
 $moduleBsl = @"
 #Область ОписаниеПеременных
+
+#КонецОбласти
+
+#Область ПрограммныйИнтерфейс
+
+#КонецОбласти
+
+#Область СлужебныеПроцедурыИФункции
+
+#КонецОбласти
 "@
 
 $modulePath = Join-Path $extDir "ObjectModule.bsl"
