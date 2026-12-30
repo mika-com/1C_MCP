@@ -1,7 +1,3 @@
-// OpenCode: текст фреймов формы (HTML-документ, табличный документ, лента).
-// page.evaluate их не читает: документ фрейма для скрипта страницы закрыт.
-// Playwright открывает frame отдельно — отсюда берётся текст, который на скриншоте есть, а в getFormState не было.
-
 export function collapseText(raw) {
   return String(raw || '')
     .replace(/\u00a0/g, ' ')

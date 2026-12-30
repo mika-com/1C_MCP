@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// allure-to-junit.mjs — собрать JUnit XML из каталога результатов Allure (*-result.json).
-//   node allure-to-junit.mjs <каталог-allure> <out.xml> [имя-набора]
-// Нужен, чтобы из одного прогона web-test (--format=allure) получить и Allure, и JUnit для CI.
+
+
+
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
@@ -11,7 +11,7 @@ if (!dir || !out) {
   process.exit(2);
 }
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]))
-  // eslint-disable-next-line no-control-regex
+
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 
 export function convert(results, name) {

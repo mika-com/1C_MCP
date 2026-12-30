@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# cf-validate v1.12 — Validate 1C configuration XML structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Validates Configuration.xml: root structure, InternalInfo, properties, ChildObjects, languages."""
 import sys, os, argparse, re
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -44,18 +44,18 @@ IDENT_PATTERN = re.compile(
     r'[A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
 )
 
-# 7 fixed ClassIds for Configuration
+
 VALID_CLASS_IDS = [
-    '9cd510cd-abfc-11d4-9434-004095e12fc7',   # managed application module
-    '9fcd25a0-4822-11d4-9414-008048da11f9',   # ordinary application module
-    'e3687481-0a87-462c-a166-9f34594f9bba',   # session module
-    '9de14907-ec23-4a07-96f0-85521cb6b53b',   # external connection module
-    '51f2d5d8-ea4d-4064-8892-82951750031e',   # command interface
-    'e68182ea-4237-4383-967f-90c1e3370bc7',   # main section command interface
-    'fb282519-d103-4dd3-bc12-cb271d631dfc',   # home page / client app interface
+    '9cd510cd-abfc-11d4-9434-004095e12fc7',
+    '9fcd25a0-4822-11d4-9414-008048da11f9',
+    'e3687481-0a87-462c-a166-9f34594f9bba',
+    '9de14907-ec23-4a07-96f0-85521cb6b53b',
+    '51f2d5d8-ea4d-4064-8892-82951750031e',
+    'e68182ea-4237-4383-967f-90c1e3370bc7',
+    'fb282519-d103-4dd3-bc12-cb271d631dfc',
 ]
 
-# 45 types in canonical order
+
 CHILD_OBJECT_TYPES = [
     'Language', 'Subsystem', 'StyleItem', 'Style',
     'CommonPicture', 'SessionParameter', 'Role', 'CommonTemplate',
@@ -71,7 +71,7 @@ CHILD_OBJECT_TYPES = [
     'BusinessProcess', 'Task', 'ExternalDataSource', 'IntegrationService',
 ]
 
-# Type -> directory mapping
+
 CHILD_TYPE_DIR_MAP = {
     'Language': 'Languages', 'Subsystem': 'Subsystems', 'StyleItem': 'StyleItems', 'Style': 'Styles',
     'CommonPicture': 'CommonPictures', 'SessionParameter': 'SessionParameters', 'Role': 'Roles',
@@ -97,7 +97,7 @@ CHILD_TYPE_DIR_MAP = {
     'IntegrationService': 'IntegrationServices',
 }
 
-# Valid enum values for Configuration properties
+
 VALID_ENUM_VALUES = {
     'ConfigurationExtensionCompatibilityMode': [
         'DontUse', 'Version8_1', 'Version8_2_13', 'Version8_2_16',
@@ -119,7 +119,7 @@ VALID_ENUM_VALUES = {
         'TaxiEnableVersion8_5', 'Version8_5EnableTaxi', 'Version8_5',
     ],
     'DatabaseTablespacesUseMode': ['DontUse', 'Use'],
-    # Проверено платформой 8.3.24 и 8.5.1: Fullscreen нет (ошибка XDTO), есть …Workplace и Kiosk
+
     'MainClientApplicationWindowMode': ['Normal', 'Workplace', 'FullscreenWorkplace', 'Kiosk', 'EmbeddedWorkplace'],
     'CompatibilityMode': [
         'DontUse', 'Version8_1', 'Version8_2_13', 'Version8_2_16',
@@ -134,11 +134,11 @@ VALID_ENUM_VALUES = {
 
 EXPECTED_NS = 'http://v8.1c.ru/8.3/MDClasses'
 
-# ── Format version ───────────────────────────────────────────
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 FORMAT_VERIFIED_MIN = "2.17"
 FORMAT_VERIFIED_MAX = "2.21"
 
@@ -149,8 +149,8 @@ def format_rank(ver):
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -230,7 +230,7 @@ def main():
     max_errors = args.MaxErrors
     out_file = args.OutFile
 
-    # --- Resolve path ---
+
     if not os.path.isabs(config_path):
         config_path = os.path.join(os.getcwd(), config_path)
 
@@ -255,7 +255,7 @@ def main():
     r = Reporter(max_errors, detailed=args.Detailed)
     r.out('')
 
-    # --- 1. Parse XML ---
+
     xml_doc = None
     try:
         xml_parser = etree.XMLParser(remove_blank_text=False)
@@ -269,7 +269,7 @@ def main():
 
     root = xml_doc.getroot()
 
-    # --- Check 1: Root structure ---
+
     check1_ok = True
     root_local = etree.QName(root.tag).localname
     root_ns = etree.QName(root.tag).namespace or ''
@@ -296,7 +296,7 @@ def main():
         r.warn(f"1. Format version '{version}' is above the tested range "
                f"{FORMAT_VERIFIED_MIN}-{FORMAT_VERIFIED_MAX} — skills were not verified on it")
 
-    # Must have Configuration child
+
     cfg_node = None
     for child in root:
         if not isinstance(child.tag, str):
@@ -310,7 +310,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # UUID
+
     cfg_uuid = cfg_node.get('uuid', '')
     if not cfg_uuid:
         r.error('1. Missing uuid on <Configuration>')
@@ -319,7 +319,7 @@ def main():
         r.error(f"1. Invalid uuid '{cfg_uuid}' on <Configuration>")
         check1_ok = False
 
-    # Get name early for header
+
     props_node = cfg_node.find('md:Properties', NS)
     name_node = props_node.find('md:Name', NS) if props_node is not None else None
     obj_name = (name_node.text or '') if name_node is not None and name_node.text else '(unknown)'
@@ -334,7 +334,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 2: InternalInfo ---
+
     internal_info = cfg_node.find('md:InternalInfo', NS)
     check2_ok = True
 
@@ -372,7 +372,7 @@ def main():
                 r.error(f"2. Invalid ObjectId '{object_id_el.text}' for ClassId {cid}")
                 check2_ok = False
 
-        # Check missing ClassIds
+
         missing_ids = [cid for cid in VALID_CLASS_IDS if cid not in found_class_ids]
         if len(missing_ids) > 0:
             r.warn(f'2. Missing ClassIds: {len(missing_ids)} of 7')
@@ -384,7 +384,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 3: Properties -- Name, Synonym, DefaultLanguage, DefaultRunMode ---
+
     def_lang = ''
     syn_present = False
 
@@ -393,7 +393,7 @@ def main():
     else:
         check3_ok = True
 
-        # Name
+
         if name_node is None or not (name_node.text or ''):
             r.error('3. Properties: Name is missing or empty')
             check3_ok = False
@@ -403,7 +403,7 @@ def main():
                 r.error(f"3. Properties: Name '{name_val}' is not a valid 1C identifier")
                 check3_ok = False
 
-        # Synonym
+
         syn_node = props_node.find('md:Synonym', NS)
         if syn_node is not None:
             syn_item = syn_node.find('v8:item', NS)
@@ -412,14 +412,14 @@ def main():
                 if syn_content is not None and syn_content.text:
                     syn_present = True
 
-        # DefaultLanguage
+
         def_lang_node = props_node.find('md:DefaultLanguage', NS)
         def_lang = (def_lang_node.text or '') if def_lang_node is not None else ''
         if not def_lang:
             r.error('3. Properties: DefaultLanguage is missing or empty')
             check3_ok = False
 
-        # DefaultRunMode
+
         def_run_node = props_node.find('md:DefaultRunMode', NS)
         if def_run_node is None or not (def_run_node.text or ''):
             r.warn('3. Properties: DefaultRunMode is missing or empty')
@@ -432,7 +432,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 4: Property values -- enum properties ---
+
     if props_node is not None:
         enum_checked = 0
         check4_ok = True
@@ -455,7 +455,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 5: ChildObjects -- valid types, no duplicates, order ---
+
     child_obj_node = cfg_node.find('md:ChildObjects', NS)
 
     if child_obj_node is None:
@@ -463,7 +463,7 @@ def main():
     else:
         check5_ok = True
         total_count = 0
-        type_counts = {}    # type_name -> {obj_name: True}
+        type_counts = {}
         duplicates = {}
         type_first_index = {}
         last_type_order = -1
@@ -475,7 +475,7 @@ def main():
             type_name = etree.QName(child.tag).localname
             obj_name_val = child.text or ''
 
-            # Valid type?
+
             if type_name in CHILD_OBJECT_TYPES:
                 type_idx = CHILD_OBJECT_TYPES.index(type_name)
             else:
@@ -485,7 +485,7 @@ def main():
                 r.error(f"5. Unknown type '{type_name}' in ChildObjects")
                 check5_ok = False
             else:
-                # Check order
+
                 if type_name not in type_first_index:
                     type_first_index[type_name] = type_idx
                     if type_idx < last_type_order:
@@ -493,7 +493,7 @@ def main():
                         order_ok = False
                     last_type_order = type_idx
 
-            # Count and dedup
+
             if type_name not in type_counts:
                 type_counts[type_name] = {}
             if obj_name_val in type_counts[type_name]:
@@ -516,7 +516,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 6: DefaultLanguage references existing Language in ChildObjects ---
+
     if def_lang and child_obj_node is not None:
         lang_name = def_lang
         if lang_name.startswith('Language.'):
@@ -544,7 +544,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 7: Language files exist ---
+
     if child_obj_node is not None:
         lang_names = []
         for child in child_obj_node:
@@ -572,7 +572,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 8: Object directories exist (spot-check) ---
+
     if child_obj_node is not None:
         dirs_to_check = {}
         for child in child_obj_node:
@@ -597,9 +597,9 @@ def main():
             for md in missing_dirs:
                 r.warn(f'8. Missing directory: {md}')
     else:
-        pass  # no ChildObjects
+        pass
 
-    # --- Check 9: Form references (HomePageWorkArea + Properties) ---
+
     def test_form_ref(ref):
         if not ref:
             return True
@@ -653,10 +653,10 @@ def main():
         for err in form_ref_errors:
             r.error(f'9. {err}')
 
-    # --- Check 10: тела конфигурации Ext/*.xml в версии Configuration.xml ---
-    # Конфигурация для платформы — такой же объект, как остальные: Configuration.xml и штампованные тела
-    # Ext/*.xml (CommandInterface, HomePageWorkArea, Splash, …) загружаются только в одной версии формата
-    # («Версия формата загружаемого файла … отличается от версии формата ранее загруженных файлов»).
+
+
+
+
     cfg_ext_dir = os.path.join(config_dir, 'Ext')
     cfg_bodies_ok = 0
     cfg_body_errors = 0
@@ -676,7 +676,7 @@ def main():
     if cfg_body_errors == 0 and cfg_bodies_ok > 0:
         r.ok(f'10. Format version: {cfg_bodies_ok} stamped Ext part(s) agree with Configuration.xml')
 
-    # --- Final output ---
+
     r.finalize(out_file)
     sys.exit(1 if r.errors > 0 else 0)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# subsystem-info v1.6 — Compact summary of 1C subsystem structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -12,8 +12,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +21,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -34,7 +34,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Argument parsing ---
+
 parser = argparse.ArgumentParser(description="Analyze 1C subsystem structure", allow_abbrev=False)
 parser.add_argument("-SubsystemPath", "-Path", required=True, help="Path to subsystem XML or Subsystems/ directory")
 parser.add_argument("-Mode", choices=["overview", "content", "ci", "tree", "full"], default="overview", help="Output mode")
@@ -44,13 +44,13 @@ parser.add_argument("-Offset", type=int, default=0, help="Lines to skip")
 parser.add_argument("-OutFile", default="", help="Write output to file")
 args = ci_parse_args(parser)
 
-# --- Output helper ---
+
 lines_buf = []
 
 def out(text=""):
     lines_buf.append(text)
 
-# --- Resolve path ---
+
 subsystem_path = args.SubsystemPath
 if not os.path.isabs(subsystem_path):
     subsystem_path = os.path.join(os.getcwd(), subsystem_path)
@@ -67,11 +67,11 @@ CI_NS = {
     "xr": "http://v8.1c.ru/8.3/xcf/readable",
 }
 
-# --- Helper: get LocalString text ---
+
 def get_ml_text(node):
     if node is None:
         return ""
-    # Look for v8:item children
+
     for item in node:
         if not isinstance(item.tag, str):
             continue
@@ -87,7 +87,7 @@ def get_ml_text(node):
                 content = c.text or ""
         if lang == "ru" and content:
             return content
-    # fallback: first item
+
     for item in node:
         if not isinstance(item.tag, str):
             continue
@@ -99,7 +99,7 @@ def get_ml_text(node):
                 return c.text
     return ""
 
-# --- Helper: load subsystem XML ---
+
 def load_subsystem_xml(xml_path):
     tree = etree.parse(xml_path, etree.XMLParser(remove_blank_text=False))
     doc_root = tree.getroot()
@@ -109,7 +109,7 @@ def load_subsystem_xml(xml_path):
         sys.exit(1)
     return {"Doc": doc_root, "Sub": sub}
 
-# --- Helper: get content items ---
+
 def get_content_items(props):
     items = []
     content_node = props.find("md:Content", NS)
@@ -120,7 +120,7 @@ def get_content_items(props):
             items.append(item.text)
     return items
 
-# --- Helper: get child subsystem names ---
+
 def get_child_names(sub):
     names = []
     co = sub.find("md:ChildObjects", NS)
@@ -133,7 +133,7 @@ def get_child_names(sub):
             names.append(child.text or "")
     return names
 
-# --- Helper: group content by type ---
+
 def group_content_by_type(items):
     groups = OrderedDict()
     for item in items:
@@ -152,13 +152,13 @@ def group_content_by_type(items):
         groups[type_name].append(name)
     return groups
 
-# --- Helper: find subsystem dir from XML path ---
+
 def get_subsystem_dir(xml_path):
     dir_name = os.path.dirname(xml_path)
     base_name = os.path.splitext(os.path.basename(xml_path))[0]
     return os.path.join(dir_name, base_name)
 
-# --- Show functions ---
+
 def get_support_status_for_path(target_path):
     try:
         def root_uuid(xml_path):
@@ -184,7 +184,7 @@ def get_support_status_for_path(target_path):
                 return False
             return False
         rp = os.path.abspath(target_path)
-        # The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
         elem_uuid = root_uuid(rp)
         if _sg_is_external_root(rp):
             return None
@@ -307,7 +307,7 @@ def show_ci(sub_name, subsystem_path_local):
         out(f"Командный интерфейс: {sub_name}")
         out()
 
-        # --- CommandsVisibility ---
+
         vis_section = ci_root.find("ci:CommandsVisibility", CI_NS)
         if vis_section is not None:
             hidden = []
@@ -332,7 +332,7 @@ def show_ci(sub_name, subsystem_path_local):
                         out(f"    {s}")
                 out()
 
-        # --- CommandsPlacement ---
+
         place_section = ci_root.find("ci:CommandsPlacement", CI_NS)
         if place_section is not None:
             placements = []
@@ -350,7 +350,7 @@ def show_ci(sub_name, subsystem_path_local):
                     out(f"  {p['Name']} {arrow} {p['Group']} ({p['Placement']})")
                 out()
 
-        # --- CommandsOrder ---
+
         order_section = ci_root.find("ci:CommandsOrder", CI_NS)
         if order_section is not None:
             order_groups = OrderedDict()
@@ -370,7 +370,7 @@ def show_ci(sub_name, subsystem_path_local):
                         out(f"    {c}")
                 out()
 
-        # --- SubsystemsOrder ---
+
         sub_order_section = ci_root.find("ci:SubsystemsOrder", CI_NS)
         if sub_order_section is not None:
             sub_order = []
@@ -383,7 +383,7 @@ def show_ci(sub_name, subsystem_path_local):
                     out(f"  {i + 1}. {s}")
                 out()
 
-        # --- GroupsOrder ---
+
         grp_order_section = ci_root.find("ci:GroupsOrder", CI_NS)
         if grp_order_section is not None:
             grp_order = []
@@ -396,9 +396,9 @@ def show_ci(sub_name, subsystem_path_local):
                     out(f"  {g}")
 
 
-# ============================================================
-# Mode: tree
-# ============================================================
+
+
+
 if args.Mode == "tree":
     is_dir = os.path.isdir(subsystem_path)
     root_dir = None
@@ -412,11 +412,11 @@ if args.Mode == "tree":
             sys.exit(1)
         root_xml = subsystem_path
 
-    # Box-drawing chars
-    T_BRANCH = "\u251C\u2500\u2500 "   # ├──
-    T_LAST   = "\u2514\u2500\u2500 "   # └──
-    T_PIPE   = "\u2502   "             # │
-    T_ARROW  = "\u2192"                # →
+
+    T_BRANCH = "\u251C\u2500\u2500 "
+    T_LAST   = "\u2514\u2500\u2500 "
+    T_PIPE   = "\u2502   "
+    T_ARROW  = "\u2192"
 
     def get_tree_line(xml_path):
         parsed = load_subsystem_xml(xml_path)
@@ -496,13 +496,13 @@ if args.Mode == "tree":
         build_tree_entry(root_xml, "", True, True)
 
 elif args.Mode == "ci":
-    # ============================================================
-    # Mode: ci -- CommandInterface.xml
-    # ============================================================
+
+
+
     if os.path.isdir(subsystem_path):
         print("[ERROR] ci mode requires a subsystem .xml file, not a directory")
         sys.exit(1)
-    # File not found -- check Dir/Name/Name.xml -> Dir/Name.xml
+
     if not os.path.isfile(subsystem_path):
         fn = os.path.splitext(os.path.basename(subsystem_path))[0]
         pd = os.path.dirname(subsystem_path)
@@ -523,9 +523,9 @@ elif args.Mode == "ci":
     show_ci(sub_name, subsystem_path)
 
 else:
-    # ============================================================
-    # Mode: overview / content / full -- requires a subsystem XML file
-    # ============================================================
+
+
+
     if os.path.isdir(subsystem_path):
         dir_name = os.path.basename(subsystem_path)
         candidate = os.path.join(subsystem_path, f"{dir_name}.xml")
@@ -538,7 +538,7 @@ else:
             print(f"[ERROR] No {dir_name}.xml found in directory. Use -Mode tree for directory listing.")
             sys.exit(1)
 
-    # File not found -- check Dir/Name/Name.xml -> Dir/Name.xml
+
     if not os.path.isfile(subsystem_path):
         fn = os.path.splitext(os.path.basename(subsystem_path))[0]
         pd = os.path.dirname(subsystem_path)
@@ -567,7 +567,7 @@ else:
     use_one_cmd = use_one_cmd_node.text if use_one_cmd_node is not None else ""
     explanation = get_ml_text(props.find("md:Explanation", NS))
 
-    # Picture
+
     pic_node = props.find("md:Picture", NS)
     pic_text = ""
     if pic_node is not None and len(pic_node) > 0:
@@ -575,14 +575,14 @@ else:
         if pic_ref is not None and pic_ref.text:
             pic_text = pic_ref.text
 
-    # Content
+
     content_items = get_content_items(props)
     groups = group_content_by_type(content_items)
 
-    # Children
+
     child_names = get_child_names(sub)
 
-    # CI presence
+
     sub_dir = get_subsystem_dir(subsystem_path)
     ci_path = os.path.join(sub_dir, "Ext", "CommandInterface.xml")
     has_ci = os.path.isfile(ci_path)
@@ -604,7 +604,7 @@ else:
         out()
         show_ci(sub_name, subsystem_path)
 
-# --- Pagination and output ---
+
 total_lines = len(lines_buf)
 out_lines = lines_buf[:]
 

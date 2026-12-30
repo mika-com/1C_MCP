@@ -1,13 +1,11 @@
-﻿# subsystem-validate v1.6 — Validate 1C subsystem XML structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)][Alias('Path')][string]$SubsystemPath,
 	[switch]$Detailed,
 	[int]$MaxErrors = 30,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -18,8 +16,8 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -33,8 +31,8 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -46,8 +44,8 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 	return $false
 }
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 function Find-DumpAnchor([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 15 -and $d; $i++) {
@@ -61,7 +59,7 @@ function Find-DumpAnchor([string]$startDir) {
 	return $null
 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($SubsystemPath)) {
 	$SubsystemPath = Join-Path (Get-Location).Path $SubsystemPath
 }
@@ -76,7 +74,7 @@ if (Test-Path $SubsystemPath -PathType Container) {
 		exit 1
 	}
 }
-# File not found — check Dir/Name/Name.xml → Dir/Name.xml
+
 if (-not (Test-Path $SubsystemPath)) {
 	$fn = [System.IO.Path]::GetFileNameWithoutExtension($SubsystemPath)
 	$pd = Split-Path $SubsystemPath
@@ -91,7 +89,7 @@ if (-not (Test-Path $SubsystemPath)) {
 }
 $resolvedPath = (Resolve-Path $SubsystemPath).Path
 
-# --- Output infrastructure ---
+
 $script:errors = 0
 $script:warnings = 0
 $script:stopped = $false
@@ -121,7 +119,7 @@ function Report-Warn {
 $guidPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 $identPattern = '^[A-Za-z\u0410-\u042F\u0401\u0430-\u044F\u0451_][A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
 
-# Known plural forms that are NOT valid in subsystem Content (platform expects singular)
+
 $knownPluralTypes = @(
 	"Catalogs","Documents","Enums","Constants","Reports","DataProcessors"
 	"InformationRegisters","AccumulationRegisters","AccountingRegisters","CalculationRegisters"
@@ -134,7 +132,7 @@ $knownPluralTypes = @(
 	"DefinedTypes","DocumentNumerators","Sequences","Subsystems","StyleItems","IntegrationServices"
 )
 
-# --- 1. XML well-formedness + root structure ---
+
 $xmlDoc = $null
 try {
 	[xml]$xmlDoc = Get-Content -Path $resolvedPath -Encoding UTF8
@@ -167,7 +165,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- Properties checks ---
+
 if (-not $script:stopped) {
 	$props = $sub.SelectSingleNode("md:Properties", $ns)
 	if (-not $props) {
@@ -178,7 +176,7 @@ if (-not $script:stopped) {
 
 $subName = ""
 if (-not $script:stopped) {
-	# --- 2. Required properties ---
+
 	$requiredProps = @("Name","Synonym","Comment","IncludeHelpInContents","IncludeInCommandInterface","UseOneCommand","Explanation","Picture","Content")
 	$missing = @()
 	foreach ($p in $requiredProps) {
@@ -191,10 +189,10 @@ if (-not $script:stopped) {
 		Report-Error "2. Properties: missing: $($missing -join ', ')"
 	}
 
-	# --- 3. Name ---
+
 	$nameEl = $props.SelectSingleNode("md:Name", $ns)
 	$subName = if ($nameEl) { $nameEl.InnerText.Trim() } else { "" }
-	# Re-insert header at position 0
+
 	$headerLine = "=== Validation: Subsystem.$subName ==="
 	$script:output.Insert(0, "$headerLine`r`n`r`n") | Out-Null
 
@@ -206,7 +204,7 @@ if (-not $script:stopped) {
 		Report-Error "3. Name: `"$subName`" - invalid identifier"
 	}
 
-	# --- 4. Synonym ---
+
 	$synEl = $props.SelectSingleNode("md:Synonym", $ns)
 	if ($synEl -and $synEl.HasChildNodes) {
 		$items = $synEl.SelectNodes("v8:item", $ns)
@@ -224,7 +222,7 @@ if (-not $script:stopped) {
 		Report-Warn "4. Synonym: empty or missing"
 	}
 
-	# --- 5. Boolean properties ---
+
 	$boolProps = @("IncludeHelpInContents","IncludeInCommandInterface","UseOneCommand")
 	$boolOk = $true
 	$boolVals = @{}
@@ -241,7 +239,7 @@ if (-not $script:stopped) {
 	}
 	if ($boolOk) { Report-OK "5. Boolean properties: valid" }
 
-	# --- 6. Content items format ---
+
 	$contentEl = $props.SelectSingleNode("md:Content", $ns)
 	$contentItems = @()
 	if ($contentEl -and $contentEl.HasChildNodes) {
@@ -272,7 +270,7 @@ if (-not $script:stopped) {
 		Report-OK "6. Content: empty (no items)"
 	}
 
-	# --- 7. Content duplicates ---
+
 	if ($contentItems.Count -gt 0) {
 		$dupes = $contentItems | Group-Object | Where-Object { $_.Count -gt 1 }
 		if ($dupes) {
@@ -285,7 +283,7 @@ if (-not $script:stopped) {
 		Report-OK "7. Content: no duplicates (empty)"
 	}
 
-	# --- 8. ChildObjects entries non-empty ---
+
 	$childObjs = $sub.SelectSingleNode("md:ChildObjects", $ns)
 	$childNames = @()
 	if ($childObjs -and $childObjs.HasChildNodes) {
@@ -307,7 +305,7 @@ if (-not $script:stopped) {
 		Report-OK "8. ChildObjects: empty (leaf subsystem)"
 	}
 
-	# --- 9. ChildObjects duplicates ---
+
 	if ($childNames.Count -gt 0) {
 		$dupes = $childNames | Group-Object | Where-Object { $_.Count -gt 1 }
 		if ($dupes) {
@@ -320,7 +318,7 @@ if (-not $script:stopped) {
 		Report-OK "9. ChildObjects: no duplicates (empty)"
 	}
 
-	# --- 10. ChildObjects files exist ---
+
 	if ($childNames.Count -gt 0) {
 		$parentDir = [System.IO.Path]::GetDirectoryName($resolvedPath)
 		$baseName = [System.IO.Path]::GetFileNameWithoutExtension($resolvedPath)
@@ -337,7 +335,7 @@ if (-not $script:stopped) {
 		}
 	}
 
-	# --- 11. CommandInterface.xml ---
+
 	$parentDir2 = [System.IO.Path]::GetDirectoryName($resolvedPath)
 	$baseName2 = [System.IO.Path]::GetFileNameWithoutExtension($resolvedPath)
 	$ciPath = Join-Path (Join-Path (Join-Path $parentDir2 $baseName2) "Ext") "CommandInterface.xml"
@@ -352,7 +350,7 @@ if (-not $script:stopped) {
 		Report-OK "11. CommandInterface: not present"
 	}
 
-	# --- 12. Picture format ---
+
 	$picEl = $props.SelectSingleNode("md:Picture", $ns)
 	if ($picEl -and $picEl.HasChildNodes) {
 		$picRef = $picEl.SelectSingleNode("xr:Ref", $ns)
@@ -370,7 +368,7 @@ if (-not $script:stopped) {
 		Report-OK "12. Picture: empty (not set)"
 	}
 
-	# --- 13. UseOneCommand constraint ---
+
 	$useOne = $boolVals["UseOneCommand"]
 	if ($useOne -eq "true") {
 		if ($contentItems.Count -eq 1) {
@@ -382,12 +380,12 @@ if (-not $script:stopped) {
 		Report-OK "13. UseOneCommand: false (no constraint)"
 	}
 
-	# --- 14. Format version: тела Ext/*.xml — как у дескриптора; сверка с выгрузкой ---
-	# Дескриптор подсистемы и её штампованные тела (CommandInterface.xml, Help.xml) платформа загружает
-	# только в одной версии формата: «Версия формата загружаемого файла … отличается от версии формата
-	# ранее загруженных файлов». Вложенные подсистемы — отдельные объекты. С остальной выгрузкой
-	# подсистема может расходиться — платформа такое грузит, это лишь неоднородность выгрузки (типично
-	# после мержа веток, выгруженных разными платформами).
+
+
+
+
+
+
 	if ($version) {
 		$subExtDir = Join-Path (Join-Path $parentDir2 $baseName2) "Ext"
 		$verBodiesOk = 0
@@ -413,7 +411,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- Finalize ---
+
 $checks = $script:okCount + $script:errors + $script:warnings
 
 if ($script:errors -eq 0 -and $script:warnings -eq 0 -and -not $Detailed) {

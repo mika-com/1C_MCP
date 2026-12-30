@@ -1,7 +1,3 @@
-// web-test dom/nav v1.0 — sections panel, tabs bar, function panel commands
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
-/** Read sections panel (left sidebar). */
 export function readSectionsScript() {
   return `(() => {
     const sections = [];
@@ -14,7 +10,7 @@ export function readSectionsScript() {
   })()`;
 }
 
-/** Read open tabs bar. */
+
 export function readTabsScript() {
   return `(() => {
     const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/ё/gi, 'е');
@@ -30,7 +26,7 @@ export function readTabsScript() {
   })()`;
 }
 
-/** Switch to a tab by name (fuzzy match). Returns matched name or { error, available }. */
+
 export function switchTabScript(name) {
   return `(() => {
     const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/ё/gi, 'е');
@@ -43,7 +39,7 @@ export function switchTabScript(name) {
   })()`;
 }
 
-/** Read commands in the function panel (current section). */
+
 export function readCommandsScript() {
   return `(() => {
     const groups = [];
@@ -61,10 +57,8 @@ export function readCommandsScript() {
   })()`;
 }
 
-/**
- * Navigate to a section by name (fuzzy match).
- * Returns the matched section name, or { error, available }.
- */
+
+
 export function navigateSectionScript(name) {
   return `(() => {
     const norm = s => (s?.trim().replace(/\\u00a0/g, ' ').replace(/[\\r\\n]+/g, ' ').replace(/  +/g, ' ') || '').replace(/ё/gi, 'е');
@@ -77,9 +71,8 @@ export function navigateSectionScript(name) {
   })()`;
 }
 
-/**
- * Open a command from function panel by name (fuzzy match).
- */
+
+
 export function openCommandScript(name) {
   return `(() => {
     const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/ё/gi, 'е');

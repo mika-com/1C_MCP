@@ -1,6 +1,4 @@
-﻿# subsystem-edit v1.25 — Edit existing 1C subsystem XML (+тип Bot; cfe-diff/cfe-borrow: недостающие типы)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)][Alias('Path')][string]$SubsystemPath,
 	[string]$DefinitionFile,
@@ -9,7 +7,7 @@ param(
 	[string]$Value,
 	[switch]$NoValidate
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -19,17 +17,17 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -47,15 +45,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -84,7 +82,7 @@ function Read-JsonInputFile([string]$path) {
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Content type normalization (plural→singular, Russian→English) ---
+
 $script:contentTypeMap = @{
 	"Catalogs"="Catalog"; "Documents"="Document"; "Enums"="Enum"; "Constants"="Constant"
 	"Reports"="Report"; "DataProcessors"="DataProcessor"
@@ -107,7 +105,7 @@ $script:contentTypeMap = @{
 	"DefinedTypes"="DefinedType"; "DocumentNumerators"="DocumentNumerator"
 	"Sequences"="Sequence"; "Subsystems"="Subsystem"
 	"StyleItems"="StyleItem"; "IntegrationServices"="IntegrationService"; "Bots"="Bot"; "Bot"="Bot"
-	# Russian singular
+
 	"Справочник"="Catalog"; "Каталог"="Catalog"; "Документ"="Document"
 	"Перечисление"="Enum"; "Константа"="Constant"
 	"Отчёт"="Report"; "Отчет"="Report"; "Обработка"="DataProcessor"
@@ -130,7 +128,7 @@ $script:contentTypeMap = @{
 	"ПараметрФункциональныхОпций"="FunctionalOptionsParameter"
 	"ОпределяемыйТип"="DefinedType"; "Подсистема"="Subsystem"
 	"ЭлементСтиля"="StyleItem"; "СервисИнтеграции"="IntegrationService"
-	# Russian plural
+
 	"Справочники"="Catalog"; "Документы"="Document"; "Перечисления"="Enum"
 	"Константы"="Constant"; "Отчёты"="Report"; "Отчеты"="Report"
 	"Обработки"="DataProcessor"; "РегистрыСведений"="InformationRegister"
@@ -164,11 +162,11 @@ function Normalize-ContentRef([string]$ref) {
 	return "$typePart.$namePart"
 }
 
-# --- Mode validation ---
+
 if ($DefinitionFile -and $Operation) { Write-Error "Cannot use both -DefinitionFile and -Operation"; exit 1 }
 if (-not $DefinitionFile -and -not $Operation) { Write-Error "Either -DefinitionFile or -Operation is required"; exit 1 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($SubsystemPath)) {
 	$SubsystemPath = Join-Path (Get-Location).Path $SubsystemPath
 }
@@ -180,7 +178,7 @@ if (Test-Path $SubsystemPath -PathType Container) {
 	elseif (Test-Path $sibling) { $SubsystemPath = $sibling }
 	else { Write-Error "No $dirName.xml found in directory or as sibling"; exit 1 }
 }
-# File not found — check Dir/Name/Name.xml → Dir/Name.xml
+
 if (-not (Test-Path $SubsystemPath)) {
 	$fn = [System.IO.Path]::GetFileNameWithoutExtension($SubsystemPath)
 	$pd = Split-Path $SubsystemPath
@@ -193,11 +191,11 @@ if (-not (Test-Path $SubsystemPath)) { Write-Error "File not found: $SubsystemPa
 $resolvedPath = (Resolve-Path $SubsystemPath).Path
 $script:resolvedPath = $resolvedPath
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -254,7 +252,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -271,7 +269,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -303,8 +301,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -326,7 +324,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 
 Assert-EditAllowed $resolvedPath 'editable'
 
-# --- Load XML with PreserveWhitespace ---
+
 $script:xmlDoc = New-Object System.Xml.XmlDocument
 $script:xmlDoc.PreserveWhitespace = $true
 $script:xmlDoc.Load($resolvedPath)
@@ -334,20 +332,20 @@ $script:xmlDoc.Load($resolvedPath)
 $script:formatVersion = $script:xmlDoc.DocumentElement.GetAttribute("version")
 if (-not $script:formatVersion) { $script:formatVersion = "2.17" }
 
-# Объявления пространств имён — одной переменной: место эмиссии её только интерполирует.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
 $script:xmlnsDecl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-# дописать в конец нельзя.
+
+
+
 if ((Get-FormatRank $script:formatVersion) -ge 221) {
 	$script:xmlnsDecl = $script:xmlnsDecl -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style='
 }
@@ -360,7 +358,7 @@ $script:modifyCount = 0
 function Info([string]$msg) { Write-Host "[INFO] $msg" }
 function Warn([string]$msg) { Write-Host "[WARN] $msg" }
 
-# --- Detect structure ---
+
 $root = $script:xmlDoc.DocumentElement
 $script:mdNs = "http://v8.1c.ru/8.3/MDClasses"
 $script:xrNs = "http://v8.1c.ru/8.3/xcf/readable"
@@ -391,16 +389,16 @@ foreach ($child in $script:propsEl.ChildNodes) {
 }
 Info "Subsystem: $($script:objName)"
 
-# --- XML manipulation helpers (from meta-edit pattern) ---
+
 function Esc-Xml {
 	param([string]$s)
-	# Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('"','&quot;')
 }
 
 function Esc-XmlText {
 	param([string]$s)
-	# Эскейп ТЕКСТА элемента: только & < > — кавычку и апостроф платформа держит сырыми.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;')
 }
 
@@ -490,17 +488,17 @@ function Remove-NodeWithWhitespace($node) {
 }
 
 function Expand-SelfClosingElement($container, $parentIndent) {
-	# If the element is self-closing (empty), add whitespace for children
+
 	if (-not $container.HasChildNodes -or $container.IsEmpty) {
 		$childIndent = "$parentIndent`t"
-		# The element is self-closing; we need to add something to make it non-empty
-		# Adding a whitespace node will force opening+closing tags
+
+
 		$closeWs = $script:xmlDoc.CreateWhitespace("`r`n$parentIndent")
 		$container.AppendChild($closeWs) | Out-Null
 	}
 }
 
-# --- Parse value: string or JSON array ---
+
 function Parse-ValueList([string]$val, [string]$opName) {
 	$val = $val.Trim()
 	if ($val.StartsWith("[")) {
@@ -511,7 +509,7 @@ function Parse-ValueList([string]$val, [string]$opName) {
 	return @($val)
 }
 
-# --- Operations ---
+
 function Do-AddContent([string[]]$items) {
 	$contentEl = $null
 	foreach ($child in $script:propsEl.ChildNodes) {
@@ -521,7 +519,7 @@ function Do-AddContent([string[]]$items) {
 	}
 	if (-not $contentEl) { Write-Error "No <Content> element found"; exit 1 }
 
-	# Get existing items for dedup
+
 	$existing = @()
 	foreach ($child in $contentEl.ChildNodes) {
 		if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "Item") {
@@ -529,11 +527,11 @@ function Do-AddContent([string[]]$items) {
 		}
 	}
 
-	# Determine indentation
+
 	$propsIndent = Get-ChildIndent $script:propsEl
 	$contentIndent = "$propsIndent`t"
 
-	# Expand self-closing if needed
+
 	if (-not $contentEl.HasChildNodes -or $contentEl.IsEmpty) {
 		Expand-SelfClosingElement $contentEl $propsIndent
 		$contentIndent = "$propsIndent`t"
@@ -585,7 +583,7 @@ function Do-RemoveContent([string[]]$items) {
 function Do-AddChild([string]$childName) {
 	if (-not $script:childObjsEl) { Write-Error "No <ChildObjects> element found"; exit 1 }
 
-	# Dedup check
+
 	foreach ($child in $script:childObjsEl.ChildNodes) {
 		if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "Subsystem" -and $child.InnerText.Trim() -eq $childName) {
 			Warn "ChildObjects already contains: $childName"
@@ -605,7 +603,7 @@ function Do-AddChild([string]$childName) {
 	$script:addCount++
 	Info "Added child subsystem: $childName"
 
-	# Write stub XML for the new child if it doesn't exist yet
+
 	$parentDir = [System.IO.Path]::GetDirectoryName($script:resolvedPath)
 	$parentBaseName = [System.IO.Path]::GetFileNameWithoutExtension($script:resolvedPath)
 	$childSubsDir = Join-Path (Join-Path $parentDir $parentBaseName) "Subsystems"
@@ -663,7 +661,7 @@ function Do-SetProperty([string]$jsonVal) {
 	$mlProps = @("Synonym","Explanation")
 	if ($propName -in $mlProps) {
 		if (-not $propValue) {
-			# Clear - make self-closing
+
 			$propEl.InnerXml = ""
 			$script:modifyCount++
 			Info "Cleared $propName"
@@ -698,13 +696,13 @@ function Do-SetProperty([string]$jsonVal) {
 		return
 	}
 
-	# Generic text property
+
 	$propEl.InnerText = $propValue
 	$script:modifyCount++
 	Info "Set $propName = `"$propValue`""
 }
 
-# --- Execute operations ---
+
 $operations = @()
 if ($DefinitionFile) {
 	if (-not [System.IO.Path]::IsPathRooted($DefinitionFile)) {
@@ -735,7 +733,7 @@ foreach ($op in $operations) {
 	}
 }
 
-# --- Save ---
+
 $settings = New-Object System.Xml.XmlWriterSettings
 $settings.Encoding = New-Object System.Text.UTF8Encoding($true)
 $settings.Indent = $false
@@ -751,20 +749,20 @@ $memStream.Close()
 $text = [System.Text.Encoding]::UTF8.GetString($bytes)
 if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
 $text = $text.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 $text = [regex]::Replace($text, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
 
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
-# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 $targetEol = if ((Test-Path -LiteralPath $resolvedPath) -and ([System.IO.File]::ReadAllText($resolvedPath) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 $text = ($text -replace "`r`n", "`n") -replace "`n", $targetEol
 [System.IO.File]::WriteAllText($resolvedPath, $text, $utf8Bom)
 Info "Saved: $resolvedPath"
 
-# --- Auto-validate ---
+
 if (-not $NoValidate) {
 	$validateScript = Join-Path (Join-Path $PSScriptRoot "..\..\subsystem-validate") "scripts\subsystem-validate.ps1"
 	$validateScript = [System.IO.Path]::GetFullPath($validateScript)
@@ -775,7 +773,7 @@ if (-not $NoValidate) {
 	}
 }
 
-# --- Summary ---
+
 Write-Host ""
 Write-Host "=== subsystem-edit summary ==="
 Write-Host "  Subsystem: $($script:objName)"

@@ -1,6 +1,6 @@
 ﻿#!/usr/bin/env python3
-# mxl-decompile v1.31 — Decompile 1C spreadsheet to JSON
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -8,8 +8,8 @@ import sys
 from collections import OrderedDict
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -17,7 +17,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -30,7 +30,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Namespace map ---
+
 
 NSMAP = {
     "d": "http://v8.1c.ru/8.2/data/spreadsheet",
@@ -119,7 +119,7 @@ def color_to_dsl(node, val):
 
 CFG_NS = 'http://v8.1c.ru/8.1/data/enterprise/current-config'
 
-# Элемент управления ячейки: в выгрузке это GUID, имён у платформы в XML нет.
+
 VALUE_CONTROL_NAMES = {
     '381ed624-9217-4e63-85db-c4c3cb87daae': 'input',
     '35af3d93-d7c7-4a2e-a8eb-bac87a1a3f26': 'checkbox',
@@ -210,11 +210,11 @@ def int_of(node, default=0):
     return default
 
 
-# Custom JSON serializer — компактный, 2-пробельный indent, массивы примитивов inline.
-# В отличие от ConvertTo-Json (PS5.1):
-#   - не выравнивает ключи объекта по самому длинному
-#   - не разворачивает массивы примитивов на отдельные строки
-#   - кириллица в UTF-8 (без \uXXXX-escapes)
+
+
+
+
+
 def convert_string_to_json_literal(s):
     if s is None:
         return 'null'
@@ -249,10 +249,10 @@ def _fmt_number(v):
     if isinstance(v, int):
         return str(v)
     if isinstance(v, float):
-        # Invariant culture: '.' decimal sep
+
         if v == int(v):
-            # Preserve float-ness: PS [double] 5.0 → "5"
-            # Match PS ToString invariant: 5.0 → "5"
+
+
             return str(int(v))
         return repr(v)
     return str(v)
@@ -303,7 +303,7 @@ def convert_to_compact_json(obj, depth=0, indent_unit='  ', line_limit=400):
     if isinstance(obj, (int, float)):
         return _fmt_number(obj)
 
-    # Try inline для объектов и массивов с объектами — если помещается в lineLimit с учётом текущего indent.
+
     is_container = isinstance(obj, (dict, list, tuple))
     if is_container:
         inline_attempt = try_inline_json(obj)
@@ -326,7 +326,7 @@ def convert_to_compact_json(obj, depth=0, indent_unit='  ', line_limit=400):
     return convert_string_to_json_literal(str(obj))
 
 
-# --- Main ---
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
@@ -339,7 +339,7 @@ def main():
     template_path = args.TemplatePath
     output_path = args.OutputPath
 
-    # --- 1. Load and parse XML ---
+
 
     if not os.path.isfile(template_path):
         print(f"File not found: {template_path}", file=sys.stderr)
@@ -349,13 +349,13 @@ def main():
     tree = etree.parse(template_path, parser_xml)
     root = tree.getroot()
 
-    # --- 2. Extract font palette ---
+
 
     raw_fonts = []
     for f_node in findall(root, "d:font"):
         raw_fonts.append({
-            # Шрифт бывает ссылкой на элемент стиля (style:) или системный шрифт (sys:) —
-            # тогда своих атрибутов у него нет, и без этого он превращался в пустую запись.
+
+
             "Ref": f_node.get("ref", ""),
             "Face": f_node.get("faceName", ""),
             "Size": to_font_size(f_node.get("height", "0")),
@@ -365,7 +365,7 @@ def main():
             "Strikeout": f_node.get("strikeout") == "true",
         })
 
-    # --- 3. Extract line palette ---
+
 
     raw_lines = []
     for l_node in findall(root, "d:line"):
@@ -376,17 +376,17 @@ def main():
             "Style": (text_of(st) or "Solid") if st is not None else "Solid",
         })
 
-    # --- 4. Extract format palette ---
 
-    # Формат читаем целиком — «тег → значение», а не выборочные девять полей. Тип значения
-    # берём из общей таблицы, она же у компилятора.
+
+
+
     kinds = format_tag_kind()
     ml_tags = format_ml_tags()
 
     raw_formats = []
     for fmt_node in findall(root, "d:format"):
-        # Совместимость с прежними полями: ими пользуются ширина колонки, высота строки и
-        # признак заполнения — они не часть стиля.
+
+
         fmt = {
             "FontIdx": -1, "Width": 0, "Height": 0, "FillType": "", "Props": OrderedDict(),
         }
@@ -398,14 +398,14 @@ def main():
                 if val:
                     fmt["Props"][tag] = val
                 continue
-            # Тип значения ячейки — единственный тег со СВОЕЙ структурой: разбираем его до
-            # обеих отсечек ниже. Пустой <valueType/> тоже значим — это «содержит значение»
-            # без указания типа.
+
+
+
             if tag == "valueType":
                 fmt["Props"][tag] = value_type_to_dsl(child)
                 continue
-            # Вложенный элемент скаляром не является: .text дал бы пустоту, а ps1-порт брал
-            # InnerText и получал склейку поддерева — отсюда расхождение портов.
+
+
             if len(child):
                 continue
             val = (child.text or "").strip()
@@ -431,9 +431,9 @@ def main():
             return None
         return raw_formats[idx - 1]
 
-    # --- 4-bis. Палитра картинок и рисунки ---
-    # Картинка хранится ссылкой на библиотеку либо данными base64; ссылки на палитру (у рисунка
-    # pictureIndex, у ячейки picIndex) — 1-based, сам <index> — 0-based.
+
+
+
     pictures_out = OrderedDict()
     picture_key = {}
     for pic_i, pic_node in enumerate(findall(root, "d:picture"), start=1):
@@ -446,8 +446,8 @@ def main():
             entry["ref"] = inner.get("ref")
         elif (inner.text or "").strip():
             entry["data"] = (inner.text or "").strip()
-        # Прозрачность живёт и у ссылочной картинки (в БП 8.3.27 таких записей 67), поэтому
-        # читаем её вне ветвления. Пиксель прозрачного цвета — координата внутри картинки.
+
+
         if entry and inner.get("t") is not None:
             entry["transparent"] = inner.get("t") == "true"
         if entry and inner.get("tx") is not None:
@@ -485,8 +485,8 @@ def main():
             for it in findall(t_el, "v8:item"):
                 by_lang[text_of(find(it, "v8:lang")) or ''] = text_of(find(it, "v8:content")) or ''
             item["text"] = by_lang
-        # Оформление разбирается позже: линию нужно развернуть в описание, а помощник для
-        # этого появляется вместе с палитрой стилей.
+
+
         fmt_idx = int_of(find(dr, "d:formatIndex"))
 
         def anchor(prefix, off_row, off_col):
@@ -502,10 +502,10 @@ def main():
         item["_fmt"] = fmt_idx
         drawings_out.append(item)
 
-    # --- 4a. Колонтитулы и параметры печати ---
-    # Слот колонтитула устроен как ячейка: ссылка на формат плюс текст. Признак вывода и стартовую
-    # страницу читаем только у записи, где есть <height>: палитра дедуплицирована, и колонтитул без
-    # своих настроек ссылается на чужую запись, где <width> — ширина колонки, а не номер страницы.
+
+
+
+
     def read_header_part(suffix):
         slots = OrderedDict()
         fmt_idx = None
@@ -563,9 +563,9 @@ def main():
                 except ValueError:
                     print_settings[name] = v
 
-    # --- 4b. Группировки строк и колонок ---
-    # Платформа хранит их плоским списком диапазонов, родитель раньше детей. Число уровней
-    # (<vgLevels>) не читаем: оно выводится из вложенности — совпало на всех 1797 макетах.
+
+
+
     def read_groups(tag, axis):
         out = []
         for g in findall(root, "d:" + tag):
@@ -593,13 +593,13 @@ def main():
     row_groups = read_groups("vg", "rows")
     col_groups = read_groups("hg", "cols")
 
-    # --- 5. Extract columns and default width ---
 
-    # Колоночная раскладка («индивидуальная ширина колонок» для группы строк) — элемент <columns>.
-    # Их бывает несколько: раскладка БЕЗ <id> — умолчание (ровно одна в каждом макете корпуса),
-    # остальные адресуются GUID из <id>, на который ссылаются строки (<row><columnsID>) и
-    # области (<area><columnsID>). Раньше читался только первый <columns> — отсюда терялись
-    # ширины и вылезал columns: 0.
+
+
+
+
+
+
 
     default_fmt_idx = 0
     n = find(root, "d:defaultFormatIndex")
@@ -616,7 +616,7 @@ def main():
         by_idx = {}
         for ci in findall(node, "d:columnsItem"):
             by_idx[int_of(find(ci, "d:index"))] = int_of(find(ci, "d:column/d:formatIndex"))
-        # Карта ширин (1-based колонка → ширина), только отличные от умолчания.
+
         widths = OrderedDict()
         for col0 in sorted(by_idx.keys()):
             fmt = get_format(by_idx[col0])
@@ -628,8 +628,8 @@ def main():
             "Id": (text_of(id_node) or None) if id_node is not None else None,
             "Size": int_of(size_node) if size_node is not None else 0,
             "Widths": widths,
-            # Формат колонки несёт не только ширину — имя стиля подставим ниже, когда стили
-            # будут поименованы.
+
+
             "FmtIdx": {str(c0 + 1): by_idx[c0] for c0 in sorted(by_idx.keys())},
         }
 
@@ -641,7 +641,7 @@ def main():
     total_columns = default_set["Size"] if default_set else 0
     col_width_map = default_set["Widths"] if default_set else OrderedDict()
 
-    # --- 6. Extract merges ---
+
 
     merge_map = {}
     for m_node in findall(root, "d:merge"):
@@ -652,10 +652,10 @@ def main():
         h = int_of(h_node) if h_node is not None else 0
         merge_map[f"{r},{c}"] = {"W": w, "H": h}
 
-    # --- 7. Extract named items ---
 
-    # Захватываем области ВСЕХ типов. Раньше здесь стоял `if area_type != "Rows": continue`,
-    # из-за чего терялись Rectangle и Columns — а они есть у 61% макетов корпуса.
+
+
+
     named_areas = []
     for ni_node in findall(root, "d:namedItem"):
         xsi_type = ni_node.get(f"{{{XSI_NS}}}type", "")
@@ -671,8 +671,8 @@ def main():
             return int_of(n) if n is not None else -1
 
         named_areas.append({
-            # Порядок в исходнике — явный ключ сортировки: sorted тут стабилен, а
-            # Sort-Object в ps1 нет, и без него порты расходились.
+
+
             "Ord": len(named_areas),
             "Name": text_of(find(ni_node, "d:name")) or "",
             "Type": text_of(find(area_node, "d:type")) or "",
@@ -680,15 +680,15 @@ def main():
             "EndRow": coord("endRow"),
             "BeginCol": coord("beginColumn"),
             "EndCol": coord("endColumn"),
-            # Привязка области к колоночной раскладке: у 913 483 прямоугольных областей корпуса
-            # она есть, и из накрытых строк выводится не всегда.
+
+
             "ColumnsId": text_of(find(area_node, "d:columnsID")) or "",
         })
 
-    # --- 8. Extract rows ---
+
 
     row_data = {}
-    # Языки, на которых в макете вообще есть текст. Порядок — первого появления.
+
     doc_langs = OrderedDict()
     for ri_node in findall(root, "d:rowsItem"):
         row_idx = int_of(find(ri_node, "d:index"))
@@ -738,22 +738,22 @@ def main():
                 if d_node is not None and d_node.text:
                     detail = d_node.text
 
-                # Имя параметра, которым подставляют картинку. Сама картинка сидит в
-                # оформлении (picIndex), поэтому этот тег живёт отдельно от неё.
+
+
                 pic_param = None
                 pp_node = find(c_content, "d:pictureParameter")
                 if pp_node is not None and pp_node.text:
                     pic_param = pp_node.text
 
-                # Значение ячейки-поля ввода. Тип значения свой, из объявленного не выводится,
-                # поэтому читаем и его: пустое значение сворачивается в "", остальные едут как есть.
+
+
                 value = None
                 v_node = find(c_content, "d:v")
                 if v_node is not None:
                     value = (v_node.get(f'{{{XSI_NS}}}type') or '', (v_node.text or ''))
 
-                # Примечание к ячейке. Якоря не читаем как данные: конец — координаты самой
-                # ячейки, начало — 1/1 у 1085 примечаний корпуса из 1087; остальное авторское.
+
+
                 note = None
                 note_node = find(c_content, "d:note")
                 if note_node is not None:
@@ -781,23 +781,23 @@ def main():
                         "AnchorCol": int(_txt('beginColumn', '1') or 1),
                     }
 
-                # Настройки элемента управления — сериализованный base64 у самой ячейки.
-                # Структуру не разбираем, возим дословно.
+
+
                 control = None
                 ctl_node = find(c_content, "d:control")
                 if ctl_node is not None and ctl_node.text:
-                    # Переводы строк внутри блоба приводим к LF: XML-парсеры нормализуют их
-                    # по-разному, и без этого порты давали разный JSON на одном файле.
+
+
                     control = ctl_node.text.replace('\r\n', '\n')
 
-                # Текст ячейки платформа хранит по элементу на язык. Раньше брался ПЕРВЫЙ, и всё
-                # остальное терялось — в корпусе ERP 98% макетов держат текст и под ru, и под en.
-                # Здесь собираем «язык → текст» как есть; свернётся в строку позже, когда станет
-                # известен набор языков всего макета (get_dsl_text).
+
+
+
+
                 text = None
                 has_text = False
-                # Пустой <tl/> — отдельное состояние: тег текста есть, языков в нём нет. Без
-                # этого ветвления такая ячейка теряла текст вовсе (1 из 15 ячеек с тегом текста).
+
+
                 tl_node = find(c_content, "d:tl")
                 items = findall(c_content, "d:tl/v8:item")
                 if tl_node is not None and not items:
@@ -812,8 +812,8 @@ def main():
                         by_lang[lang] = (text_of(content_node) or '') if content_node is not None else ''
                         doc_langs[lang] = True
                     text = by_lang
-                    # Единственный пустой русский текст содержимым не считается — такая ячейка
-                    # уходит в заполнители строки.
+
+
                     has_text = not (len(by_lang) == 1 and by_lang.get('ru') == '')
 
                 cells.append({
@@ -829,7 +829,7 @@ def main():
                     "HasText": has_text,
                 })
 
-        # Ссылка строки на колоночную раскладку; пусто = раскладка по умолчанию.
+
         cid_node = find(row_node, "d:columnsID")
         row_columns_id = text_of(cid_node) if cid_node is not None else None
 
@@ -841,17 +841,17 @@ def main():
                 "ColumnsId": row_columns_id,
             }
 
-    # Языки текстов макета и языки, объявленные в конфигурации, — разные вещи: у типовых они
-    # не совпадают. Строкой пишем текст, одинаковый на ВСЁМ наборе языков макета; остальное —
-    # объектом.
+
+
+
     text_languages = list(doc_langs.keys())
 
     def get_dsl_text(by_lang):
         if not isinstance(by_lang, dict):
             return by_lang
-        # Пустой текст (<tl/>) записывается в DSL пустой строкой — той же формой, что
-        # авторская. Без этой ветки макет, где ДРУГОГО текста нет вовсе, отдавал null,
-        # и ячейка с пустым текстом теряла содержимое.
+
+
+
         if not by_lang:
             return ''
         if len(by_lang) != len(text_languages):
@@ -866,17 +866,17 @@ def main():
                 return by_lang
         return common
 
-    # --- 9. Build style key (ignoring fillType) ---
 
-    # Свойства формата, которые стилем НЕ являются: ширина принадлежит колонке, высота —
-    # строке, вид заполнения выводится из того, чем задано содержимое ячейки.
-    # containsValue/valueType/controlType — свойства ЗНАЧЕНИЯ ячейки, а не оформления: стиль
-    # общий на многие ячейки, а они индивидуальны. Компилятор таких ключей не знает, так что
-    # в DSL они были чистым шумом.
+
+
+
+
+
+
     NON_STYLE_TAGS = ("width", "height", "fillType", "font",
                       "containsValue", "valueType", "controlType",
-                      # Линия рисунка и её стороны — свойства рисунка, а не общего оформления:
-                      # на корпусе все 2 135 записей с ними принадлежат только рисункам.
+
+
                       "drawingBorder", "drawingHaveLeftBorder", "drawingHaveTopBorder",
                       "drawingHaveRightBorder", "drawingHaveBottomBorder")
     BORDER_TAGS = ("border", "leftBorder", "topBorder", "rightBorder", "bottomBorder")
@@ -919,14 +919,14 @@ def main():
     def get_style_key(fmt):
         if not fmt:
             return "empty"
-        # «шрифта нет» и «шрифт с индексом 0» — разные форматы: нулевой шрифт вовсе не
-        # обязан быть обычным, в макете он бывает курсивным или жирным.
+
+
         parts = ["f=" + (str(fmt["FontIdx"]) if fmt["FontIdx"] >= 0 else "none")]
         for tag, val in style_props(fmt).items():
             parts.append(f"{tag}={val}")
         return "|".join(parts)
 
-    # --- 10. Name fonts ---
+
 
     font_names = {}
     font_defs = OrderedDict()
@@ -936,8 +936,8 @@ def main():
         font_defs["default"] = raw_fonts[0]
 
     def get_font_key(f):
-        # Ссылку различаем по ней самой: своих атрибутов у такого шрифта нет, и без этого
-        # две РАЗНЫЕ ссылки схлопывались в одну как «пустые».
+
+
         if f.get("Ref"):
             return "ref=" + f["Ref"]
         return f"{f['Face']}|{f['Size']}|{f['Bold']}|{f['Italic']}|{f['Underline']}|{f['Strikeout']}"
@@ -950,7 +950,7 @@ def main():
         f = raw_fonts[i]
         df = raw_fonts[0]
 
-        # Dedup: if identical font already named, reuse
+
         f_key = get_font_key(f)
         if f_key in font_key_map:
             font_names[i] = font_key_map[f_key]
@@ -959,7 +959,7 @@ def main():
         name = None
 
         if f.get("Ref"):
-            # Имя из ссылки: читаемее самой ссылки ничего не придумать.
+
             name = f["Ref"].split(":", 1)[1].lower()
         elif f["Face"] == df["Face"] and f["Size"] == df["Size"]:
             if f["Bold"] and not df["Bold"] and not f["Italic"] and not f["Underline"] and not f["Strikeout"]:
@@ -998,7 +998,7 @@ def main():
         font_defs[name] = f
         font_key_map[f_key] = name
 
-    # --- 11. Collect and name styles ---
+
 
     style_keys = OrderedDict()
     format_to_style_key = {}
@@ -1012,8 +1012,8 @@ def main():
             if key not in style_keys:
                 style_keys[key] = fmt
             format_to_style_key[cell["FormatIdx"]] = key
-            # Формат примечания живёт в той же палитре и тоже заслуживает имени: иначе
-            # оформление подсказки терялось бы при обратной сборке.
+
+
             if cell.get("Note"):
                 nfmt = get_format(cell["Note"]["FormatIdx"])
                 if nfmt:
@@ -1022,8 +1022,8 @@ def main():
                         style_keys[nkey] = nfmt
                     format_to_style_key[cell["Note"]["FormatIdx"]] = nkey
 
-    # Формат рисунка — ещё один владелец записи палитры, наравне с ячейкой, строкой, колонкой
-    # и примечанием: без этого оформление рисунка теряло имя и вырезалось как неиспользуемое.
+
+
     for _item in drawings_out:
         _fi = _item.get("_fmt") or 0
         if not _fi:
@@ -1042,8 +1042,8 @@ def main():
             return None
         props = style_props(fmt)
         props.pop("hidden", None)
-        # Шрифт в style_props не входит (он адресуется именем), поэтому формат строки,
-        # несущий ТОЛЬКО шрифт, здесь выглядел пустым и терялся.
+
+
         if not props and fmt["FontIdx"] < 0:
             return None
         reduced = OrderedDict()
@@ -1053,7 +1053,7 @@ def main():
         return {"FontIdx": fmt["FontIdx"], "Width": 0, "Height": 0,
                 "FillType": "", "Props": reduced}
 
-    # Строка — тоже владелец формата: её оформление становится именованным стилем.
+
     for rd in row_data.values():
         rf = row_style_fmt(get_format(rd["FormatIdx"])) if rd["FormatIdx"] > 0 else None
         if not rf:
@@ -1062,7 +1062,7 @@ def main():
         if key not in style_keys:
             style_keys[key] = rf
 
-    # Колонка — третий владелец формата, её оформление тоже становится именованным стилем.
+
     for cs in column_sets:
         for fi in cs["FmtIdx"].values():
             fmt = get_format(fi)
@@ -1111,10 +1111,10 @@ def main():
             parts.append("fmt")
 
         if len(parts) == 0:
-            # Имя "default" зарезервировано за стилем БЕЗ свойств: под ним компилятор
-            # понимает отсутствие оформления, и ячейка такой стиль не записывает. Набор
-            # из одних неприметных свойств (отступ, защита) или из одного шрифта обязан
-            # получить своё имя, иначе он потеряется.
+
+
+
+
             has_content = bool(props) or fmt["FontIdx"] >= 0
             return "style" if has_content else "default"
         return "-".join(parts)
@@ -1152,8 +1152,8 @@ def main():
         out = OrderedDict()
         for col, fi in cs["FmtIdx"].items():
             if fi == 0:
-                # Колонка перечислена, формата у неё нет. Для авторинга бесполезно, но без
-                # этого раундтрип теряет элемент целиком.
+
+
                 out[col] = None
                 continue
             fmt = get_format(fi)
@@ -1175,14 +1175,14 @@ def main():
         for c in cells:
             col = int(c.get("col", 0))
             if col < expected:
-                return cells   # перекрытие — позиционно не выразить
+                return cells
             while expected < col:
                 out.append(None)
                 expected += 1
             span = int(c.get("span", 1) or 1)
             keys = [k for k in c if k not in ("col", "span")]
-            # Текст — единственное содержимое: пишем значением. Оно бывает строкой либо
-            # объектом «язык → текст», и в позиционной записи элемент И ЕСТЬ это значение.
+
+
             plain_text = len(keys) == 1 and keys[0] == "text"
             plain_param = len(keys) == 1 and keys[0] == "param"
             if plain_text:
@@ -1192,23 +1192,23 @@ def main():
             else:
                 obj = OrderedDict((k, v) for k, v in c.items() if k != "col")
                 out.append(obj)
-            # span раскрываем маркерами — кроме объектного элемента, он несёт span сам.
+
             if (plain_text or plain_param) and span > 1:
                 out.extend([">"] * (span - 1))
             expected = col + span
-        # Позиционная форма ценна компактностью: если она длиннее объектной, смысла в ней нет.
+
         a, b = try_inline_json(out), try_inline_json(cells)
         if a is not None and b is not None and len(a) > len(b):
             return cells
         return out
 
-    # --- 12. Build areas ---
 
-    # Сетка нарезается на блоки: непересекающиеся области типа Rows задают границы, строки вне
-    # них становятся БЕЗЫМЯННЫМИ блоками. Раньше строки вне областей просто терялись — в корпусе
-    # такие дыры у 34% макетов, а макетов вовсе без Rows-областей 21%.
-    # Всё, что блоком не выражается (области не-Rows и пересекающиеся Rows), уходит в namedAreas
-    # координатами. Правило детерминированное — иначе раундтрип поехал бы.
+
+
+
+
+
+
 
     max_row_idx = max(row_data.keys()) if row_data else -1
 
@@ -1235,9 +1235,9 @@ def main():
         if fits:
             fits = uniform_column_set(a["BeginRow"], a["EndRow"])
         if fits:
-            # Блок задаёт раскладку строкам, и область наследует её же. Когда область несёт
-            # ДРУГУЮ привязку, блоком её не выразить — уводим в namedAreas, где привязка пишется
-            # явным ключом.
+
+
+
             fits = a["ColumnsId"] == (row_columns_id(a["BeginRow"]) or "")
         if fits:
             claimed.update(range(a["BeginRow"], a["EndRow"] + 1))
@@ -1261,7 +1261,7 @@ def main():
         out.append({"Name": None, "BeginRow": run_start, "EndRow": to, "ColumnsId": run_id})
         return out
 
-    # Области в порядке строк + безымянные заполнители дыр.
+
     blocks = []
     cursor = 0
     for a in sorted(block_areas, key=lambda x: x["BeginRow"]):
@@ -1287,8 +1287,8 @@ def main():
 
             dsl_row = OrderedDict()
 
-            # Формат самой строки: высота и скрытие — её собственные свойства (у ячейки
-            # таких нет), остальное — оформление, оно же может лежать и на ячейках.
+
+
             row_fmt = get_format(rd["FormatIdx"]) if rd["FormatIdx"] > 0 else None
             row_own = style_props(row_fmt) if row_fmt else OrderedDict()
             row_hidden = row_own.pop("hidden", False)
@@ -1297,17 +1297,17 @@ def main():
             if row_hidden:
                 dsl_row["hidden"] = True
 
-            # Separate content cells from gap-fill cells
+
             content_cells = []
             gap_cells = []
 
             for cell in rd["Cells"]:
-                # Ячейка-поле ввода — содержательная, даже когда ни текста, ни параметра в ней
-                # нет: значение задаёт её формат. Без этого такая строка уходила бы в пустые.
+
+
                 cf = get_format(cell["FormatIdx"])
                 has_value = bool(cf and cf["Props"].get("containsValue") == "true")
-                # Расшифровка сама по себе делает ячейку содержательной: в корпусе 12 653 ячейки
-                # несут только её. Без этого такая ячейка уходила в заполнители и терялась.
+
+
                 has_content = (cell["Param"] or cell["HasText"] or has_value
                                or cell["Detail"] or cell["Note"] or cell["PictureParam"])
                 has_merge = f"{global_row},{cell['Col']}" in merge_map
@@ -1317,7 +1317,7 @@ def main():
                 else:
                     gap_cells.append(cell)
 
-            # Detect rowStyle
+
             row_style_name = None
             row_style_key = None
 
@@ -1332,8 +1332,8 @@ def main():
                     if row_style_key in style_names:
                         row_style_name = style_names[row_style_key]
 
-            # Стиль строки и стиль ячеек — независимые вещи: платформа их часто, но не всегда
-            # пишет одинаковыми. Один ключ с модификатором apply покрывает все три случая.
+
+
             own_fmt = row_style_fmt(row_fmt)
             own_key = get_style_key(own_fmt) if own_fmt else None
             own_name = style_names.get(own_key) if own_key else None
@@ -1346,21 +1346,21 @@ def main():
             elif cells_name and not own_name:
                 dsl_row["rowStyle"] = OrderedDict([("style", cells_name), ("apply", "cells")])
             elif own_name and cells_name:
-                # Стили разные — строке своё, ячейкам своё; ячейкам стиль раздаётся ниже
-                # поячеечно, поэтому здесь пишем только строку.
+
+
                 dsl_row["rowStyle"] = OrderedDict([("style", own_name), ("apply", "row")])
                 row_style_name = None
                 row_style_key = None
                 cells_name = None
 
-            # Build cell list
+
             dsl_cells = []
 
             for cell in sorted(content_cells, key=lambda c: c["Col"]):
                 dsl_cell = OrderedDict()
                 dsl_cell["col"] = cell["Col"] + 1
 
-                # Span/rowspan from merge
+
                 mk = f"{global_row},{cell['Col']}"
                 if mk in merge_map:
                     m = merge_map[mk]
@@ -1369,38 +1369,38 @@ def main():
                     if m["H"] > 0:
                         dsl_cell["rowspan"] = m["H"] + 1
 
-                # Style
+
                 cell_fmt = get_format(cell["FormatIdx"])
                 cell_style_key = get_style_key(cell_fmt)
 
                 if row_style_key and cell_style_key == row_style_key:
-                    pass  # Inherits rowStyle
+                    pass
                 else:
-                    # Стиль пишем, только когда он отличается от того, что подставит компилятор:
-                    # без стиля у ячеек умолчание и есть "default", поэтому такой ключ — шум
-                    # (56% ячеек). А когда стиль ячейкам раздаётся, "default" писать ОБЯЗАТЕЛЬНО:
-                    # иначе ячейка при обратной сборке унаследовала бы его.
-                    # Сверяемся с cells_name — стилем, который РЕАЛЬНО раздаётся ячейкам. Раньше
-                    # здесь стоял row_style_name, а он бывает равен "default": строка такой стиль
-                    # не пишет, а ячейка получала бессмысленный ключ на несуществующий стиль.
+
+
+
+
+
+
+
                     sn = get_style_name(cell["FormatIdx"])
                     if sn != "default" or cells_name:
                         dsl_cell["style"] = sn
 
-                # Значение (ячейка-поле ввода). Свойство живёт в формате, но принадлежит
-                # ячейке: на корпусе на такие записи ссылаются только <f>.
+
+
                 if cell_fmt and cell_fmt["Props"].get("containsValue") == "true":
                     dsl_cell["valueType"] = cell_fmt["Props"].get("valueType", "")
                     ctl = cell_fmt["Props"].get("controlType")
                     if ctl is None:
-                        # Формат без <controlType> вовсе — так пишут машинно-сгенерированные
-                        # макеты регламентированной отчётности; компилятор такое повторит
-                        # только по явному указанию.
+
+
+
                         dsl_cell["controlType"] = "none"
                     else:
                         name = VALUE_CONTROL_NAMES.get(ctl.lower(), ctl)
-                        # input — умолчание компилятора, писать его значит шуметь на 63 629
-                        # форматах корпуса.
+
+
                         if name != "input":
                             dsl_cell["controlType"] = name
                     if cell["Value"] is not None:
@@ -1408,7 +1408,7 @@ def main():
                     if cell["Control"]:
                         dsl_cell["control"] = cell["Control"]
 
-                # Content
+
                 fill_type = cell_fmt["FillType"] if cell_fmt else ""
 
                 if cell["Param"]:
@@ -1417,9 +1417,9 @@ def main():
                     dsl_cell["template"] = get_dsl_text(cell["Text"])
                 elif cell["HasText"]:
                     dsl_cell["text"] = get_dsl_text(cell["Text"])
-                # Расшифровка живёт отдельно от параметра заполнения: на корпусе 20 404 ячейки
-                # несут её без параметра против 8 582 с ним. Пока она читалась только вместе
-                # с параметром, две трети расшифровок терялись молча.
+
+
+
                 if cell["Detail"]:
                     dsl_cell["detail"] = cell["Detail"]
                 if cell["PictureParam"]:
@@ -1443,18 +1443,18 @@ def main():
 
             if len(dsl_cells) > 0:
                 dsl_row["cells"] = to_positional_cells(dsl_cells)
-            # Самая короткая из применимых форм: если у строки нет своих свойств, а список ячеек
-            # позиционный — строка пишется просто массивом, без ключа cells.
-            # Список позиционный, если позиция в нём НЕ записана: ни у одного элемента нет col.
-            # Прежняя проверка искала элемент-строку, поэтому строка из одних многоязычных
-            # текстов позиционной не признавалась и оставалась объектной.
+
+
+
+
+
             if (len(dsl_row) == 1 and "cells" in dsl_row
                     and not any(isinstance(el, dict) and "col" in el for el in dsl_row["cells"])):
                 area_rows.append(dsl_row["cells"])
             else:
                 area_rows.append(dsl_row)
 
-        # Compress consecutive empty rows ({}) into { empty = N }
+
         compressed_rows = []
         empty_run = 0
         for r in area_rows:
@@ -1475,21 +1475,21 @@ def main():
                 compressed_rows.append(OrderedDict([("empty", empty_run)]))
 
         dsl_block = OrderedDict()
-        # Область без имени — просто кусок сетки, ключ name у неё не пишем.
+
         if area["Name"]:
             dsl_block["name"] = area["Name"]
-        # Ссылка на колоночную раскладку по имени из columnSets — как style у ячейки на styles.
-        # Умолчание (раскладка без id) не пишем.
+
+
         if area.get("ColumnsId"):
             dsl_block["columnSet"] = area["ColumnsId"]
         dsl_block["rows"] = compressed_rows
         dsl_areas.append(dsl_block)
 
-    # --- 13. Compress columnWidths ---
+
 
     compressed_widths = OrderedDict()
     if len(col_width_map) > 0:
-        # Group columns by width
+
         width_to_cols = {}
         for col_str, width in col_width_map.items():
             width_to_cols.setdefault(width, []).append(col_str)
@@ -1520,7 +1520,7 @@ def main():
             for rng in ranges:
                 compressed_widths[rng] = width
 
-    # --- 14. Build fonts output ---
+
 
     fonts_out = OrderedDict()
     for name, f in font_defs.items():
@@ -1540,7 +1540,7 @@ def main():
             f_out["strikeout"] = True
         fonts_out[name] = f_out
 
-    # --- 15. Assemble result ---
+
 
     result = OrderedDict()
     result["columns"] = total_columns
@@ -1551,13 +1551,13 @@ def main():
         default_col_styles = column_styles_of(default_set)
         if default_col_styles:
             result["columnStyles"] = default_col_styles
-    # Набор языков объявляем, только если он отличается от умолчания компилятора (один ru).
+
     if text_languages and text_languages != ['ru']:
         result["textLanguages"] = text_languages
 
-    # Объявление языков МАКЕТА — не то же, что языки текста: почти во всех макетах ERP
-    # объявлен один ru, а текст лежит и под ru, и под en. Пишем, только если отличается
-    # от умолчания компилятора.
+
+
+
     ls_node = find(root, "d:languageSettings")
     if ls_node is not None:
         langs = []
@@ -1578,16 +1578,16 @@ def main():
         if dflt and dflt != "ru":
             result["defaultLanguage"] = dflt
 
-    # Remove empty "default" style
+
     if "default" in style_defs and len(style_defs["default"]) == 0:
         del style_defs["default"]
 
-    # Remove unused styles
+
     used_styles = set()
     for a in dsl_areas:
         for r in a["rows"]:
-            # Строка может быть массивом (короткая форма) — у неё нет ключа cells, и без этой
-            # ветки стиль, использованный только внутри такой строки, вырезался как «неиспользуемый».
+
+
             if isinstance(r, list):
                 cell_list = r
             else:
@@ -1595,26 +1595,26 @@ def main():
                     rs = r["rowStyle"]
                     used_styles.add(rs["style"] if isinstance(rs, dict) else rs)
                 cell_list = r.get("cells") or []
-            # Список ячеек может быть позиционным: строки, None и маркеры стиля не несут,
-            # стиль бывает только у объектного элемента.
+
+
             for c in cell_list:
                 if isinstance(c, dict) and "style" in c:
                     used_styles.add(c["style"])
-                # Четвёртый владелец формата — примечание: его стиль тоже держит ссылку,
-                # иначе он вырезается как неиспользуемый и ссылка остаётся висячей.
+
+
                 if isinstance(c, dict) and isinstance(c.get("note"), dict) and "style" in c["note"]:
                     used_styles.add(c["note"]["style"])
-    # Стиль бывает не только у ячейки и строки: колонка — третий владелец формата. Берём
-    # стили ИЗ САМИХ РАСКЛАДОК, а не из result: columnSets попадает в результат ПОЗЖЕ этой
-    # проверки, поэтому стиль, на который ссылается только дополнительная раскладка,
-    # отсекался, а ссылка на него оставалась висячей (5 макетов пилота из 40).
+
+
+
+
     for cs in column_sets:
         for name in column_styles_of(cs).values():
             if name:
                 used_styles.add(name)
-    # Рисунок — пятый владелец формата. Имя ему присваивается позже, при сборке результата,
-    # поэтому здесь считаем его из ссылки на палитру: иначе стиль рисунка вырежется как
-    # неиспользуемый, а ссылка на него останется висячей.
+
+
+
     for _item in drawings_out:
         _fi = _item.get("_fmt") or 0
         if _fi:
@@ -1628,9 +1628,9 @@ def main():
     result["fonts"] = fonts_out
     result["styles"] = style_defs
 
-    # Колоночные раскладки помимо умолчания: ключ — идентификатор из макета, на него ссылаются
-    # области. Содержимое раскладку не опознаёт (в корпусе полно наборов с одинаковым
-    # содержимым и разными id), поэтому склейки по содержимому нет.
+
+
+
     extra_sets = [c for c in column_sets if c["Id"]]
     if extra_sets:
         sets_out = OrderedDict()
@@ -1644,7 +1644,7 @@ def main():
             sets_out[cs["Id"]] = entry
         result["columnSets"] = sets_out
 
-    # Имя группировки — та же мультиязычная строка, что текст ячейки, и сворачивается так же.
+
     for _g in row_groups + col_groups:
         if "name" in _g:
             _g["name"] = get_dsl_text(_g["name"])
@@ -1653,8 +1653,8 @@ def main():
     if col_groups:
         result["columnGroups"] = col_groups
 
-    # Читаем здесь, а не в разделе 4a: тексту колонтитула нужен свод языков макета, который
-    # становится известен только после разбора строк.
+
+
     header_part = read_header_part('Header')
     footer_part = read_header_part('Footer')
     if header_part:
@@ -1664,8 +1664,8 @@ def main():
     if print_settings:
         result["printSettings"] = print_settings
 
-    # Оформление рисунка: линия и её стороны — его собственные ключи, общее — именованный стиль.
-    # Порядок ключей задаём здесь же, чтобы он не зависел от того, что разбиралось раньше.
+
+
     ordered = []
     for item in drawings_out:
         fmt_idx = item.pop("_fmt", 0)
@@ -1703,8 +1703,8 @@ def main():
 
     result["areas"] = dsl_areas
 
-    # Именованные области, не выразимые блоком, — координатами. Тип не пишем: он выводится
-    # из указанных осей (как в ТабличныйДокумент.Область()). DSL 1-based, XML 0-based.
+
+
     if overlay_areas:
         na_out = []
         for a in overlay_areas:
@@ -1715,7 +1715,7 @@ def main():
             if a["BeginCol"] >= 0:
                 entry["cols"] = (f'{a["BeginCol"] + 1}-{a["EndCol"] + 1}'
                                  if a["EndCol"] > a["BeginCol"] else a["BeginCol"] + 1)
-            # Привязку пишем, только когда она не выводится из накрытых строк.
+
             derived = ""
             if a["BeginRow"] >= 0:
                 covered = {row_columns_id(r) or "" for r in range(a["BeginRow"], a["EndRow"] + 1)}
@@ -1726,11 +1726,11 @@ def main():
             na_out.append(entry)
         result["namedAreas"] = na_out
 
-    # --- 16. Convert to JSON ---
+
 
     json_str = convert_to_compact_json(result)
 
-    # --- 17. Output ---
+
 
     if output_path:
         abs_path = os.path.join(os.getcwd(), output_path) if not os.path.isabs(output_path) else output_path

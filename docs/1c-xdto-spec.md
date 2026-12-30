@@ -321,7 +321,7 @@ import* → property* → valueType* → objectType*
 без ошибки и без предупреждения:
 
 ```xml
-<!-- в схеме было type="ns2:contact" -->
+
 <property name="contact" type="xs:anyType"/>
 ```
 

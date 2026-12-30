@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 Папку проекта после установки не переносите: MCP-серверы запускаются из неё. Параметры (`-Project`, `-WithVrunner`,
-`-NoBslLs`, `-NoBrowser`, `-WithDesktop`, `-Uninstall`) — в [README](../README.md#windows-одной-командой).
+`-NoBslLs`, `-NoBrowser`, `-WithDesktop`, `-Uninstall`).
 
 ## Шаг 1. Получите репозиторий
 
@@ -59,7 +59,7 @@ python scripts/opencode_port.py install --global
   Действует на новые сессии; в проекте без агента `1c` OpenCode откатывается на `build`;
 - ставит плагин `bsl-autocheck` (`<opencode>/plugins/bsl-autocheck.js`): после каждой правки `.bsl`/`.os` агент
   получает ошибки и предупреждения BSL LS прямо в результате правки (`--no-autocheck` — не ставить,
-  `BSL_AUTOCHECK=0` — выключить; настройки — в [README](../README.md#mcp-серверы)). Перед загрузкой в базу
+  `BSL_AUTOCHECK=0` — выключить; настройки. Перед загрузкой в базу
   каталог всё равно проверяется навыком `bsl-check`;
 - ставит плагин `shell-guard` (`plugins/shell-guard.js`): до запуска блокирует COM любой версии, интерактивный
   `1cv8` и загрузку конфигурации или расширений в базу вне навыков `db-*`. Снять — `"shellGuard": { "enabled": false }`
@@ -74,9 +74,7 @@ node mcp/register-opencode-mcp.mjs            # 1c-search, 1c-bsl, 1c-help (+ vr
 node mcp/register-opencode-mcp.mjs --vrunner  # включить vrunner-mcp (нужен vanessa-runner 3.x)
 ```
 
-- `1c-search` — поиск по выгрузке; `semantic_search` — по смыслу через LM Studio (необязательно:
-  [semantic-search.md](semantic-search.md), `install.cmd -Project <папка> -WithSemantic`; без LM Studio — по
-  ключевым словам);
+- `1c-search` — поиск по выгрузке;
 - `1c-bsl` — BSL Language Server;
 - `1c-help` — синтакс-помощник по справке установленной платформы 1С (`help_search`, `help_get`, `help_members`,
   `help_status`). Справка читается локально из `bin` платформы (`shcntx_ru.hbk` и др.), в проект не входит.
@@ -250,9 +248,6 @@ YAxUnit через vrunner. Отчёты — в `build/reports/`.
 - `kill-bsl-ls.ps1` и `kill-bsl-ls.mjs` завершают только процессы текущего пользователя в текущем сеансе, даже если
   запущены от администратора. Все пользователи — только явно: `-AllUsers` (`--all-users`) в окне администратора.
 - Индекс `1c-help` — в `%LOCALAPPDATA%\1c-opencode\help-cache` каждого пользователя.
-- Семантический поиск: LM Studio — один на сервер (127.0.0.1:1234), векторы — у каждого пользователя или общие
-  (`install.cmd -Machine -WithSemantic` → `C:\ProgramData\1c-opencode\semantic`), индекс строит один процесс
-  (lock-файл), см. [semantic-search.md](semantic-search.md#несколько-пользователей-rdp).
 - Кэш `1c-search` и файл сеанса `web-test` (порт локального HTTP-сервера браузера) у каждого пользователя свои.
   Сервер `web-test open`/`start` слушает случайный свободный порт на 127.0.0.1 и принимает запросы только с
   токеном из файла сеанса пользователя; без запросов закрывается сам через 30 минут.

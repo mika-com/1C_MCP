@@ -1,14 +1,8 @@
-// web-test core/wait v1.18 — Smart wait helpers: DOM stability polling, JS-expression polling, CDP network monitor.
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
 import { page, MAX_WAIT, BUSY_MAX_WAIT, POLL_INTERVAL, STABLE_CYCLES } from './state.mjs';
 import { detectFormScript } from '../../dom.mjs';
 
-/**
- * Smart wait: poll until DOM is stable and no loading indicators are visible.
- * Checks: form number change, loading indicators, busy state window, DOM stability.
- * @param {number|null} previousFormNum — form number before the action (null = don't check)
- */
+
+
 export async function waitForStable(previousFormNum = null) {
   let stableCount = 0;
   let lastSnapshot = '';
@@ -18,7 +12,7 @@ export async function waitForStable(previousFormNum = null) {
   while (Date.now() < deadline) {
     await page.waitForTimeout(POLL_INTERVAL);
 
-    // Check for loading indicators
+
     const status = await page.evaluate(`(() => {
       const loading = document.querySelector('.loadingImage, .waitCurtain, .progressBar');
       const isLoading = loading && loading.offsetWidth > 0;
@@ -34,10 +28,10 @@ export async function waitForStable(previousFormNum = null) {
       return { isLoading, busy, formCount };
     })()`);
 
-    // A visible busy indicator outranks DOM stability — it is the only evidence we get that the
-    // server is still working. Push the deadline while it lasts (bounded by BUSY_MAX_WAIT) instead
-    // of reporting "stable": returning mid-search is what handed a caller the previous rows and
-    // let the next click open the wrong document.
+
+
+
+
     if (status.busy) {
       deadline = Math.min(Date.now() + MAX_WAIT, start + BUSY_MAX_WAIT);
       stableCount = 0;
@@ -49,7 +43,7 @@ export async function waitForStable(previousFormNum = null) {
       continue;
     }
 
-    // Check DOM stability by comparing element count snapshot
+
     const snapshot = String(status.formCount);
     if (snapshot === lastSnapshot) {
       stableCount++;
@@ -58,24 +52,21 @@ export async function waitForStable(previousFormNum = null) {
       lastSnapshot = snapshot;
     }
 
-    // If form was expected to change, ensure it did
+
     if (previousFormNum !== null && stableCount === 1) {
       const currentForm = await page.evaluate(detectFormScript());
       if (currentForm !== previousFormNum) {
-        // Form changed — still wait for stability
+
       }
     }
 
     if (stableCount >= STABLE_CYCLES) return;
   }
-  // Fallback: max wait reached
+
 }
 
-/**
- * Start monitoring network activity via CDP.
- * Must be called BEFORE the click so it captures all server requests.
- * Returns a monitor object with waitDone() and cleanup() methods.
- */
+
+
 export async function startNetworkMonitor() {
   const client = await page.context().newCDPSession(page);
   await client.send('Network.enable');
@@ -98,13 +89,13 @@ export async function startNetworkMonitor() {
   });
 
   return {
-    /** Wait until all network requests complete (300ms debounce) or UI element appears. */
+
     async waitDone(timeout = 10000) {
       const start = Date.now();
       while (Date.now() - start < timeout) {
         await page.waitForTimeout(50);
 
-        // Check for UI elements (modal, balloon, confirm)
+
         const ui = await page.evaluate(`(() => {
           const modal = document.querySelector('#modalSurface:not([style*="display: none"])');
           const balloon = document.querySelector('.balloon');
@@ -113,13 +104,13 @@ export async function startNetworkMonitor() {
         })()`);
         if (ui) return;
 
-        // CDP debounce: pending===0 held for DEBOUNCE ms
+
         if (total > 0 && pending === 0 && lastZeroTime !== null) {
           if (Date.now() - lastZeroTime >= DEBOUNCE) return;
         }
       }
     },
-    /** Detach CDP session. Always call this when done. */
+
     async cleanup() {
       await client.send('Network.disable').catch(() => {});
       await client.detach().catch(() => {});
@@ -127,10 +118,8 @@ export async function startNetworkMonitor() {
   };
 }
 
-/**
- * Poll until a JS expression returns truthy, or timeout (ms) expires.
- * Resolves early — typically within 100-300ms instead of fixed delays.
- */
+
+
 export async function waitForCondition(evalScript, timeout = 2000) {
   const start = Date.now();
   while (Date.now() - start < timeout) {

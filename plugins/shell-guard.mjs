@@ -1,26 +1,3 @@
-// shell-guard.mjs — плагин OpenCode v2: запрет опасных команд 1С кодом, а не текстом промпта.
-//
-// Хуки (контракт OpenCode v2, тот же, что у bsl-autocheck):
-// - tool.execute.before — может прервать вызов (throw). Так блокируются shell и Code Mode.
-// - shell.create.before — хук оболочки не умеет отменять запуск, поэтому команда подменяется
-//   на короткий отказ. Опасный процесс не стартует, даже если исключение из tool-хука проглотят.
-//
-// Блокируется:
-// - COM-коннектор и COM-приложение любой версии (V82/V83/V85/… .COMConnector и .Application),
-//   в том числе внутри запускаемого скрипта и powershell -EncodedCommand;
-// - интерактивный 1cv8 / 1cv8c (ENTERPRISE, в том числе /Execute, и конфигуратор без пакетной операции);
-// - загрузка и обновление конфигурации и расширений в базу вне скриптов навыков
-//   (прямой /LoadConfigFromFiles, /LoadCfg, /UpdateDBCfg, /RestoreIB, ibcmd config load|import|apply
-//   и ibcmd extension create|update|load).
-//
-// Скрипты навыков (`…/skills/<навык>/scripts/…`, в том числе установленные в ~/.config/opencode/skills)
-// не проверяются на запуск платформы и загрузку: это штатный пакетный путь db-*, epf-*, erf-*.
-// COM в них всё равно запрещён.
-//
-// Отключение — осознанное, в конфиге проекта (переменная среды важнее, как у bsl-autocheck):
-//   .v8-project.json: "shellGuard": { "enabled": false }   или  "shellGuard": false
-//   V8_SHELL_GUARD=0
-
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -33,8 +10,8 @@ const COM_ACTION = /(?:-ComObject\b|\bComObject\b|CreateObject\s*\(|GetObject\s*
 const LOAD_KEY = /\/(?:LoadConfigFromFiles|LoadCfg|UpdateDBCfg|UpdateCfg|LoadConfig|RestoreIB)\b/i;
 const IBCMD_MUTATION = /\bibcmd(?:\.exe)?\b[\s\S]{0,500}?\b(?:config\s+(?:load|import|apply)|extension\s+(?:create|update|load|import|delete)|infobase\s+restore)\b/i;
 
-// Пакетные операции конфигуратора, которые не загружают конфигурацию в базу.
-// Неизвестный ключ пакетным не считается: кусок пути вроде srv/db не должен пропускать GUI.
+
+
 const BATCH_KEYS = new Set([
   'dumpconfigtofiles', 'dumpcfg', 'dumpdbcfg', 'dumpib',
   'checkconfig', 'checkmodules', 'checkcanapplyconfigurationextensions',
@@ -75,7 +52,7 @@ export function loadGuardSettings(dir, env = process.env) {
       if (g === false) fromFile = false;
       else if (g && typeof g === 'object' && 'enabled' in g) fromFile = boolish(g.enabled);
     }
-  } catch { /* битый json — защита остаётся включённой */ }
+  } catch {   }
   const fromEnv = boolish(env.V8_SHELL_GUARD);
   const enabled = fromEnv !== undefined ? fromEnv : (fromFile !== undefined ? fromFile : true);
   return { enabled };
@@ -86,7 +63,7 @@ export function hasCom(text) {
   if (/\bregsvr32\b/i.test(s) && /comcntr/i.test(s)) return true;
   if (!COM_PROGID.test(s)) return false;
   if (COM_ACTION.test(s)) return true;
-  // New-Object без -ComObject, но с ProgID рядом: New-Object V85.COMConnector
+
   return /\bNew-Object\b/i.test(s);
 }
 
@@ -101,7 +78,7 @@ export function launchesPlatform(text) {
   if (/\bStart-Process\b/i.test(s)) return true;
   if (/[\\/]1cv8(?:c|s)?(?:\.exe)?["']?\s+(?:DESIGNER|CONFIG|ENTERPRISE)\b/i.test(s)) return true;
   if (/(?:^|[\n;&|])\s*&?\s*["'][^"'\n]*1cv8(?:c|s)?(?:\.exe)?["']/im.test(s)) return true;
-  // $exe = '...\1cv8.exe'  …  & $exe   или  $exe DESIGNER
+
   if (/\$exe\b[\s\S]{0,400}?\b(?:DESIGNER|CONFIG|ENTERPRISE)\b/i.test(s) && /1cv8(?:c|s)?(?:\.exe)?/i.test(s)) return true;
   return false;
 }
@@ -114,7 +91,7 @@ export function isLoadOrUpdate(text) {
   const s = String(text || '');
   if (IBCMD_MUTATION.test(s)) return true;
   if (!LOAD_KEY.test(s)) return false;
-  // Ключ загрузки сам по себе (поиск, echo) — ещё не запуск. Нужен запуск платформы или ibcmd.
+
   return launchesPlatform(s) || /\bibcmd(?:\.exe)?\b/i.test(s);
 }
 
@@ -134,7 +111,7 @@ function decodeEncoded(command) {
   const re = /-(?:EncodedCommand|enc)\s+([A-Za-z0-9+/=]+)/gi;
   let m;
   while ((m = re.exec(command))) {
-    try { extra.push(Buffer.from(m[1], 'base64').toString('utf16le')); } catch { /* не base64 */ }
+    try { extra.push(Buffer.from(m[1], 'base64').toString('utf16le')); } catch {   }
   }
   return extra;
 }
@@ -198,7 +175,7 @@ function readScript(file, readFile) {
   try { return { text: readFile(file) }; } catch { return { unreadable: true, text: '' }; }
 }
 
-// null — команду можно выполнять. Иначе { code, message }.
+
 export function inspectCommand(command, { cwd = process.cwd(), readFile, enabled = true } = {}) {
   if (!enabled) return null;
   const cmd = String(command || '');
@@ -268,7 +245,7 @@ export function createPlugin({ env = process.env, readFile } = {}) {
             if (!hit) return;
             event.command = denyCommand(event.shell, hit.message);
           });
-        } catch { /* хост без shell-хука */ }
+        } catch {   }
       }
 
       if (ctx.tool && typeof ctx.tool.hook === 'function') {

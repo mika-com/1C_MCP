@@ -1,6 +1,4 @@
-﻿# role-edit v1.7 — Edit existing 1C role rights in place
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)][Alias('Path','RightsPath')][string]$RolePath,
 	[string]$DefinitionFile,
@@ -10,7 +8,7 @@ param(
 	[string]$Value,
 	[switch]$NoValidate
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -20,11 +18,11 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Разбор пользовательского JSON ---
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -42,15 +40,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -78,11 +76,11 @@ function Read-JsonInputFile([string]$path) {
 	}
 }
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -139,7 +137,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -156,7 +154,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -188,8 +186,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -209,7 +207,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- 3. Russian synonyms → canonical English names ---
+
 
 $script:typeAliases = @{
 	"Справочник" = "Catalog"
@@ -243,8 +241,8 @@ $script:typeAliases = @{
 	"ОбщийРеквизит" = "CommonAttribute"
 	"Конфигурация" = "Configuration"
 	"ВнешнийИсточникДанных" = "ExternalDataSource"
-	# Типы без прав в ролях: алиасы нужны не ради генерации, а ради отказа по делу —
-	# иначе на русскую запись навык ответит «неизвестный тип 'ОбщийМодуль'».
+
+
 	"Перечисление" = "Enum"
 	"ОбщийМодуль" = "CommonModule"
 	"ОпределяемыйТип" = "DefinedType"
@@ -260,7 +258,7 @@ $script:typeAliases = @{
 	"ПакетXDTO" = "XDTOPackage"
 	"WSСсылка" = "WSReference"
 	"Нумератор" = "DocumentNumerator"
-	# Nested
+
 	"Реквизит" = "Attribute"
 	"СтандартныйРеквизит" = "StandardAttribute"
 	"ТабличнаяЧасть" = "TabularSection"
@@ -309,7 +307,7 @@ $script:rightAliases = @{
 	"МобильныйКлиент" = "MobileClient"
 }
 
-# Translate Russian object name to English (e.g. "Справочник.Контрагенты" → "Catalog.Контрагенты")
+
 function Translate-ObjectName {
 	param([string]$name)
 	$parts = $name.Split(".")
@@ -324,7 +322,7 @@ function Translate-ObjectName {
 	return $result -join "."
 }
 
-# Translate Russian right name to English (e.g. "Чтение" → "Read")
+
 function Translate-RightName {
 	param([string]$name)
 	if ($script:rightAliases.ContainsKey($name)) {
@@ -333,7 +331,7 @@ function Translate-RightName {
 	return $name
 }
 
-# --- 4. Known rights per object type (source: docs/1c-role-spec.md) ---
+
 
 $script:knownRights = @{
 	"Configuration" = @(
@@ -460,9 +458,9 @@ $script:knownRights = @{
 	)
 }
 
-# Виды вложенности (предпоследний сегмент пути) → допустимые права. Списки сняты с корпуса
-# типовых конфигураций и с выгрузки роли, где права проставлены по всему дереву редактора:
-# догадкам тут не место — закрытый список превращает промах в ложный отказ.
+
+
+
 $script:nestedKindRights = @{
 	"Attribute"                  = @("View","Edit")
 	"StandardAttribute"          = @("View","Edit")
@@ -489,8 +487,8 @@ $script:nestedKindRights = @{
 	)
 }
 
-# Виды, существующие только у одного типа-родителя: без этой привязки
-# `Catalog.Товары.Field.Цена` прошёл бы как валидный вложенный объект.
+
+
 $script:kindOwners = @{
 	"Table"                     = "ExternalDataSource"
 	"Cube"                      = "ExternalDataSource"
@@ -503,19 +501,19 @@ $script:kindOwners = @{
 	"IntegrationServiceChannel" = "IntegrationService"
 }
 
-# Право на сервис живёт на ЛИСТЕ — методе шаблона URL, операции, канале, — а не на самом
-# сервисе: корневого узла нет ни в одной типовой роли (907 записей корпуса — ноль), в
-# Конфигураторе галки на корне нет вовсе. Короткая запись `HTTPService.X: Use` выражает
-# намерение «открой сервис целиком» и раскрывается в листья по метаданным сервиса.
+
+
+
+
 $script:serviceLeaves = @{
 	"WebService"         = @{ Dir = "WebServices";         Kinds = @("Operation") }
 	"HTTPService"        = @{ Dir = "HTTPServices";        Kinds = @("URLTemplate", "Method") }
 	"IntegrationService" = @{ Dir = "IntegrationServices"; Kinds = @("IntegrationServiceChannel") }
 }
 
-# Один и тот же вид под разными родителями имеет разный набор: измерение регистра —
-# View + Edit, измерение куба внешнего источника — только View. Объединять нельзя,
-# объединение молча разрешило бы Edit там, где платформа его не даёт.
+
+
+
 $script:nestedKindRightsByType = @{
 	"ExternalDataSource" = @{
 		"Dimension" = @("View")
@@ -523,15 +521,15 @@ $script:nestedKindRightsByType = @{
 	}
 }
 
-# Типы без прав в ролях (в дереве редактора ролей их нет). Таблица НЕ управляет поведением —
-# отказ даёт отсутствие типа в $knownRights; здесь только причина для сообщения.
+
+
 $script:noRightsTypes = @(
 	"Enum","CommonModule","DefinedType","CommonPicture","CommonTemplate","Language",
 	"FunctionalOption","FunctionalOptionsParameter","EventSubscription","ScheduledJob",
 	"StyleItem","Style","SettingsStorage","XDTOPackage","WSReference","DocumentNumerator"
 )
 
-# --- 4. Presets (@view, @edit) ---
+
 
 $script:presets = @{
 	"view" = @{
@@ -580,10 +578,10 @@ $script:presets = @{
 	}
 }
 
-# --- 4a. Канонический порядок прав и узлов (замерено на платформе) ---
-# Платформа нормализует порядок <right> внутри <object> и порядок самих <object>:
-# права идут в фиксированном для типа порядке, узлы — по uuid объекта метаданных.
-# Пишем сразу так же, иначе первая же выгрузка из Конфигуратора даст диф на ровном месте.
+
+
+
+
 $script:rightOrder = @{
 	"AccountingRegister" = @("Read","Update","View","Edit","TotalsControl")
 	"AccumulationRegister" = @("Read","Update","View","Edit","TotalsControl")
@@ -710,7 +708,7 @@ $script:nestedRightOrder = @{
 	"TabularSection" = @("View","Edit")
 }
 
-# Каталоги объектов метаданных — нужны, чтобы прочитать uuid и расставить <object>.
+
 $script:typeDirs = @{
 	"Catalog"="Catalogs"; "Document"="Documents"; "DocumentJournal"="DocumentJournals"
 	"Sequence"="Sequences"; "Constant"="Constants"; "Report"="Reports"; "DataProcessor"="DataProcessors"
@@ -725,7 +723,7 @@ $script:typeDirs = @{
 	"ExternalDataSource"="ExternalDataSources"
 }
 
-# Порядок прав объекта: известные — по таблице, незнакомые — следом, в порядке ввода.
+
 function Sort-RightsCanonical {
 	param([string]$objName, $rights)
 	$parts = $objName -split '\.'
@@ -740,8 +738,8 @@ function Sort-RightsCanonical {
 	return $sorted
 }
 
-# У стандартных реквизитов и стандартных табличных частей uuid в выгрузке нет: они системные.
-# Отсутствие uuid для них — норма, а не потерянный объект.
+
+
 function Test-StandardKind {
 	param([string]$objName)
 	$parts = $objName -split '\\.'
@@ -749,11 +747,11 @@ function Test-StandardKind {
 	return $parts[$parts.Count-2].StartsWith("Standard")
 }
 
-# uuid объекта прав: у верхнего уровня — из файла объекта, у вложенного — спуском по дереву.
-# Искать регуляркой по всему файлу нельзя: реквизит шапки и реквизит табличной части часто
-# называются одинаково, и поиск нашёл бы первый попавшийся. Дочерние подсистемы лежат
-# отдельными файлами, поэтому для них спуск идёт по каталогам.
-# У стандартных реквизитов uuid в выгрузке нет вовсе — для них возвращаем $null молча.
+
+
+
+
+
 function Get-RightsObjectUuid {
 	param([string]$objName, [string]$configRoot)
 	$parts = $objName -split '\.'
@@ -766,7 +764,7 @@ function Get-RightsObjectUuid {
 	}
 	$dir = $script:typeDirs[$parts[0]]
 	if (-not $dir -or $parts.Count -lt 2) { return $null }
-	# Подсистемы вложены каталогами: Subsystems/Родитель/Subsystems/Ребёнок.xml
+
 	$ownerPath = Join-Path (Join-Path $configRoot $dir) "$($parts[1]).xml"
 	$i = 2
 	while ($parts.Count -gt $i + 1 -and $parts[$i] -eq 'Subsystem') {
@@ -783,7 +781,7 @@ function Get-RightsObjectUuid {
 	$node = $doc.DocumentElement.FirstChild
 	while ($node -and $node.NodeType -ne 'Element') { $node = $node.NextSibling }
 	if (-not $node) { return $null }
-	# Оставшиеся пары «вид, имя» ищем строго внутри текущего узла.
+
 	while ($i + 1 -lt $parts.Count) {
 		$kind = $parts[$i]
 		$name = $parts[$i+1]
@@ -796,7 +794,7 @@ function Get-RightsObjectUuid {
 	return $null
 }
 
-# Порядок узлов: по uuid объекта; неразрешённые — в конец, в порядке ввода.
+
 function Sort-ObjectsByUuid {
 	param($objects, [string]$configRoot)
 	$known = @()
@@ -809,8 +807,8 @@ function Sort-ObjectsByUuid {
 			$unknown += ,$o
 		}
 	}
-	# Сортировка строго ordinal: Sort-Object сравнивает по культуре и игнорирует дефис,
-	# из-за чего порядок разошёлся бы и с платформой, и с py-портом.
+
+
 	$arr = [object[]]$known
 	if ($arr.Count -gt 1) {
 		[Array]::Sort($arr, [System.Comparison[object]]{ param($x, $y) [string]::CompareOrdinal($x.Uuid, $y.Uuid) })
@@ -821,11 +819,11 @@ function Sort-ObjectsByUuid {
 	return $result
 }
 
-# --- 4b. Зависимости прав (замерено на платформе) ---
-# Платформа при загрузке сама доводит набор до замыкания: выдал Edit — получил ещё
-# Read, Update и View. Пишем замыкание сразу, иначе файл и база расходятся.
-# Таблица общая для типов; исключения — там, где у типа своя механика (обработка и отчёт
-# держатся на Use, план счетов не тянет Read под историю данных).
+
+
+
+
+
 $script:rightDeps = @{
 	"Delete" = @("Read")
 	"Edit" = @("Read","Update","View")
@@ -884,15 +882,15 @@ $script:rightDepsByType = @{
 
 $script:configurationLegacyDeps = @("AnalyticsSystemClient","MainWindowModeEmbeddedWorkplace","MainWindowModeFullscreenWorkplace","MainWindowModeKiosk","MainWindowModeNormal","MainWindowModeWorkplace")
 
-# Права конфигурации: до формата 2.19 платформа взводила весь блок режимов окна вместе с
-# любым правом, с 2.19 (8.3.26) перестала. Сами права допустимы и там, и там.
+
+
 $script:configurationLegacyRank = 218
 
-# Замыкание набора прав объекта. Возвращает @{ Rights = <итог>; Added = <что дописано> }.
-# Платформа хранит только то, что ОТЛИЧАЕТСЯ от значения по умолчанию для роли: при
-# setForNewObjects=false на верхнем уровне живут разрешения, при true — запреты; у реквизитных
-# вложенных объектов ту же роль играет setForAttributesByDefault. Совпавшее с умолчанием
-# платформа выбрасывает при первой же загрузке, поэтому не пишем его и сами.
+
+
+
+
+
 $script:attributeKinds = @(
 	"Attribute","StandardAttribute","TabularSection","StandardTabularSection",
 	"Dimension","Resource","AccountingFlag","ExtDimensionAccountingFlag","AddressingAttribute"
@@ -902,11 +900,11 @@ function Get-DefaultRightValue {
 	param([string]$objName, [string]$setForNewObjects, [string]$setForAttributesByDefault)
 	$parts = $objName -split '\.'
 	if ($parts.Count -lt 3) { return $setForNewObjects }
-	# Внешние источники данных под это правило не проверялись — трогаем только то, что замерено.
+
 	if ($parts[0] -eq 'ExternalDataSource') { return "false" }
 	$kind = $parts[$parts.Count-2]
 	if ($script:attributeKinds -contains $kind) { return $setForAttributesByDefault }
-	# Команды, подсистемы, операции сервисов флагами роли не управляются — там живут разрешения.
+
 	return "false"
 }
 
@@ -922,7 +920,7 @@ function Close-RightsDependencies {
 	foreach ($r in $rights) { if (-not $have.Contains($r.Name)) { $have[$r.Name] = $r } }
 	$byType = $script:rightDepsByType[$objectType]
 	$added = @()
-	# Вперёд — только от РАЗРЕШЁННЫХ прав: платформа замыкает выданное, а не запрещённое.
+
 	$queue = @($have.Keys | Where-Object { $have[$_].Value -eq "true" })
 	while ($queue.Count -gt 0) {
 		$name = $queue[0]
@@ -932,7 +930,7 @@ function Close-RightsDependencies {
 		foreach ($dep in $need) {
 			if ($allowed -notcontains $dep) { continue }
 			if ($have.Contains($dep)) {
-				# Разрешение перебивает запрет — так поступает и платформа при загрузке.
+
 				if ($have[$dep].Value -ne "true") { $have[$dep].Value = "true"; $added += $dep; $queue += $dep }
 				continue
 			}
@@ -941,7 +939,7 @@ function Close-RightsDependencies {
 			$queue += $dep
 		}
 	}
-	# Назад — от ЗАПРЕТОВ: право, которому запрещённое нужно, платформа запрещает следом.
+
 	$denyQueue = @($have.Keys | Where-Object { $have[$_].Value -ne "true" })
 	while ($denyQueue.Count -gt 0) {
 		$name = $denyQueue[0]
@@ -968,7 +966,7 @@ function Close-RightsDependencies {
 	return @{ Rights = $result; Added = $added }
 }
 
-# --- 5. Helpers ---
+
 
 function Get-ObjectType {
 	param([string]$objectName)
@@ -982,8 +980,8 @@ function Is-NestedObject {
 	return ($objectName.Split(".").Count -ge 3)
 }
 
-# Вид вложенности — предпоследний сегмент: путь бывает и восьмисегментным
-# (ExternalDataSource.И.Cube.К.DimensionTable.Т.Field.П), считать от конца.
+
+
 function Get-NestedKind {
 	param([string]$objectName)
 	$parts = $objectName.Split(".")
@@ -1001,8 +999,8 @@ function Get-NestedRights {
 	return $null
 }
 
-# Отказ копится, а не печатается сразу: роль пишется целиком, поэтому единственный
-# безопасный момент отказа — до первой записи, и показать надо все причины сразу.
+
+
 $script:validationErrors = @()
 
 function Add-ValidationError {
@@ -1010,8 +1008,8 @@ function Add-ValidationError {
 	$script:validationErrors += $message
 }
 
-# Проверка имени объекта: тип по белому списку (всегда, включая вложенные пути) и вид
-# вложенности. Запрещённый и незнакомый тип — разные диагнозы.
+
+
 function Validate-ObjectName {
 	param([string]$objectName)
 
@@ -1073,8 +1071,8 @@ function Validate-RightName {
 
 	$objectType = Get-ObjectType $objectName
 
-	# Тип уже проверен Validate-ObjectName — здесь только права, иначе про один
-	# запрещённый тип напечатается столько строк, сколько у него перечислено прав.
+
+
 	if (-not $script:knownRights.ContainsKey($objectType)) { return $false }
 
 	if (Is-NestedObject $objectName) {
@@ -1122,10 +1120,10 @@ function Resolve-TextFromFile {
 	exit 1
 }
 
-# --- 5a. Service roots: expand to leaves ---
 
-# Метаданные сервиса читаются один раз на имя: раскрытие и проверка заимствования
-# спрашивают один и тот же файл.
+
+
+
 $script:serviceMetaCache = @{}
 
 function Get-ServiceMeta {
@@ -1148,19 +1146,19 @@ function Get-ServiceMeta {
 			$root = $doc.SelectSingleNode("/md:MetaDataObject/md:$objectType", $ns)
 			if ($root) {
 				$result.Found = $true
-				# ObjectBelonging=Adopted — сервис заимствован в расширение.
+
 				$ob = $root.SelectSingleNode("md:Properties/md:ObjectBelonging", $ns)
 				if ($ob -and $ob.InnerText -eq "Adopted") { $result.Adopted = $true }
 
-				# Спуск по видам: у HTTP-сервиса лист лежит на два уровня ниже
-				# (URLTemplate → Method), у остальных — на один.
+
+
 				$level = @(@{ Node = $root; Name = "$objectType.$serviceName" })
 				foreach ($kind in $spec.Kinds) {
 					$next = @()
 					foreach ($item in $level) {
 						foreach ($child in $item.Node.SelectNodes("md:ChildObjects/md:$kind", $ns)) {
-							# Имя берём SelectSingleNode: XML-адаптер PowerShell перекрывает
-							# .NET-члены атрибутами, $child.Name отдал бы не то и молча.
+
+
 							$nameNode = $child.SelectSingleNode("md:Properties/md:Name", $ns)
 							if (-not $nameNode) { continue }
 							$next += ,@{ Node = $child; Name = "$($item.Name).$kind.$($nameNode.InnerText)" }
@@ -1171,8 +1169,8 @@ function Get-ServiceMeta {
 				$result.Leaves = @($level | ForEach-Object { $_.Name })
 			}
 		} catch {
-			# Битый XML — не наша забота: раскрывать нечего, дальше отработает отказ
-			# «метаданные не найдены» с тем же путём в подсказке.
+
+
 		}
 	}
 
@@ -1180,7 +1178,7 @@ function Get-ServiceMeta {
 	return $result
 }
 
-# Подсказка формата: единственное, что отличается у трёх видов сервисов, — путь до листа.
+
 function Get-ServiceLeafHint {
 	param([string]$objectType, [string]$serviceName)
 	switch ($objectType) {
@@ -1190,9 +1188,9 @@ function Get-ServiceLeafHint {
 	}
 }
 
-# Роль расширения, включённая в <DefaultRoles>, прав на заимствованные объекты давать не
-# может — платформа отвечает «Назначение прав доступа на заимствованные объекты основными
-# ролями в расширениях недопустимо». Считаем один раз: имя роли за прогон не меняется.
+
+
+
 $script:isDefaultRole = $null
 
 function Test-DefaultRole {
@@ -1204,18 +1202,18 @@ function Test-DefaultRole {
 	$cfgPath = Join-Path $configRoot "Configuration.xml"
 	if (Test-Path $cfgPath) {
 		$text = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-		# Только расширение: у обычной конфигурации DefaultRoles значит другое и запрета нет.
+
 		if ($text -match '<ConfigurationExtensionPurpose>' -and $text -match '(?s)<DefaultRoles>(.*?)</DefaultRoles>') {
-			# -cmatch, а не -match: -match регистронезависим и «Расш1_Роль1» совпал бы
-			# с «расш1_роль1», молча приняв роль за основную.
+
+
 			$script:isDefaultRole = ($Matches[1] -cmatch ([regex]::Escape("Role.$name") + '\s*<'))
 		}
 	}
 	return $script:isDefaultRole
 }
 
-# Возвращает список записей на замену исходной: сервисный корень раскрывается в листья,
-# всё остальное проходит как есть.
+
+
 function Expand-ServiceEntry {
 	param($parsed, [string]$configRoot, [string]$name)
 
@@ -1235,7 +1233,7 @@ function Expand-ServiceEntry {
 		return @()
 	}
 
-	# Полный путь пользователь задал сам — раскрывать нечего.
+
 	if ($parts.Count -gt 2) { return @($parsed) }
 
 	$hint = Get-ServiceLeafHint -objectType $objectType -serviceName $serviceName
@@ -1258,13 +1256,13 @@ function Expand-ServiceEntry {
 	return $expanded
 }
 
-# --- Detect format version ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -1274,8 +1272,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -1286,23 +1284,23 @@ function Detect-FormatVersion([string]$dir) {
 	return "2.17"
 }
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# --- XML manipulation helpers (from meta-edit pattern) ---
+
 function Esc-Xml {
 	param([string]$s)
-	# Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('"','&quot;')
 }
 
 function Esc-XmlText {
 	param([string]$s)
-	# Эскейп ТЕКСТА элемента: только & < > — кавычку и апостроф платформа держит сырыми.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;')
 }
 
@@ -1392,11 +1390,11 @@ function Remove-NodeWithWhitespace($node) {
 }
 
 function Expand-SelfClosingElement($container, $parentIndent) {
-	# If the element is self-closing (empty), add whitespace for children
+
 	if (-not $container.HasChildNodes -or $container.IsEmpty) {
 		$childIndent = "$parentIndent`t"
-		# The element is self-closing; we need to add something to make it non-empty
-		# Adding a whitespace node will force opening+closing tags
+
+
 		$closeWs = $script:xmlDoc.CreateWhitespace("`r`n$parentIndent")
 		$container.AppendChild($closeWs) | Out-Null
 	}
@@ -1417,16 +1415,16 @@ function Detect-XmlStyle([string]$path) {
 	}
 }
 
-# Привести текст XmlWriter к стилю оригинала; для НОВОГО файла ($null) — к канону выгрузки
-# Конфигуратора: encoding="UTF-8", CRLF, без перевода строки в конце.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
 function Finalize-XmlText([string]$text, $style) {
 	if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
 	$encDecl = $(if ($style) { $style.enc } else { "UTF-8" })
 	$text = $text.Replace('encoding="utf-8"', 'encoding="' + $encDecl + '"')
-	# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-	# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-	# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 	$text = [regex]::Replace($text, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
 	$text = ($text -replace "`r`n", "`n").TrimEnd("`n")
 	if ($style -and $style.finalNl) { $text += "`n" }
@@ -1434,14 +1432,14 @@ function Finalize-XmlText([string]$text, $style) {
 	return $text
 }
 
-# --- Пространства имён (Import-Fragment собирает узлы в них) ---
+
 $script:mdNs = "http://v8.1c.ru/8.2/roles"
 $script:xsiNs = "http://www.w3.org/2001/XMLSchema-instance"
 $script:v8Ns = "http://v8.1c.ru/8.1/data/core"
 $script:xrNs = "http://v8.1c.ru/8.3/xcf/readable"
 $script:mdObjectNs = "http://v8.1c.ru/8.3/MDClasses"
 
-# --- Стандартные реквизиты в списке полей RLS платформа пишет по-английски ---
+
 $script:fieldAliases = @{
 	"Ссылка"="Ref"; "Код"="Code"; "Наименование"="Description"; "Родитель"="Parent"
 	"Владелец"="Owner"; "Дата"="Date"; "Номер"="Number"; "ПометкаУдаления"="DeletionMark"
@@ -1456,8 +1454,8 @@ function Translate-FieldName([string]$name) {
 	return $name
 }
 
-# --- Резолв пути роли ---
-# Принимаем всё, чем роль называют в обиходе: каталог роли, файл метаданных, сам Rights.xml.
+
+
 function Resolve-RolePaths([string]$inputPath) {
 	if (-not (Test-Path -LiteralPath $inputPath)) {
 		[Console]::Error.WriteLine("[role-edit] Путь не найден: $inputPath")
@@ -1469,7 +1467,7 @@ function Resolve-RolePaths([string]$inputPath) {
 		$leaf = [System.IO.Path]::GetFileName($full)
 		if ($leaf -eq 'Rights.xml') { $rightsPath = $full }
 		else {
-			# Roles/Имя.xml — рядом лежит каталог Имя/Ext/Rights.xml
+
 			$dir = [System.IO.Path]::GetDirectoryName($full)
 			$name = [System.IO.Path]::GetFileNameWithoutExtension($full)
 			$rightsPath = Join-Path (Join-Path (Join-Path $dir $name) "Ext") "Rights.xml"
@@ -1485,7 +1483,7 @@ function Resolve-RolePaths([string]$inputPath) {
 		exit 1
 	}
 	$rightsPath = (Resolve-Path -LiteralPath $rightsPath).Path
-	# Rights.xml лежит в <Roles>/<Имя>/Ext/, метаданные — в <Roles>/<Имя>.xml
+
 	$roleDir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($rightsPath))
 	$roleName = [System.IO.Path]::GetFileName($roleDir)
 	$rolesDir = [System.IO.Path]::GetDirectoryName($roleDir)
@@ -1511,15 +1509,15 @@ if (-not $DefinitionFile -and -not $Operation) {
 	exit 1
 }
 
-# База относительного пути @файла: каталог списка операций, иначе каталог самой роли.
-# Текущий каталог функция проверяет вторым кандидатом в любом случае.
+
+
 $script:textBaseDir = if ($DefinitionFile) { [System.IO.Path]::GetDirectoryName((Resolve-Path $DefinitionFile).Path) }
                       else { [System.IO.Path]::GetDirectoryName($script:paths.RightsPath) }
 
 $targetForGuard = if (Test-Path -LiteralPath $script:roleXmlPath) { $script:roleXmlPath } else { $script:rightsPath }
 Assert-EditAllowed $targetForGuard 'editable'
 
-# --- Загрузка XML ---
+
 $script:xmlDoc = New-Object System.Xml.XmlDocument
 $script:xmlDoc.PreserveWhitespace = $true
 $script:xmlDoc.Load($script:rightsPath)
@@ -1528,7 +1526,7 @@ $script:ns = New-Object System.Xml.XmlNamespaceManager($script:xmlDoc.NameTable)
 $script:ns.AddNamespace("rt", $script:mdNs)
 $script:formatVersion = if ($script:root.HasAttribute("version")) { $script:root.GetAttribute("version") } else { "2.17" }
 $script:formatRank = Get-FormatRank $script:formatVersion
-# Умолчания роли решают, какие записи платформа хранит: совпавшее с умолчанием она выбрасывает.
+
 $script:roleSfno = $script:root.SelectSingleNode("rt:setForNewObjects", $script:ns).InnerText
 $script:roleSfab = $script:root.SelectSingleNode("rt:setForAttributesByDefault", $script:ns).InnerText
 $script:droppedByDefault = @()
@@ -1550,15 +1548,15 @@ $script:notes = @()
 
 function Add-Note([string]$text) { $script:notes += $text }
 
-# --- Разбор значений операций ---
+
 
 function Parse-BatchValue([string]$val) {
-	# Делим ДО чтения файлов, поэтому ';;' внутри условия из файла разделителем не становится.
+
 	return @($val -split ';;' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
-# Адрес и значение разделяет первое ':' вне скобок: в адресе двоеточия не бывает,
-# а в условии RLS встречается и оно, и '['.
+
+
 function Split-AtTopLevelColon([string]$text, [char]$openChar, [char]$closeChar) {
 	$depth = 0
 	for ($i = 0; $i -lt $text.Length; $i++) {
@@ -1572,7 +1570,7 @@ function Split-AtTopLevelColon([string]$text, [char]$openChar, [char]$closeChar)
 	return @{ Left = $text.Trim(); Right = ""; Found = $false }
 }
 
-# "Тип.Имя: Право1, Право2" или "Тип.Имя: @пресет"; без двоеточия — только имя объекта.
+
 function Parse-RightsSpec([string]$text, [switch]$AllowNoRights) {
 	$split = Split-AtTopLevelColon $text '[' ']'
 	if (-not $split.Found) {
@@ -1601,7 +1599,7 @@ function Parse-RightsSpec([string]$text, [switch]$AllowNoRights) {
 	return @{ Name = $objName; Rights = $valid }
 }
 
-# "Тип.Имя.Право[Поле1, Поле2]: условие" — поля необязательны, условие может быть пустым.
+
 function Parse-RlsAddress([string]$text, [switch]$ConditionRequired) {
 	$split = Split-AtTopLevelColon $text '[' ']'
 	$address = $split.Left
@@ -1634,14 +1632,14 @@ function Parse-RlsAddress([string]$text, [switch]$ConditionRequired) {
 	$rightName = Translate-RightName $address.Substring($lastDot + 1)
 	if (-not (Validate-ObjectName $objName)) { return $null }
 	if (-not (Validate-RightName -objectName $objName -rightName $rightName)) {
-		# Показываем разбор: иначе непонятно, что навык откусил не тот сегмент.
+
 		Add-ValidationError "$text : разобрано как объект '$objName' и право '$rightName'"
 		return $null
 	}
 	return @{ Object = $objName; Right = $rightName; Fields = $fields; Condition = (Resolve-TextFromFile $condition $script:textBaseDir) }
 }
 
-# "Имя(Пар1, Пар2): условие" — скобки принадлежат имени шаблона, разделитель ищем вне них.
+
 function Parse-TemplateSpec([string]$text, [switch]$NameOnly) {
 	$split = Split-AtTopLevelColon $text '(' ')'
 	if ($NameOnly) { return @{ Name = $split.Left; Condition = $null } }
@@ -1652,7 +1650,7 @@ function Parse-TemplateSpec([string]$text, [switch]$NameOnly) {
 	return @{ Name = $split.Left; Condition = (Resolve-TextFromFile $split.Right $script:textBaseDir) }
 }
 
-# --- Доступ к дереву прав ---
+
 
 function Get-ObjectNodes() { return @($script:root.SelectNodes("rt:object", $script:ns)) }
 
@@ -1695,8 +1693,8 @@ function Get-TrueRightNames($objNode) {
 	return $names
 }
 
-# Порядок прав внутри узла у платформы фиксирован для типа — новое право встаёт на своё место,
-# соседей не трогаем.
+
+
 function Insert-RightCanonical($objNode, $newNode, [string]$objName) {
 	$parts = $objName -split '\.'
 	$order = if ($parts.Count -ge 3) { $script:nestedRightOrder[$parts[$parts.Count-2]] } else { $script:rightOrder[$parts[0]] }
@@ -1721,7 +1719,7 @@ function New-RightNode([string]$name, [string]$value, [string]$indent) {
 	return $nodes[0]
 }
 
-# Узлы <object> платформа держит в порядке uuid объекта метаданных — вставляем на то же место.
+
 function Insert-ObjectNode($newNode, [string]$objName) {
 	$indent = Get-ChildIndent $script:root
 	$uuid = Get-RightsObjectUuid -objName $objName -configRoot $script:configRoot
@@ -1748,11 +1746,11 @@ function New-ObjectNode([string]$objName) {
 	return $nodes[0]
 }
 
-# Пустых узлов платформа не производит. Узел с одними запретами — производит (так закрывают
-# реквизит), поэтому смотрим на наличие прав вообще, а не только разрешающих.
+
+
 function Remove-ObjectIfEmpty($objNode) {
-	# @() на месте использования: return из функции разворачивает массив из одного элемента,
-	# и .Count у него $null — узел с единственным правом считался бы пустым.
+
+
 	if (@(Get-RightNodes $objNode).Count -gt 0) { return $false }
 	$name = Get-ObjectNodeName $objNode
 	Remove-NodeWithWhitespace $objNode
@@ -1760,7 +1758,7 @@ function Remove-ObjectIfEmpty($objNode) {
 	return $true
 }
 
-# --- Зависимости: прямое замыкание для выдачи, обратное — для снятия и запрета ---
+
 
 function Get-DirectDeps([string]$objectType, [string]$rightName) {
 	$byType = $script:rightDepsByType[$objectType]
@@ -1777,8 +1775,8 @@ function Get-AllowedRights([string]$objName) {
 }
 
 function Get-DependentRights([string]$objName, [string]$rightName) {
-	# Кто требует это право: снимаем его — обязаны снять и их, иначе платформа вернёт снятое.
-	# У вложенных объектов это работает и для запретов: View=false тянет Edit=false.
+
+
 	$parts = $objName -split '\.'
 	$objectType = $parts[0]
 	$allowed = Get-AllowedRights $objName
@@ -1799,7 +1797,7 @@ function Get-DependentRights([string]$objName, [string]$rightName) {
 	return $result
 }
 
-# --- Операции ---
+
 
 function Do-AddRights([string]$batchVal) {
 	foreach ($item in (Parse-BatchValue $batchVal)) {
@@ -1822,7 +1820,7 @@ function Apply-AddRights($spec) {
 	$existing = @()
 	foreach ($node in Get-RightNodes $objNode) { $existing += (Get-RightNodeName $node) }
 	$wanted = @($spec.Rights)
-	# Платформа при загрузке всё равно доведёт набор до замыкания — пишем его сразу.
+
 	$closure = Close-RightsDependencies -objName $spec.Name -rights @(($existing + $wanted | Select-Object -Unique) | ForEach-Object { @{ Name = $_; Value = "true"; Condition = $null } }) -formatRank $script:formatRank
 	$final = @($closure.Rights | ForEach-Object { $_.Name })
 	$added = @()
@@ -1914,7 +1912,7 @@ function Apply-RemoveRights($spec) {
 		Add-Note "     $($spec.Name): узел объекта удалён"
 		return
 	}
-	# Каскад: право, которое требует снимаемое, платформа вернула бы обратно.
+
 	$toRemove = @()
 	foreach ($rightName in $spec.Rights) {
 		$toRemove += $rightName
@@ -1994,7 +1992,7 @@ function Apply-DenyRights($spec) {
 	Add-Note $note
 }
 
-# --- RLS ---
+
 
 function Get-RestrictionFields($restrictionNode) {
 	$fields = @()
@@ -2013,7 +2011,7 @@ function Test-SameFieldSet($a, $b) {
 }
 
 function New-RestrictionNode([string]$indent, $fields, [string]$condition) {
-	# Поля платформа держит отсортированными ordinal, условие без полей идёт первой строкой.
+
 	$sorted = @($fields | Sort-Object -Property @{ Expression = { $_ } })
 	if ($sorted.Count -gt 1) {
 		$arr = [string[]]$sorted
@@ -2054,8 +2052,8 @@ function Apply-SetRls($spec) {
 	foreach ($node in $existing) {
 		if (Test-SameFieldSet (Get-RestrictionFields $node) $spec.Fields) { $target = $node; break }
 	}
-	# Ссылка на шаблон, которого в роли нет, — тихая ошибка в рантайме 1С. Отказывать нельзя:
-	# шаблон могут добавить следующей операцией или следующим вызовом.
+
+
 	foreach ($m in [regex]::Matches("$($spec.Condition)", '#([A-Za-zА-Яа-яЁё0-9_]+)\s*\(')) {
 		$templateName = $m.Groups[1].Value
 		if ($templateName -in @('Если', 'Тогда', 'Иначе', 'КонецЕсли')) { continue }
@@ -2069,7 +2067,7 @@ function Apply-SetRls($spec) {
 		$script:modifyCount++
 		Add-Note "     $($spec.Object).$($spec.Right): ограничение заменено"
 	} else {
-		# Строка без полей («прочие поля») идёт первой, строки с полями — после неё.
+
 		$refNode = $null
 		if ($spec.Fields.Count -eq 0) {
 			foreach ($node in $existing) { if (@(Get-RestrictionFields $node).Count -gt 0) { $refNode = $node; break } }
@@ -2102,7 +2100,7 @@ function Apply-RemoveRls($spec) {
 	}
 	$removed = 0
 	foreach ($node in @($rightNode.SelectNodes("rt:restrictionByCondition", $script:ns))) {
-		# Адрес без скобок снимает все ограничения права, со скобками — строку с этим набором полей.
+
 		if (@($spec.Fields).Count -gt 0 -and -not (Test-SameFieldSet (Get-RestrictionFields $node) $spec.Fields)) { continue }
 		Remove-NodeWithWhitespace $node
 		$removed++
@@ -2116,7 +2114,7 @@ function Apply-RemoveRls($spec) {
 	Add-Note "     $($spec.Object).$($spec.Right): снято ограничений — $removed"
 }
 
-# --- Шаблоны RLS ---
+
 
 function Get-TemplateNodes() { return @($script:root.SelectNodes("rt:restrictionTemplate", $script:ns)) }
 
@@ -2191,7 +2189,7 @@ function Apply-RemoveTemplate($spec) {
 		Add-Note "     $($spec.Name): шаблона нет в роли, пропуск"
 		return
 	}
-	# Ссылка на удалённый шаблон — тихая ошибка в рантайме, поэтому показываем, кто им пользуется.
+
 	$identifier = Get-TemplateIdentifier $spec.Name
 	$users = @()
 	foreach ($objNode in Get-ObjectNodes) {
@@ -2213,7 +2211,7 @@ function Apply-RemoveTemplate($spec) {
 	}
 }
 
-# --- Глобальные флаги ---
+
 
 function Do-ModifyProperty([string]$batchVal) {
 	$allowed = @("setForNewObjects", "setForAttributesByDefault", "independentRightsOfChildObjects")
@@ -2249,20 +2247,20 @@ function Apply-ModifyProperty($spec) {
 		return
 	}
 	$node.InnerText = $spec.Value
-	# Умолчания решают, какие записи вообще пишутся, — следующие операции должны видеть новое значение.
+
 	if ($spec.Name -eq 'setForNewObjects') { $script:roleSfno = $spec.Value }
 	if ($spec.Name -eq 'setForAttributesByDefault') { $script:roleSfab = $spec.Value }
 	$script:modifyCount++
 	$script:rightsDirty = $true
 	Add-Note "     $($spec.Name) = $($spec.Value)"
-	# Измерено: при setForNewObjects=true платформа перестаёт хранить права, совпадающие с
-	# автоматически выдаваемыми, и переписывает файл роли целиком.
+
+
 	if ($spec.Name -eq 'setForNewObjects' -and $spec.Value -eq 'true') {
 		[Console]::Error.WriteLine("[role-edit] setForNewObjects=true: платформа пересчитает хранимые права роли при первой же загрузке — часть явных записей исчезнет")
 	}
 }
 
-# --- Метаданные роли (Roles/Имя.xml) ---
+
 
 function Edit-RoleMetadata([string]$field, [string]$text) {
 	if (-not (Test-Path -LiteralPath $script:roleXmlPath)) {
@@ -2305,9 +2303,9 @@ function Edit-RoleMetadata([string]$field, [string]$text) {
 	Add-Note "     $field обновлён в метаданных роли"
 }
 
-# --- Сбор и выполнение операций ---
 
-# Очередь одна: операции применяются в том порядке, в котором их перечислили.
+
+
 $script:pending = @()
 
 $operations = @()
@@ -2345,8 +2343,8 @@ foreach ($op in $operations) {
 	}
 }
 
-# Отказ до записи: правка роли — это несколько узлов сразу, и наполовину применённая правка
-# хуже неприменённой. Печатаем все причины разом.
+
+
 if ($script:validationErrors.Count -gt 0) {
 	[Console]::Error.WriteLine("[role-edit] Правка не применена: $($script:validationErrors.Count) ошибок во входе.")
 	foreach ($err in $script:validationErrors) { [Console]::Error.WriteLine("  ERROR: $err") }
@@ -2369,14 +2367,14 @@ foreach ($item in $script:pending) {
 	}
 }
 
-# Ошибка могла всплыть и на применении (RLS без права) — файл в этом случае не трогаем.
+
 if ($script:validationErrors.Count -gt 0) {
 	[Console]::Error.WriteLine("[role-edit] Правка не применена: $($script:validationErrors.Count) ошибок во входе.")
 	foreach ($err in $script:validationErrors) { [Console]::Error.WriteLine("  ERROR: $err") }
 	exit 1
 }
 
-# --- Запись ---
+
 
 function Save-XmlPreservingStyle($doc, [string]$path) {
 	$style = Detect-XmlStyle $path
@@ -2399,7 +2397,7 @@ function Save-XmlPreservingStyle($doc, [string]$path) {
 if ($script:rightsDirty) { Save-XmlPreservingStyle $script:xmlDoc $script:rightsPath }
 if ($script:metaDirty) { Save-XmlPreservingStyle $script:metaDoc $script:roleXmlPath }
 
-# --- Итог ---
+
 
 Write-Host "[OK] Роль '$($script:paths.RoleName)' обновлена"
 Write-Host "     Rights:   $($script:rightsPath)"

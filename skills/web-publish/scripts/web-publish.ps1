@@ -1,55 +1,4 @@
-﻿# web-publish v1.12 — Publish 1C infobase via Apache (+_version_dir/_version_key: общий эталон db-семейства)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-<#
-.SYNOPSIS
-    Публикация информационной базы 1С через Apache HTTP Server
-
-.DESCRIPTION
-    Генерирует default.vrd и настраивает httpd.conf для веб-доступа
-    к информационной базе 1С. При необходимости скачивает portable Apache.
-    Идемпотентный — повторный вызов обновляет конфигурацию.
-
-.PARAMETER V8Path
-    Путь к каталогу bin платформы (для wsap24.dll)
-
-.PARAMETER InfoBasePath
-    Путь к файловой информационной базе
-
-.PARAMETER InfoBaseServer
-    Сервер 1С (для серверной базы)
-
-.PARAMETER InfoBaseRef
-    Имя базы на сервере
-
-.PARAMETER UserName
-    Имя пользователя 1С
-
-.PARAMETER Password
-    Пароль пользователя
-
-.PARAMETER AppName
-    Имя публикации (по умолчанию из имени каталога базы)
-
-.PARAMETER ApachePath
-    Корень Apache (по умолчанию tools\apache24)
-
-.PARAMETER Port
-    Порт (по умолчанию 8081)
-
-.PARAMETER Manual
-    Не скачивать Apache — только проверить и дать инструкцию
-
-.EXAMPLE
-    .\web-publish.ps1 -InfoBasePath "C:\Bases\MyDB"
-
-.EXAMPLE
-    .\web-publish.ps1 -InfoBasePath "C:\Bases\MyDB" -AppName "mydb" -Port 9090
-
-.EXAMPLE
-    .\web-publish.ps1 -InfoBaseServer "srv01" -InfoBaseRef "MyDB" -Manual
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
     [Parameter(Mandatory=$false)]
     [string]$V8Path,
@@ -76,12 +25,12 @@ param(
     [string]$ApachePath,
 
     [Parameter(Mandatory=$false)]
-    [int]$Port = 0,  # OpenCode: 0 — первый свободный от 8081
+    [int]$Port = 0,
 
     [Parameter(Mandatory=$false)]
     [switch]$Manual
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -89,14 +38,14 @@ try {
 	$OutputEncoding = $utf8
 } catch {}
 
-# --- Encoding ---
+
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.ps1 (сопоставление по configSrc).
+
+
+
+
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 20 -and $d; $i++) {
@@ -118,7 +67,7 @@ function Test-SamePath {
     } catch { return $false }
 }
 function Find-ProjectDatabase {
-    # Запись базы в реестре, соответствующая переданному соединению. $null, если не найдена.
+
     $pf = Find-V8Project (Get-Location).Path
     if (-not $pf) { return $null }
     try { $proj = Get-Content $pf -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
@@ -133,8 +82,8 @@ function Find-ProjectDatabase {
     return $null
 }
 
-# OpenCode: пользователь и пароль — из .v8-project.json или V8_DB_USER / V8_DB_PASSWORD,
-# если их не передали в командной строке. Явные -UserName/-Password сильнее. Значение пароля не печатаем.
+
+
 if (-not $UserName -or -not $Password) {
     $dbRecCred = Find-ProjectDatabase
     $credFrom = @()
@@ -150,10 +99,10 @@ if (-not $UserName -or -not $Password) {
 }
 
 
-# --- Resolve V8Path ---
+
 function Find-ProjectV8Path {
-    # v8path записи базы сильнее корневого: в одном проекте базы живут на разных версиях
-    # платформы, а версию формата выгрузки задаёт та платформа, которая выгружает.
+
+
     $dbRec = Find-ProjectDatabase
     if ($dbRec -and $dbRec.v8path) { return [string]$dbRec.v8path }
     $dir = (Get-Location).Path
@@ -191,30 +140,30 @@ if (-not $V8Path) {
     $V8Path = Split-Path $V8Path -Parent
 }
 
-# Validate wsap24.dll
+
 $wsapDll = Join-Path $V8Path "wsap24.dll"
 if (-not (Test-Path $wsapDll)) {
     Write-Host "Error: wsap24.dll не найден в $V8Path" -ForegroundColor Red
     exit 1
 }
 
-# --- Validate connection ---
+
 if (-not $InfoBasePath -and (-not $InfoBaseServer -or -not $InfoBaseRef)) {
     Write-Host "Error: укажите -InfoBasePath или -InfoBaseServer + -InfoBaseRef" -ForegroundColor Red
     exit 1
 }
 
-# --- Resolve ApachePath ---
+
 if (-not $ApachePath) {
-    $projectRoot = (Get-Location).Path  # OpenCode: корень проекта — рабочий каталог
+    $projectRoot = (Get-Location).Path
     $ApachePath = Join-Path $projectRoot "tools\apache24"
 }
-# Ensure absolute path (agent may pass relative like "tools/apache24")
+
 if (-not [System.IO.Path]::IsPathRooted($ApachePath)) {
     $ApachePath = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $ApachePath))
 }
 
-# --- Check / Install Apache ---
+
 $httpdExe = Join-Path (Join-Path $ApachePath "bin") "httpd.exe"
 
 if (-not (Test-Path $httpdExe)) {
@@ -236,11 +185,11 @@ if (-not (Test-Path $httpdExe)) {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $wc = New-Object System.Net.WebClient
 
-        # Parse Apache Lounge download page for latest Win64 zip URL
+
         $downloadPage = "https://www.apachelounge.com/download/"
         Write-Host "Определяю актуальную версию с $downloadPage ..."
         $html = $wc.DownloadString($downloadPage)
-        # Links are typically relative (/download/...), try that first
+
         $match = [regex]::Match($html, '(?i)href="(/download/[^"]*?httpd-[^"]*?Win64[^"]*?\.zip)"')
         if (-not $match.Success) {
             $match = [regex]::Match($html, '(?i)href="(https://[^"]*?httpd-[^"]*?Win64[^"]*?\.zip)"')
@@ -269,10 +218,10 @@ if (-not (Test-Path $httpdExe)) {
     if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force }
     Expand-Archive -Path $tmpZip -DestinationPath $tmpDir -Force
 
-    # Move Apache24 contents up to ApachePath
+
     $innerDir = Join-Path $tmpDir "Apache24"
     if (-not (Test-Path $innerDir)) {
-        # Try to find Apache24 in nested folder
+
         $innerDir = Get-ChildItem $tmpDir -Directory -Recurse -Filter "Apache24" | Select-Object -First 1
         if ($innerDir) { $innerDir = $innerDir.FullName } else {
             Write-Host "Error: каталог Apache24 не найден в архиве" -ForegroundColor Red
@@ -285,11 +234,11 @@ if (-not (Test-Path $httpdExe)) {
     }
     Copy-Item -Path (Join-Path $innerDir "*") -Destination $ApachePath -Recurse -Force
 
-    # Cleanup
+
     Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
     Remove-Item $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
 
-    # Patch ServerRoot in httpd.conf
+
     $confFile = Join-Path (Join-Path $ApachePath "conf") "httpd.conf"
     if (Test-Path $confFile) {
         $apachePathFwd = $ApachePath -replace '\\','/'
@@ -302,7 +251,7 @@ if (-not (Test-Path $httpdExe)) {
     Write-Host "Apache установлен: $ApachePath" -ForegroundColor Green
 }
 
-# --- Derive AppName ---
+
 if (-not $AppName) {
     if ($InfoBasePath) {
         $AppName = (Split-Path $InfoBasePath -Leaf) -replace '[^\w]',''
@@ -320,13 +269,13 @@ if (-not $AppName) {
 
 Write-Host "Публикация: $AppName" -ForegroundColor Cyan
 
-# --- Create publish directory ---
+
 $publishDir = Join-Path (Join-Path $ApachePath "publish") $AppName
 if (-not (Test-Path $publishDir)) {
     New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
 }
 
-# --- Generate default.vrd ---
+
 $vrdPath = Join-Path $publishDir "default.vrd"
 
 $ibParts = @()
@@ -357,7 +306,7 @@ $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 [System.IO.File]::WriteAllText($vrdPath, $vrdContent, $utf8Bom)
 Write-Host "default.vrd: $vrdPath" -ForegroundColor Green
 
-# --- Update httpd.conf ---
+
 $confFile = Join-Path (Join-Path $ApachePath "conf") "httpd.conf"
 if (-not (Test-Path $confFile)) {
     Write-Host "Error: httpd.conf не найден: $confFile" -ForegroundColor Red
@@ -370,11 +319,11 @@ $wsapDllFwd = $wsapDll -replace '\\','/'
 $publishDirFwd = $publishDir -replace '\\','/'
 $vrdPathFwd = $vrdPath -replace '\\','/'
 
-# --- Global block (Listen + LoadModule) ---
+
 $globalMarkerStart = "# --- 1C: global ---"
 $globalMarkerEnd = "# --- End: global ---"
-# Адреса привязки, вписанные в наш блок руками (Listen 127.0.0.1:port + Listen [::1]:port),
-# при перезаписи сохраняем все — меняется только порт
+
+
 $listenHosts = @()
 $globalPattern = [regex]::Escape($globalMarkerStart) + '([\s\S]*?)' + [regex]::Escape($globalMarkerEnd)
 if ($confContent -match $globalPattern) {
@@ -384,7 +333,7 @@ if ($confContent -match $globalPattern) {
     }
 }
 if ($listenHosts.Count -eq 0) { $listenHosts = @("") }
-# OpenCode: несколько пользователей на одном сервере — порт по умолчанию ищем свободный от 8081
+
 if ($Port -eq 0) {
     $ourExe = (Resolve-Path $httpdExe -ErrorAction SilentlyContinue).Path
     $Port = 8081
@@ -398,7 +347,7 @@ if ($Port -eq 0) {
     if ($Port -ne 8081) { Write-Host "Порт 8081 занят (другой пользователь/сеанс?) — использую $Port" -ForegroundColor Yellow }
 }
 $listenLines = ($listenHosts | ForEach-Object { if ($_) { "Listen ${_}:$Port" } else { "Listen $Port" } }) -join "`n"
-# URL — по первому адресу; «все интерфейсы» → localhost
+
 $firstHost = $listenHosts[0]
 $urlHost = if ($firstHost -and @('0.0.0.0', '*', '[::]') -notcontains $firstHost) { $firstHost } else { "localhost" }
 $globalBlock = @"
@@ -409,17 +358,17 @@ $globalMarkerEnd
 "@
 
 if ($confContent -match [regex]::Escape($globalMarkerStart)) {
-    # Replace existing global block
+
     $pattern = [regex]::Escape($globalMarkerStart) + '[\s\S]*?' + [regex]::Escape($globalMarkerEnd)
     $confContent = [regex]::Replace($confContent, $pattern, $globalBlock)
 } else {
-    # Comment out default Listen to avoid port conflict
+
     $confContent = $confContent -replace '(?m)^([ \t]*Listen\b[^\r\n]*)', '#$1  # commented by web-publish'
-    # Append global block
+
     $confContent = $confContent.TrimEnd() + "`n`n" + $globalBlock + "`n"
 }
 
-# --- Publication block ---
+
 $pubMarkerStart = "# --- 1C Publication: $AppName ---"
 $pubMarkerEnd = "# --- End: $AppName ---"
 $pubBlock = @"
@@ -435,18 +384,18 @@ $pubMarkerEnd
 "@
 
 if ($confContent -match [regex]::Escape($pubMarkerStart)) {
-    # Replace existing publication block
+
     $pattern = [regex]::Escape($pubMarkerStart) + '[\s\S]*?' + [regex]::Escape($pubMarkerEnd)
     $confContent = [regex]::Replace($confContent, $pattern, $pubBlock)
 } else {
-    # Append publication block
+
     $confContent = $confContent.TrimEnd() + "`n`n" + $pubBlock + "`n"
 }
 
 [System.IO.File]::WriteAllText($confFile, $confContent)
 Write-Host "httpd.conf обновлён" -ForegroundColor Green
 
-# --- Helper: filter httpd processes by our ApachePath ---
+
 function Get-OurHttpd {
     $httpdExeNorm = (Resolve-Path $httpdExe -ErrorAction SilentlyContinue).Path
     Get-Process httpd -ErrorAction SilentlyContinue | Where-Object {
@@ -454,12 +403,12 @@ function Get-OurHttpd {
     }
 }
 
-# --- Check port availability ---
+
 $portCheck = Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($portCheck) {
     $ourProc = Get-OurHttpd
     if ($ourProc) {
-        # Our Apache holds the port — will restart
+
     } else {
         $holder = Get-Process -Id $portCheck.OwningProcess -ErrorAction SilentlyContinue
         $holderName = if ($holder) { "$($holder.ProcessName) (PID: $($holder.Id))" } else { "PID $($portCheck.OwningProcess)" }
@@ -469,7 +418,7 @@ if ($portCheck) {
     }
 }
 
-# --- Start Apache if not running ---
+
 $httpdProc = Get-OurHttpd
 if ($httpdProc) {
     Write-Host "Apache уже запущен (PID: $(($httpdProc | Select-Object -First 1).Id))" -ForegroundColor Yellow
@@ -477,7 +426,7 @@ if ($httpdProc) {
     $httpdProc | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
 } else {
-    # Check if a foreign httpd holds the port
+
     $foreignHttpd = Get-Process httpd -ErrorAction SilentlyContinue
     if ($foreignHttpd) {
         Write-Host "[WARN] Обнаружен сторонний Apache (PID: $(($foreignHttpd | Select-Object -First 1).Id))" -ForegroundColor Yellow
@@ -495,7 +444,7 @@ if ($httpdCheck) {
     Write-Host "Apache запущен (PID: $(($httpdCheck | Select-Object -First 1).Id))" -ForegroundColor Green
 } else {
     Write-Host "Apache не удалось запустить" -ForegroundColor Red
-    # Run config test for diagnostics
+
     $testResult = & $httpdExe -t 2>&1
     if ($testResult) {
         Write-Host "--- httpd -t ---" -ForegroundColor Yellow
@@ -509,7 +458,7 @@ if ($httpdCheck) {
     exit 1
 }
 
-# --- Result ---
+
 Write-Host ""
 Write-Host "=== Публикация готова ===" -ForegroundColor Green
 Write-Host "URL:          http://${urlHost}:$Port/$AppName" -ForegroundColor Cyan

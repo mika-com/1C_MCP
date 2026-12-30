@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Тесты прокси 1c-bsl (mcp/bsl-ls.mjs) на поддельном BSL LS: дерево процессов гасится при EOF stdin,
-// SIGTERM, смерти родителя и при запуске второго экземпляра; таймаут вызова; roots/list не отдаёт корень проекта.
-//   node tests/mcp/run.mjs
+
+
+
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +33,7 @@ function setup() {
 
 function startProxy(env, cwd, { viaParent = false } = {}) {
   if (viaParent) {
-    // промежуточный родитель, которого убьём SIGKILL
+
     const p = spawn(process.execPath, ['-e',
       `const c=require('child_process').spawn(process.execPath,[${JSON.stringify(proxyPath)}],{stdio:['pipe','ignore','ignore']});` +
       'console.log(c.pid); setInterval(()=>{},1000);'], { env, cwd, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -57,7 +57,7 @@ function rpc(proc) {
 
 console.log('1c-bsl proxy:');
 
-// 1. EOF stdin
+
 {
   const { env, pids, dir } = setup();
   const p = startProxy(env, dir);
@@ -68,7 +68,7 @@ console.log('1c-bsl proxy:');
   ok(await waitFor(() => !tree.some(alive) && p.exitCode !== null), 'EOF stdin → всё дерево завершено');
 }
 
-// 2. SIGTERM
+
 {
   const { env, pids, dir } = setup();
   const p = startProxy(env, dir);
@@ -78,7 +78,7 @@ console.log('1c-bsl proxy:');
   ok(await waitFor(() => !tree.some(alive)), 'SIGTERM прокси → всё дерево завершено');
 }
 
-// 3. смерть родителя (SIGKILL промежуточного процесса)
+
 {
   const { env, pids, dir } = setup();
   const parent = startProxy(env, dir, { viaParent: true });
@@ -89,7 +89,7 @@ console.log('1c-bsl proxy:');
   ok(await waitFor(() => !tree.some(alive) && !alive(proxyPid), 10000), 'родитель убит SIGKILL → прокси и дерево завершены');
 }
 
-// 4. таймаут вызова, поздний ответ отброшен, roots/list пустой
+
 {
   const { env, pids, dir } = setup();
   const p = startProxy(env, dir);
@@ -114,7 +114,7 @@ console.log('1c-bsl proxy:');
   await waitFor(() => !tree.some(alive));
 }
 
-// 5. BSL_LS_ROOT отдаёт узкую папку
+
 {
   const { env, pids, dir } = setup();
   const p = startProxy({ ...env, BSL_LS_ROOT: dir }, dir);
@@ -127,7 +127,7 @@ console.log('1c-bsl proxy:');
   await waitFor(() => !tree.some(alive));
 }
 
-// 6. второй экземпляр в том же проекте гасит первый
+
 {
   const { env, pids, dir } = setup();
   const p1 = startProxy(env, dir);
@@ -143,7 +143,7 @@ console.log('1c-bsl proxy:');
   ok(await waitFor(() => !tree2.some(alive)), 'второй экземпляр закрыт без сирот');
 }
 
-// 7. run-supervised (vrunner-mcp и др.): EOF stdin гасит дерево
+
 {
   const { env, pids, dir } = setup();
   const p = spawn(process.execPath, [resolve(here, '..', '..', 'mcp', 'run-supervised.mjs'), env.BSL_LS_PATH], { env, cwd: dir, stdio: ['pipe', 'ignore', 'ignore'] });
@@ -153,7 +153,7 @@ console.log('1c-bsl proxy:');
   ok(await waitFor(() => !tree.some(alive)), 'run-supervised: EOF stdin → дерево завершено');
 }
 
-// 8. Авто-регистрация узкой рабочей папки и нормализация относительного пути при вызове файлового инструмента
+
 {
   const dir = mkdtempSync(join(tmpdir(), 'bsl-autows-'));
   const extDir = join(dir, 'src', 'doc-ext', 'ИнтеграцияSD');

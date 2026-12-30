@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# cf-edit v1.29 — Edit 1C configuration root (Configuration.xml)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import functools
@@ -13,8 +13,8 @@ import uuid as _uuid
 from html import escape as html_escape
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -78,9 +78,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -103,7 +103,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -121,7 +121,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -135,12 +135,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -206,7 +206,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -317,7 +317,7 @@ XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 V8_NS = "http://v8.1c.ru/8.1/data/core"
 XS_NS = "http://www.w3.org/2001/XMLSchema"
 
-# Canonical type order for ChildObjects (46 types)
+
 TYPE_ORDER = [
     "Language", "Subsystem", "StyleItem", "Style",
     "CommonPicture", "SessionParameter", "Role", "CommonTemplate",
@@ -333,7 +333,7 @@ TYPE_ORDER = [
     "BusinessProcess", "Task", "ExternalDataSource", "IntegrationService",
 ]
 
-# Type → on-disk directory name (plural)
+
 TYPE_TO_DIR = {
     "Language": "Languages", "Subsystem": "Subsystems", "StyleItem": "StyleItems", "Style": "Styles",
     "CommonPicture": "CommonPictures", "SessionParameter": "SessionParameters", "Role": "Roles", "CommonTemplate": "CommonTemplates",
@@ -447,7 +447,7 @@ RU_TYPE_MAP = {
     "бот": "Bot",
     "задача": "Task", "планобмена": "ExchangePlan",
     "хранилищенастроек": "SettingsStorage",
-    # Множественное число: в дереве конфигурации виды подписаны именно так.
+
     "справочники": "Catalog", "документы": "Document", "перечисления": "Enum",
     "отчёты": "Report", "отчеты": "Report", "обработки": "DataProcessor",
     "общиеформы": "CommonForm", "журналыдокументов": "DocumentJournal",
@@ -600,15 +600,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -664,8 +664,8 @@ def main():
     tree = etree.parse(resolved_path, xml_parser)
     xml_root = tree.getroot()
 
-    # Версия формата редактируемой конфигурации — создаваемые рядом файлы (Ext/HomePageWorkArea.xml)
-    # должны нести ту же версию, иначе в проекте окажутся файлы разных версий формата.
+
+
     format_version = xml_root.get('version') or '2.17'
 
     add_count = 0
@@ -699,7 +699,7 @@ def main():
                 break
     info(f"Configuration: {obj_name}")
 
-    # --- Operations ---
+
     def do_modify_property(batch_val):
         nonlocal modify_count
         items = parse_batch_value(batch_val)
@@ -777,12 +777,12 @@ def main():
                 sys.exit(1)
             type_idx = TYPE_ORDER.index(type_name)
 
-            # Check that the referenced object actually exists on disk.
-            # cf-edit add-childObject is a low-level operation for rare scenarios
-            # (e.g. restoring a rolled-back Configuration.xml when object files are intact).
-            # For creating NEW objects, meta-compile/role-compile/subsystem-compile already
-            # auto-register in Configuration.xml — calling cf-edit add-childObject there is
-            # unnecessary and error-prone.
+
+
+
+
+
+
             type_dir = TYPE_TO_DIR.get(type_name)
             obj_file = os.path.join(config_dir, type_dir, f"{obj_name_val}.xml")
             if not os.path.exists(obj_file):
@@ -796,7 +796,7 @@ def main():
                 )
                 sys.exit(1)
 
-            # Dedup
+
             exists = False
             for child in child_objs_el:
                 if isinstance(child.tag, str) and localname(child) == type_name and (child.text or "") == obj_name_val:
@@ -806,10 +806,10 @@ def main():
                 warn(f"Already exists: {type_name}.{obj_name_val}")
                 continue
 
-            # Место вставки. Вид — по TYPE_ORDER; внутри вида — по newObjectPosition:
-            # end (по умолчанию) кладёт после последнего объекта того же вида, byName — по имени.
-            # Subsystem по имени не упорядочиваем никогда: порядок подсистем в дереве задаёт
-            # порядок разделов в панели, пока их не перечислили в <SubsystemsOrder>.
+
+
+
+
             by_name = (not is_order_sensitive_type(type_name)
                        and get_new_object_position(config_dir) == "byName")
             insert_before = None
@@ -832,10 +832,10 @@ def main():
                     first_later = child
 
             if insert_before is None:
-                # Место не выбрано именем — ставим сразу за последним объектом того же вида,
-                # то есть перед его следующим соседом. Через first_later этого не сделать:
-                # если видов старше в файле нет, запись уехала бы в самый конец блока,
-                # за пределы своей группы.
+
+
+
+
                 if last_same is not None:
                     siblings = [c for c in child_objs_el if isinstance(c.tag, str)]
                     pos = siblings.index(last_same)
@@ -897,13 +897,13 @@ def main():
             info(f"Sorted: {type_name} ({len(els)})")
 
         if requested:
-            # Вид назван явно — точечная операция: взаимный порядок групп не трогаем.
+
             return
 
-        # Без аргумента приводим в порядок и сами группы видов: собранная навыками
-        # конфигурация может держать их не в каноне, и первая же выгрузка платформы даст
-        # диф. Переставляем содержимое существующих узлов, а не узлы, поэтому отступы и
-        # структура файла не меняются — в дифе только перестановка строк.
+
+
+
+
         elems = [c for c in child_objs_el if isinstance(c.tag, str)]
         pairs = [(localname(c), c.text or "") for c in elems]
         ranked = sorted(range(len(pairs)),
@@ -1024,7 +1024,7 @@ def main():
             print("No <DefaultRoles> element found", file=sys.stderr)
             sys.exit(1)
 
-        # Clear all existing children
+
         for ch in list(roles_el):
             roles_el.remove(ch)
         roles_el.text = None
@@ -1052,8 +1052,8 @@ def main():
         modify_count += 1
         info(f"Set DefaultRoles: {len(items)} roles")
 
-    # --- set-panels (writes Ext/ClientApplicationInterface.xml from scratch) ---
-    # Canonical English aliases — preferred form, used in docs and error messages.
+
+
     PANEL_UUIDS = {
         "sections":  "b553047f-c9aa-4157-978d-448ecad24248",
         "open":      "cbab57f2-a0f3-4f0a-89ea-4cb19570ab75",
@@ -1061,8 +1061,8 @@ def main():
         "history":   "c933ac92-92cd-459d-81cc-e0c8a83ced99",
         "functions": "b2735bd3-d822-4430-ba59-c9e869693b24",
     }
-    # Russian synonyms — silently accepted (cf-info displays Russian names;
-    # users may copy them straight into cf-edit value).
+
+
     PANEL_SYNONYMS = {
         "разделов": "sections",   "разделы":   "sections",
         "открытых": "open",       "открытые":  "open",
@@ -1106,7 +1106,7 @@ def main():
             sys.exit(1)
 
         sides = ("top", "left", "right", "bottom")
-        # Reject unknown side keys
+
         for k in layout.keys():
             if k not in sides:
                 print(f"Unknown side '{k}'. Allowed: {', '.join(sides)}", file=sys.stderr)
@@ -1148,7 +1148,7 @@ def main():
         modify_count += 1
         info(f"Wrote panel layout: {cai_path}")
 
-    # --- set-home-page (writes Ext/HomePageWorkArea.xml from scratch) ---
+
     DIR_TO_TYPE = {v.lower(): k for k, v in TYPE_TO_DIR.items()}
     UUID_RE = __import__("re").compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -1292,7 +1292,7 @@ def main():
         modify_count += 1
         info(f"Wrote home page layout: {hp_path}")
 
-    # --- Execute operations ---
+
     operations = []
     if args.DefinitionFile:
         def_file = args.DefinitionFile
@@ -1308,7 +1308,7 @@ def main():
 
     for op in operations:
         op_name = op.get("operation", args.Operation or "")
-        # PS сравнивает имя операции через switch, а он регистронезависим.
+
         op_key = str(op_name).lower()
         op_value = op.get("value", args.Value or "")
 
@@ -1334,11 +1334,11 @@ def main():
             print(f"Unknown operation: {op_name}", file=sys.stderr)
             sys.exit(1)
 
-    # --- Save ---
+
     save_xml_bom(tree, resolved_path)
     info(f"Saved: {resolved_path}")
 
-    # --- Auto-validate ---
+
     if not args.NoValidate:
         validate_script = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "cf-validate", "scripts", "cf-validate.py"))
         if os.path.isfile(validate_script):
@@ -1346,7 +1346,7 @@ def main():
             print("--- Running cf-validate ---")
             subprocess.run([sys.executable, validate_script, "-ConfigPath", resolved_path])
 
-    # --- Summary ---
+
     print()
     print("=== cf-edit summary ===")
     print(f"  Configuration: {obj_name}")

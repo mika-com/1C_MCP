@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# web-unpublish v1.3 — Remove 1C web publication
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 """
 Удаление веб-публикации 1С из Apache.
@@ -19,8 +19,8 @@ import time
 
 import psutil
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -28,7 +28,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -66,19 +66,19 @@ def main():
     parser.add_argument('-All', action='store_true', help='Remove all publications')
     args = ci_parse_args(parser)
 
-    # --- Resolve ApachePath ---
+
     apache_path = args.ApachePath
     if not apache_path:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.getcwd()  # OpenCode: корень проекта — рабочий каталог
+        project_root = os.getcwd()
         apache_path = os.path.join(project_root, 'tools', 'apache24')
 
-    # --- Validate params ---
+
     if not args.All and not args.AppName:
         print('Error: укажите -AppName или -All')
         sys.exit(1)
 
-    # --- Read httpd.conf ---
+
     conf_file = os.path.join(apache_path, 'conf', 'httpd.conf')
     if not os.path.exists(conf_file):
         print(f'Error: httpd.conf не найден: {conf_file}')
@@ -87,14 +87,14 @@ def main():
     with open(conf_file, 'r', encoding='utf-8-sig') as f:
         conf_content = f.read()
 
-    # --- Helper: our httpd process ---
+
     httpd_exe = os.path.join(apache_path, 'bin', 'httpd.exe')
     if os.path.exists(httpd_exe):
         httpd_exe_norm = os.path.normcase(os.path.normpath(os.path.realpath(httpd_exe)))
     else:
         httpd_exe_norm = os.path.normcase(os.path.normpath(httpd_exe))
 
-    # --- Collect app names to remove ---
+
     if args.All:
         pub_pattern = r'# --- 1C Publication: (.+?) ---'
         pub_matches = re.findall(pub_pattern, conf_content)
@@ -106,7 +106,7 @@ def main():
     else:
         app_names = [args.AppName]
 
-    # --- Remove marker blocks ---
+
     for name in app_names:
         pub_marker_start = f'# --- 1C Publication: {name} ---'
         pub_marker_end = f'# --- End: {name} ---'
@@ -118,7 +118,7 @@ def main():
         else:
             print(f"Публикация '{name}' не найдена в httpd.conf")
 
-    # --- Check if any publications remain; if not, remove global block ---
+
     remaining_pubs = re.findall(r'# --- 1C Publication: .+? ---', conf_content)
     if not remaining_pubs:
         global_marker_start = '# --- 1C: global ---'
@@ -131,7 +131,7 @@ def main():
     with open(conf_file, 'w', encoding='utf-8') as f:
         f.write(conf_content)
 
-    # --- Remove publish directories ---
+
     for name in app_names:
         publish_dir = os.path.join(apache_path, 'publish', name)
         if os.path.exists(publish_dir):
@@ -140,7 +140,7 @@ def main():
         else:
             print(f'Каталог не найден: {publish_dir}')
 
-    # --- Restart/Stop Apache if running (only our instance) ---
+
     httpd_proc = get_our_httpd(httpd_exe_norm)
     if httpd_proc:
         if remaining_pubs:

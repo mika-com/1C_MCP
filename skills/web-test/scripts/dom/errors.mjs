@@ -1,14 +1,3 @@
-// web-test dom/errors v1.0 — error/diagnostic detection (balloon, messages, modal, stateWindow)
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
-/**
- * Check for validation errors / diagnostics after an action.
- * Detects three patterns:
- *   1. Inline balloon tooltip (div.balloon with .balloonMessage)
- *   2. Messages panel (div.messages with msg0, msg1... grid rows)
- *   3. Modal error dialog (high-numbered form with pressDefault + static texts)
- * Returns { balloon, messages[], modal } or null if no errors.
- */
 export function checkErrorsScript() {
   return `(() => {
     const result = {};

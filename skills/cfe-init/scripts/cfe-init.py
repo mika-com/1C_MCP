@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# cfe-init v1.12 — Create 1C configuration extension scaffold (CFE) (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Generates minimal XML source files for a 1C configuration extension."""
 import sys, os, re, argparse, uuid
 from xml.etree import ElementTree as ET
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -28,15 +28,15 @@ def ci_parse_args(parser, argv=None):
 
 
 def esc_xml_text(s):
-    # Эскейп ТЕКСТА элемента: только & < > — кавычку и апостроф платформа держит сырыми.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 def new_uuid():
     return str(uuid.uuid4())
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -82,21 +82,21 @@ def main():
     vendor = args.Vendor
     compat = args.CompatibilityMode
 
-    # --- Resolve output dir ---
+
     if not os.path.isabs(output_dir):
         output_dir = os.path.join(os.getcwd(), output_dir)
 
-    # --- Check existing ---
+
     cfg_file = os.path.join(output_dir, "Configuration.xml")
     if os.path.exists(cfg_file):
         print(f"Configuration.xml already exists: {cfg_file}", file=sys.stderr)
         sys.exit(1)
 
-    # MDClasses format version — inherited from the base config so the extension stays uniform
-    # with it (a 2.13 base must yield a 2.13 extension, else platform import rejects the mismatch).
+
+
     format_version = "2.17"
 
-    # --- Resolve ConfigPath ---
+
     base_lang_uuid = "00000000-0000-0000-0000-000000000000"
     lang_name = "Русский"
     lang_code = "ru"
@@ -122,9 +122,9 @@ def main():
         except Exception:
             base_cfg_root = None
 
-        # Основной язык базы. Он контролируемый: расширение с другим основным языком платформа
-        # загружает, но не применяет («ОсновнойЯзык не совпадает»). Имя — из DefaultLanguage, а не
-        # «Русский»: в многоязычной конфигурации Русский.xml бывает и у неосновного языка — с чужим UUID.
+
+
+
         def_lang_node = None
         if base_cfg_root is not None:
             def_lang_node = base_cfg_root.find('.//md:Configuration/md:Properties/md:DefaultLanguage', ns)
@@ -159,14 +159,14 @@ def main():
         else:
             print(f"[WARN] Base config language not found: {base_lang_file} — UUID left zero, LanguageCode defaults to {lang_code}")
 
-        # Имя основной роли конфигуратор строит по варианту встроенного языка БАЗЫ: при English —
-        # <Префикс>DefaultRole. Сам вариант расширения он при этом оставляет Russian (замер 8.3.24).
+
+
         if base_cfg_root is not None:
             sv_node = base_cfg_root.find('.//md:Configuration/md:Properties/md:ScriptVariant', ns)
             if sv_node is not None and (sv_node.text or '').strip() == 'English':
                 role_suffix = "DefaultRole"
 
-        # Read CompatibilityMode and InterfaceCompatibilityMode from base config
+
         try:
             if base_cfg_root is None:
                 raise ValueError("base config not parsed")
@@ -194,34 +194,34 @@ def main():
         ifc_mode = "TaxiEnableVersion8_2"
         print("[WARN] Language ExtendedConfigurationObject set to zeros. Use -ConfigPath to auto-resolve from base config, or fix manually before loading.")
 
-    # --- Generate UUIDs ---
+
     uuid_cfg = new_uuid()
     uuid_lang = new_uuid()
     uuid_role = new_uuid()
     co = [new_uuid() for _ in range(7)]
 
-    # --- Synonym XML ---
+
     synonym_xml = ""
     if synonym:
         synonym_xml = f"\r\n\t\t\t\t<v8:item>\r\n\t\t\t\t\t<v8:lang>{esc_xml_text(lang_code)}</v8:lang>\r\n\t\t\t\t\t<v8:content>{esc_xml_text(synonym)}</v8:content>\r\n\t\t\t\t</v8:item>\r\n\t\t\t"
 
-    # Элемент целиком, а не значение внутри пары: при пустом значении Конфигуратор
-    # пишет <Vendor/>, а не <Vendor></Vendor>.
+
+
     vendor_el = f"<Vendor>{esc_xml_text(vendor)}</Vendor>" if vendor else "<Vendor/>"
     version_el = f"<Version>{esc_xml_text(version)}</Version>" if version else "<Version/>"
 
-    # --- Role name ---
+
     role_name = f"{name_prefix}{role_suffix}"
 
-    # --- DefaultRoles XML ---
-    # Элемент целиком: без роли Конфигуратор пишет <DefaultRoles/>, а не пустую пару.
+
+
     default_roles_el = "<DefaultRoles/>"
     if not args.NoRole:
         default_roles_el = ('<DefaultRoles>\r\n\t\t\t\t'
                             f'<xr:Item xsi:type="xr:MDObjectRef">Role.{role_name}</xr:Item>'
                             '\r\n\t\t\t</DefaultRoles>')
 
-    # --- ChildObjects ---
+
     child_objects_xml = f"\r\n\t\t\t<Language>{esc_xml_text(lang_name)}</Language>"
     if not args.NoRole:
         child_objects_xml += f"\r\n\t\t\t<Role>{role_name}</Role>"
@@ -239,8 +239,8 @@ def main():
 
     contained_objects = ""
 
-    # Объявления пространств имён — одной переменной: места эмиссии её только подставляют.
-    # Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
     xmlns_decl = (
         'xmlns="http://v8.1c.ru/8.3/MDClasses"'
         ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -261,11 +261,11 @@ def main():
         ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
     )
 
-    # 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-    # Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-    # дописать в конец нельзя.
-    # Caption/ShortCaption — свойства корня из того же формата 2.21, между Version и
-    # DefaultLanguage (позиция снята с выгрузки расширения из базы 8.5).
+
+
+
+
+
     f221_captions = ""
     if format_rank(format_version) >= 221:
         xmlns_decl = xmlns_decl.replace(
@@ -312,7 +312,7 @@ def main():
 \t</Configuration>
 </MetaDataObject>'''
 
-    # --- Languages/<основной язык>.xml (adopted format) ---
+
     lang_xml = f'''<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject {xmlns_decl} version="{format_version}">
 \t<Language uuid="{uuid_lang}">
@@ -327,7 +327,7 @@ def main():
 \t</Language>
 </MetaDataObject>'''
 
-    # --- Role XML ---
+
     role_xml = f'''<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject {xmlns_decl} version="{format_version}">
 \t<Role uuid="{uuid_role}">
@@ -339,17 +339,17 @@ def main():
 \t</Role>
 </MetaDataObject>'''
 
-    # --- Create directories ---
+
     os.makedirs(output_dir, exist_ok=True)
     lang_dir = os.path.join(output_dir, "Languages")
     os.makedirs(lang_dir, exist_ok=True)
 
-    # --- Write files ---
+
     write_xml_file(cfg_file, cfg_xml)
     lang_file = os.path.join(lang_dir, f"{lang_name}.xml")
     write_xml_file(lang_file, lang_xml)
 
-    # --- Role ---
+
     role_file = None
     if not args.NoRole:
         role_dir = os.path.join(output_dir, "Roles")
@@ -357,7 +357,7 @@ def main():
         role_file = os.path.join(role_dir, f"{role_name}.xml")
         write_xml_file(role_file, role_xml)
 
-    # --- Output ---
+
     print(f"[OK] Создано расширение: {name}")
     print(f"     Каталог:            {output_dir}")
     print(f"     Назначение:         {purpose}")

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Тесты query_db: только ВЫБРАТЬ, validate_query, лимит, таймаут, пароль не в выводе и не в URL.
-// Живая 1С не нужна: HTTP-сервис подменяется локальным сервером.
-//   node tests/mcp/query-db.mjs
+
+
+
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -146,9 +146,9 @@ console.log('MCP stdio:');
   writeFileSync(join(root, '.v8-project.json'), JSON.stringify({
     databases: [{ id: 'dev', user: 'Администратор', password: PASSWORD, configSrc: 'src/cf', queryUrl: `http://127.0.0.1:${address.port}/hs/agentquery/query` }],
   }));
-  const p = spawn(process.execPath, [SERVER], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, SEMANTIC_SEARCH: '0' } });
+  const p = spawn(process.execPath, [SERVER], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
-  createInterface({ input: p.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch { /* не JSON */ } });
+  createInterface({ input: p.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch {   } });
   const send = (m) => p.stdin.write(JSON.stringify(m) + '\n');
   const wait = async (id, ms = 20000) => {
     const t = Date.now() + ms;

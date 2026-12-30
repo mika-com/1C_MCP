@@ -1,11 +1,3 @@
-// web-test dom/submenu v1.1 — popup/submenu reading and clicking
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
-/**
- * Read open popup/submenu items.
- * Looks for absolutely positioned visible popup containers with a.press items inside.
- * Returns [{ id, name }] or { error }.
- */
 export function readSubmenuScript() {
   return `(() => {
     const items = [];
@@ -107,10 +99,8 @@ export function readSubmenuScript() {
   })()`;
 }
 
-/**
- * Click a popup/dropdown item by text match (evaluate-based for items without IDs).
- * Returns true if clicked, false if not found.
- */
+
+
 export function clickPopupItemScript(text) {
   return `(() => {
     const target = ${JSON.stringify(text.toLowerCase().replace(/ё/g, 'е'))};
@@ -148,16 +138,8 @@ export function clickPopupItemScript(text) {
   })()`;
 }
 
-/**
- * Read a platform "cloud dropdown" checkbox list (`.cloudDD`) — the inline
- * quick-choice multi-select dropdown (e.g. a catalog with QuickChoice opened via F4).
- * NOT handled by readSubmenuScript (which reads `.eddText`/`.cloud`/popup `a.press`).
- *
- * Returns `[{ text, checked, x, y }]` — `checked` from `.checkbox.select`, `x/y` =
- * the checkbox center (click there to toggle). Toggle via page.mouse.click (a
- * `.surface` backdrop swallows selector clicks); confirm by clicking OUTSIDE the panel.
- * Returns `{ error: 'no_clouddd' }` when no visible `.cloudDD` panel.
- */
+
+
 export function readCloudDDScript() {
   return `(() => {
     const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/\\s+/g, ' ').replace(/ё/gi, 'е');

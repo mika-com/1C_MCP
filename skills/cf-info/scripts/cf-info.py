@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# cf-info v1.9 — Compact summary of 1C configuration root
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -12,8 +12,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +21,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -34,7 +34,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Argument parsing ---
+
 parser = argparse.ArgumentParser(description="Analyze 1C configuration structure", allow_abbrev=False)
 parser.add_argument("-ConfigPath", "-Path", required=True, help="Path to Configuration.xml or directory")
 parser.add_argument("-Mode", choices=["overview", "brief", "full"], default="overview", help="Output mode")
@@ -44,18 +44,18 @@ parser.add_argument("-Offset", type=int, default=0, help="Lines to skip")
 parser.add_argument("-OutFile", default="", help="Write output to file")
 args = ci_parse_args(parser)
 
-# --- Output helper (collect all, paginate at the end) ---
+
 lines_buf = []
 
 def out(text=""):
     lines_buf.append(text)
 
-# --- Resolve path ---
+
 config_path = args.ConfigPath
 if not os.path.isabs(config_path):
     config_path = os.path.join(os.getcwd(), config_path)
 
-# Directory -> find Configuration.xml
+
 if os.path.isdir(config_path):
     candidate = os.path.join(config_path, "Configuration.xml")
     if os.path.isfile(candidate):
@@ -68,7 +68,7 @@ if not os.path.isfile(config_path):
     print(f"[ERROR] File not found: {config_path}")
     sys.exit(1)
 
-# --- Load XML ---
+
 tree = etree.parse(config_path, etree.XMLParser(remove_blank_text=False))
 xml_root = tree.getroot()
 NS = {
@@ -80,7 +80,7 @@ NS = {
     "app": "http://v8.1c.ru/8.2/managed-application/core",
 }
 
-md_root = xml_root  # root is MetaDataObject itself
+md_root = xml_root
 if etree.QName(md_root.tag).localname != "MetaDataObject":
     print("[ERROR] Not a valid 1C metadata XML file (no MetaDataObject root)")
     sys.exit(1)
@@ -94,7 +94,7 @@ version = md_root.get("version", "")
 props_node = cfg_node.find("md:Properties", NS)
 child_obj_node = cfg_node.find("md:ChildObjects", NS)
 
-# --- Helpers ---
+
 def get_ml_text(node):
     if node is None:
         return ""
@@ -113,7 +113,7 @@ def get_prop_ml(prop_name):
     n = props_node.find(f"md:{prop_name}", NS)
     return get_ml_text(n)
 
-# --- Type name maps (canonical order, 46 types) ---
+
 type_order = [
     "Language", "Subsystem", "StyleItem", "Style",
     "CommonPicture", "SessionParameter", "Role", "CommonTemplate",
@@ -150,7 +150,7 @@ type_ru_names = {
     "Task": "Задачи", "ExternalDataSource": "Внешние источники данных", "IntegrationService": "Сервисы интеграции",
 }
 
-# --- Read panel layout (Ext/ClientApplicationInterface.xml) ---
+
 PANEL_NAMES = {
     "cbab57f2-a0f3-4f0a-89ea-4cb19570ab75": "Открытых",
     "b553047f-c9aa-4157-978d-448ecad24248": "Разделов",
@@ -197,7 +197,7 @@ def format_layout_slots(slots):
 
 panel_layout = get_panels_layout()
 
-# --- Read home page layout (Ext/HomePageWorkArea.xml) ---
+
 HP_NS = "http://v8.1c.ru/8.3/xcf/extrnprops"
 XR_NS_HP = "http://v8.1c.ru/8.3/xcf/readable"
 
@@ -243,12 +243,12 @@ def get_home_page_layout():
 
 home_page = get_home_page_layout()
 
-# --- Support state (Ext/ParentConfigurations.bin) ---
-# Decodes the 1C support-state file. See docs/1c-support-state-spec.md.
-# Returns None on absent/error; else dict: state='absent'|'removed'|'parsed',
-#   g (0=editing on, 1=off), k (vendor configs), vendors [{vendor,name,version}],
-#   counts [locked, editable, removed] by f1 — record tally (k>1 counts each
-#   vendor block separately); only computed when g==0.
+
+
+
+
+
+
 def read_support_state(bin_path):
     try:
         if not os.path.isfile(bin_path):
@@ -317,21 +317,21 @@ def format_home_page_item(it, detailed):
     tail = f" ({', '.join(badges)})" if badges else ""
     return f"    {it['form']}{tail}"
 
-# --- Count objects in ChildObjects ---
+
 object_counts = OrderedDict()
 total_objects = 0
 
 if child_obj_node is not None:
     for child in child_obj_node:
         if not isinstance(child.tag, str):
-            continue  # skip comments/PIs
+            continue
         type_name = etree.QName(child.tag).localname
         if type_name not in object_counts:
             object_counts[type_name] = 0
         object_counts[type_name] += 1
         total_objects += 1
 
-# --- Read key properties ---
+
 cfg_name = get_prop_text("Name")
 cfg_synonym = get_prop_ml("Synonym")
 cfg_version = get_prop_text("Version")
@@ -351,21 +351,21 @@ cfg_sync_calls = get_prop_text("SynchronousPlatformExtensionAndAddInCallUseMode"
 cfg_db_spaces = get_prop_text("DatabaseTablespacesUseMode")
 cfg_window_mode = get_prop_text("MainClientApplicationWindowMode")
 
-# --- BRIEF mode ---
+
 if args.Mode == "brief" and not args.Section:
     syn_part = f' {dash} "{cfg_synonym}"' if cfg_synonym else ""
     ver_part = f" v{cfg_version}" if cfg_version else ""
     compat_part = f" | {cfg_compat}" if cfg_compat else ""
     out(f"Конфигурация: {cfg_name}{syn_part}{ver_part} | {total_objects} объектов{compat_part}")
 
-# --- OVERVIEW mode ---
+
 if args.Mode == "overview" and not args.Section:
     syn_part = f' {dash} "{cfg_synonym}"' if cfg_synonym else ""
     ver_part = f" v{cfg_version}" if cfg_version else ""
     out(f"=== Конфигурация: {cfg_name}{syn_part}{ver_part} ===")
     out()
 
-    # Key properties
+
     out(f"Формат:         {version}")
     if cfg_vendor:
         out(f"Поставщик:      {cfg_vendor}")
@@ -389,14 +389,14 @@ if args.Mode == "overview" and not args.Section:
                 out(f"  {s.ljust(7)} {format_layout_slots(panel_layout[s])}")
         out()
 
-    # Home page (brief summary)
+
     if home_page:
         out("--- Начальная страница ---")
         out(f"  Шаблон: {home_page['template']}")
         out(f"  LeftColumn: {len(home_page['left'])}, RightColumn: {len(home_page['right'])}  (детали: -Section home-page)")
         out()
 
-    # Object counts table
+
     out(f"--- Состав ({total_objects} объектов) ---")
     out()
     max_type_len = 0
@@ -415,8 +415,8 @@ if args.Mode == "overview" and not args.Section:
             padded = ru_name.ljust(max_type_len)
             out(f"  {padded}  {count}")
 
-# --- FULL mode ---
-# --- Drill-down: -Section home-page ---
+
+
 if args.Section == "home-page":
     if not home_page:
         out("Файл Ext/HomePageWorkArea.xml не найден")
@@ -445,7 +445,7 @@ if args.Mode == "full" and not args.Section:
     out(f"=== Конфигурация: {cfg_name}{syn_part}{ver_part} ===")
     out()
 
-    # --- Section: Identification ---
+
     out("--- Идентификация ---")
     out(f"UUID:           {cfg_node.get('uuid', '')}")
     out(f"Имя:            {cfg_name}")
@@ -468,7 +468,7 @@ if args.Mode == "full" and not args.Section:
         out(f"Каталог обн.:   {cfg_update_addr}")
     out()
 
-    # --- Section: Modes ---
+
     out("--- Режимы работы ---")
     out(f"Формат:              {version}")
     out(f"Совместимость:       {cfg_compat}")
@@ -484,11 +484,11 @@ if args.Mode == "full" and not args.Section:
     out(f"Режим окна:          {cfg_window_mode}")
     out()
 
-    # --- Section: Language, roles, purposes ---
+
     out("--- Назначение ---")
     out(f"Язык по умолч.:  {cfg_default_lang}")
 
-    # UsePurposes
+
     purpose_node = props_node.find("md:UsePurposes", NS)
     if purpose_node is not None:
         purposes = []
@@ -498,7 +498,7 @@ if args.Mode == "full" and not args.Section:
         if purposes:
             out(f"Назначения:      {', '.join(purposes)}")
 
-    # DefaultRoles
+
     roles_node = props_node.find("md:DefaultRoles", NS)
     if roles_node is not None:
         roles = []
@@ -510,14 +510,14 @@ if args.Mode == "full" and not args.Section:
             for r in roles:
                 out(f"  - {r}")
 
-    # Booleans
+
     use_mf = get_prop_text("UseManagedFormInOrdinaryApplication")
     use_of = get_prop_text("UseOrdinaryFormInManagedApplication")
     out(f"Управл.формы в обычн.: {use_mf}")
     out(f"Обычн.формы в управл.: {use_of}")
     out()
 
-    # --- Section: Panel layout ---
+
     if panel_layout:
         out("--- Раскладка панелей ---")
         for s in ("top", "left", "right", "bottom"):
@@ -530,14 +530,14 @@ if args.Mode == "full" and not args.Section:
             out(f"  объявлено: {', '.join(panel_layout['declared'])}")
         out()
 
-    # --- Section: Home page (brief summary) ---
+
     if home_page:
         out("--- Начальная страница ---")
         out(f"  Шаблон: {home_page['template']}")
         out(f"  LeftColumn: {len(home_page['left'])}, RightColumn: {len(home_page['right'])}  (детали: -Section home-page)")
         out()
 
-    # --- Section: Storages & default forms ---
+
     out("--- Хранилища и формы по умолчанию ---")
     storage_props = [
         "CommonSettingsStorage", "ReportsUserSettingsStorage", "ReportsVariantsStorage",
@@ -560,7 +560,7 @@ if args.Mode == "full" and not args.Section:
             out(f"  {fp}: {val}")
     out()
 
-    # --- Section: Info ---
+
     cfg_brief = get_prop_ml("BriefInformation")
     cfg_detail = get_prop_ml("DetailedInformation")
     cfg_copyright = get_prop_ml("Copyright")
@@ -580,7 +580,7 @@ if args.Mode == "full" and not args.Section:
             out(f"Адрес информ.:   {cfg_info_addr}")
         out()
 
-    # --- Section: Mobile functionalities ---
+
     mobile_func = props_node.find("md:UsedMobileApplicationFunctionalities", NS)
     if mobile_func is not None:
         enabled_funcs = []
@@ -601,7 +601,7 @@ if args.Mode == "full" and not args.Section:
             out(f"  [-] {f}")
         out()
 
-    # --- Section: InternalInfo ---
+
     internal_info = cfg_node.find("md:InternalInfo", NS)
     if internal_info is not None:
         contained = internal_info.findall("xr:ContainedObject", NS)
@@ -614,7 +614,7 @@ if args.Mode == "full" and not args.Section:
             out(f"  {class_id} -> {object_id}")
         out()
 
-    # --- Section: ChildObjects (full list) ---
+
     out(f"--- Состав ({total_objects} объектов) ---")
     out()
 
@@ -625,7 +625,7 @@ if args.Mode == "full" and not args.Section:
         ru_name = type_ru_names.get(type_name, type_name)
         out(f"  {ru_name} ({type_name}): {count}")
 
-        # Collect names for this type
+
         if child_obj_node is not None:
             for child in child_obj_node:
                 if not isinstance(child.tag, str):
@@ -633,7 +633,7 @@ if args.Mode == "full" and not args.Section:
                 if etree.QName(child.tag).localname == type_name:
                     out(f"    {child.text or ''}")
 
-# --- Pagination and output ---
+
 total = len(lines_buf)
 if args.Offset > 0 or args.Limit < total:
     start = min(args.Offset, total)

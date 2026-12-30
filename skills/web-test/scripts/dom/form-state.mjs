@@ -1,11 +1,7 @@
-// web-test dom/form-state v1.1 — combined detectForm + readForm + open tabs + form caption
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { DETECT_FORM_FN, DETECT_FORMS_FN, READ_FORM_FN } from './_shared.mjs';
 
-/**
- * Combined: detect form + read form + read open tabs.
- * Single evaluate call instead of 3. Used by browser.getFormState().
- */
+
+
 export function getFormStateScript() {
   return `(() => {
     ${DETECT_FORM_FN}

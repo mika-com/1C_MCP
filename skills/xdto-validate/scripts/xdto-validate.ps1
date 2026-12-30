@@ -1,6 +1,4 @@
-﻿# xdto-validate v1.4 — Validate a 1C XDTO package
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -14,7 +12,7 @@ param(
 
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -24,9 +22,9 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# Эти пространства имён предоставляет сама платформа — пакетов в конфигурации
-# для них нет и быть не должно (выведено по корпусу: импортируются, но
-# targetNamespace с таким значением ни у одного пакета нет)
+
+
+
 $PLATFORM_NS = @(
 		"http://v8.1c.ru/8.1/data/core",
 		"http://v8.1c.ru/8.1/data/enterprise",
@@ -42,7 +40,7 @@ $XS_NS  = "http://www.w3.org/2001/XMLSchema"
 $XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 $MD_NS  = "http://v8.1c.ru/8.3/MDClasses"
 
-# --- Reporting ---
+
 
 $script:errors = 0
 $script:warnings = 0
@@ -70,7 +68,7 @@ function Report-Warn {
 	Out-Line "[WARN]  $msg"
 }
 
-# --- Resolve paths ---
+
 
 if (-not [System.IO.Path]::IsPathRooted($PackagePath)) {
 	$PackagePath = Join-Path (Get-Location).Path $PackagePath
@@ -105,10 +103,10 @@ if (-not $binPath) {
 	exit 1
 }
 
-# Каталог конфигурации — для проверок регистрации и зависимостей
+
 if (-not $ConfigDir) {
 	$d = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($binPath)))
-	# .../XDTOPackages/<Имя>/Ext/Package.bin -> .../XDTOPackages -> корень
+
 	$ConfigDir = [System.IO.Path]::GetDirectoryName($d)
 }
 
@@ -128,7 +126,7 @@ $finalize = {
 	}
 }
 
-# --- 1. Well-formedness ---
+
 
 $doc = New-Object System.Xml.XmlDocument
 try {
@@ -153,7 +151,7 @@ if (-not $targetNs) {
 	Report-OK "targetNamespace: $targetNs"
 }
 
-# --- 2. Encoding / EOL ---
+
 
 $bytes = [System.IO.File]::ReadAllBytes($binPath)
 if (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)) {
@@ -162,7 +160,7 @@ if (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -a
 	Report-OK "Кодировка: UTF-8 с BOM"
 }
 
-# --- 3. Collect declarations ---
+
 
 $imports = New-Object System.Collections.ArrayList
 $localTypes = New-Object System.Collections.Generic.HashSet[string]
@@ -182,9 +180,9 @@ foreach ($n in $pkg.ChildNodes) {
 	}
 }
 
-# --- Порядок элементов верхнего уровня ---
-# Модель требует import -> property -> valueType -> objectType. Нарушение платформа
-# не прощает: db-update падает с «Ошибка преобразования данных XDTO».
+
+
+
 $TOP_ORDER = @("import", "property", "valueType", "objectType")
 $prevRank = -1
 $orderOk = $true
@@ -200,7 +198,7 @@ foreach ($t in $topSequence) {
 }
 if ($orderOk) { Report-OK "Порядок элементов верхнего уровня корректен" }
 
-# --- 4. Duplicate type names ---
+
 
 $seen = @{}
 foreach ($n in $pkg.ChildNodes) {
@@ -216,7 +214,7 @@ foreach ($n in $pkg.ChildNodes) {
 }
 if ($localTypes.Count -gt 0) { Report-OK "$($localTypes.Count) тип(ов), имена уникальны" }
 
-# --- 5. Type references resolve ---
+
 
 $usedNamespaces = New-Object System.Collections.Generic.HashSet[string]
 $anyTypeProps = New-Object System.Collections.ArrayList
@@ -224,7 +222,7 @@ $refAttrs = @("type", "base", "ref", "itemType")
 
 function Resolve-Ref([System.Xml.XmlElement]$el, [string]$attr, [string]$raw) {
 	if (-not $raw) { return }
-	# Нотация Кларка {ns}local
+
 	if ($raw.StartsWith("{")) {
 		$close = $raw.IndexOf("}")
 		if ($close -lt 0) { Report-Error "Некорректная нотация Кларка в $attr=`"$raw`""; return }
@@ -285,8 +283,8 @@ if (-not $script:stopped) { Report-OK "$nodeCount узлов: ссылки на 
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 6. Silent degradation to xs:anyType ---
-# Платформа при импорте XML-схемы молча подменяет неразрешённый чужой тип на anyType.
+
+
 
 if ($anyTypeProps.Count -gt 0 -and $imports.Count -gt 0) {
 	$names = @()
@@ -295,11 +293,11 @@ if ($anyTypeProps.Count -gt 0 -and $imports.Count -gt 0) {
 	Report-Warn "Свойств с type=`"xs:anyType`": $($anyTypeProps.Count) при объявленных импортах ($shown). Тип не разрешён — заполнить структурно такое свойство нельзя. Обычно это след импорта XML-схемы: платформа заменяет неразрешённый чужой тип на anyType без ошибки"
 }
 
-# --- 7. Unused imports ---
 
-# Сам по себе неиспользуемый импорт безвреден и встречается в четверти пакетов
-# типовых конфигураций. Сигналом он становится только вместе с anyType — тогда это
-# почти наверняка неразрешённая зависимость.
+
+
+
+
 $unused = @()
 foreach ($imp in $imports) { if (-not $usedNamespaces.Contains($imp)) { $unused += $imp } }
 if ($unused.Count -gt 0 -and $anyTypeProps.Count -gt 0) {
@@ -307,7 +305,7 @@ if ($unused.Count -gt 0 -and $anyTypeProps.Count -gt 0) {
 }
 if ($imports.Count -gt 0 -and $unused.Count -eq 0) { Report-OK "$($imports.Count) импорт(ов) — все используются" }
 
-# --- 8. nillable on attribute-form properties ---
+
 
 $nillAttrs = @()
 foreach ($p in $pkg.SelectNodes("//*[local-name()='property']")) {
@@ -319,7 +317,7 @@ if ($nillAttrs.Count -gt 0) {
 	Report-Warn "Свойств с nillable=`"true`" и form=`"Attribute`": $($nillAttrs.Count) ($(($nillAttrs | Select-Object -First 5) -join ', ')). Спецификация XSD не допускает nillable у атрибутов — экспорт XML-схемы в Конфигураторе их потеряет"
 }
 
-# --- 9. Facet consistency ---
+
 
 $FACET_NUM = @("totalDigits", "fractionDigits")
 $facetChecked = 0
@@ -330,7 +328,7 @@ foreach ($t in $pkg.SelectNodes("//*[local-name()='valueType' or local-name()='t
 
 	$len = $t.GetAttribute("length")
 	if ($len -and ($t.HasAttribute("minLength") -or $t.HasAttribute("maxLength"))) {
-		# Спецификация XSD это запрещает, но платформа такие типы хранит — предупреждение, не ошибка
+
 		Report-Warn "$nm : length задан вместе с minLength/maxLength — спецификация XSD считает их взаимоисключающими"
 	}
 	$minL = $t.GetAttribute("minLength"); $maxL = $t.GetAttribute("maxLength")
@@ -358,7 +356,7 @@ if ($facetChecked -gt 0 -and -not $script:stopped) { Report-OK "$facetChecked п
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 10. property form / bounds ---
+
 
 foreach ($p in $pkg.SelectNodes("//*[local-name()='property']")) {
 	$form = $p.GetAttribute("form")
@@ -376,8 +374,8 @@ foreach ($p in $pkg.SelectNodes("//*[local-name()='property']")) {
 	if (-not $p.HasAttribute("name") -and -not $p.HasAttribute("ref")) {
 		Report-Error "Свойство без name и без ref"
 	}
-	# В модели XDTO fixed — булев признак, само значение лежит в default.
-	# В XML-схеме наоборот: fixed="V" совмещает признак и значение.
+
+
 	if ($p.HasAttribute("fixed")) {
 		$fx = $p.GetAttribute("fixed")
 		$pName = if ($p.HasAttribute("name")) { $p.GetAttribute("name") } else { $p.GetAttribute("ref") }
@@ -391,7 +389,7 @@ foreach ($p in $pkg.SelectNodes("//*[local-name()='property']")) {
 }
 if (-not $script:stopped) { Report-OK "Свойства: form, кратности и фиксированные значения корректны" }
 
-# --- 10b. Structural consistency ---
+
 
 $structOk = $true
 foreach ($t in $pkg.SelectNodes("//*[local-name()='objectType' or local-name()='typeDef']")) {
@@ -433,7 +431,7 @@ foreach ($p in $pkg.SelectNodes("//*[local-name()='property']")) {
 	if ($script:stopped) { break }
 }
 
-# Анонимный тип внутри valueType задаёт базовый тип и xsi:type не несёт
+
 foreach ($vt in $pkg.SelectNodes("//*[local-name()='valueType']")) {
 	foreach ($c in $vt.ChildNodes) {
 		if ($c.NodeType -ne [System.Xml.XmlNodeType]::Element -or $c.get_LocalName() -ne "typeDef") { continue }
@@ -443,7 +441,7 @@ foreach ($vt in $pkg.SelectNodes("//*[local-name()='valueType']")) {
 	}
 }
 
-# Род базового типа должен совпадать
+
 foreach ($t in $pkg.SelectNodes("//*[local-name()='objectType'][@base]")) {
 	$b = $t.GetAttribute("base")
 	$parts = $b.Split(":")
@@ -467,7 +465,7 @@ foreach ($t in $pkg.SelectNodes("//*[local-name()='valueType'][@base]")) {
 	}
 }
 
-# Union без состава
+
 foreach ($t in $pkg.SelectNodes("//*[local-name()='valueType' or local-name()='typeDef'][@variety='Union']")) {
 	if ($t.HasAttribute("memberTypes")) { continue }
 	$hasMember = $false
@@ -484,7 +482,7 @@ if ($structOk -and -not $script:stopped) { Report-OK "Структура тип�
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 11. Metadata object ---
+
 
 if ($mdPath) {
 	$md = New-Object System.Xml.XmlDocument
@@ -509,7 +507,7 @@ if ($mdPath) {
 	Report-Warn "Файл объекта метаданных <Имя>.xml не найден рядом с каталогом пакета"
 }
 
-# --- 12. Registration in Configuration.xml + namespace uniqueness ---
+
 
 $configXml = Join-Path $ConfigDir "Configuration.xml"
 if (Test-Path $configXml) {
@@ -527,7 +525,7 @@ if (Test-Path $configXml) {
 		Report-Error "<XDTOPackage>$fileName</XDTOPackage> отсутствует в ChildObjects файла Configuration.xml — платформа пакет не увидит"
 	}
 
-	# Уникальность targetNamespace среди пакетов конфигурации
+
 	$pkgRoot = Join-Path $ConfigDir "XDTOPackages"
 	if (Test-Path $pkgRoot) {
 		$clash = @()
@@ -541,8 +539,8 @@ if (Test-Path $configXml) {
 				if ($od.DocumentElement.GetAttribute("targetNamespace") -eq $targetNs) { $clash += $other.Name }
 			} catch {}
 		}
-		# Платформа отвергает пакет, если импортируемого namespace нет в конфигурации:
-		# «Ошибка проверки модели XDTO: xdto-package-3.3 … не определен»
+
+
 		$knownNs = @{}
 		foreach ($other in (Get-ChildItem $pkgRoot -Directory -ErrorAction SilentlyContinue)) {
 			$ob = Join-Path (Join-Path $other.FullName "Ext") "Package.bin"
@@ -572,7 +570,7 @@ if (Test-Path $configXml) {
 	Report-Warn "Configuration.xml не найден ($ConfigDir) — проверки регистрации и уникальности namespace пропущены"
 }
 
-# --- Final ---
+
 
 & $finalize
 if ($script:errors -gt 0) { exit 1 }

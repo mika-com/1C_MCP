@@ -1,13 +1,11 @@
-﻿# interface-validate v1.5 — Validate 1C CommandInterface.xml structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)][Alias('Path')][string]$CIPath,
 	[switch]$Detailed,
 	[int]$MaxErrors = 30,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -18,8 +16,8 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -33,8 +31,8 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -46,8 +44,8 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 	return $false
 }
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 function Find-DumpAnchor([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 15 -and $d; $i++) {
@@ -61,8 +59,8 @@ function Find-DumpAnchor([string]$startDir) {
 	return $null
 }
 
-# Владелец тела X/Ext/<файл>.xml — дескриптор X.xml рядом с каталогом X; у тел конфигурации —
-# Configuration.xml. Копия общего эталона (семья ext_body_owner, авторитет — form-validate).
+
+
 function Get-ExtBodyOwner([string]$bodyPath) {
 	$extDir = [System.IO.Path]::GetDirectoryName($bodyPath)
 	if ([System.IO.Path]::GetFileName($extDir) -cne "Ext") { return $null }
@@ -73,15 +71,15 @@ function Get-ExtBodyOwner([string]$bodyPath) {
 	return $null
 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($CIPath)) {
 	$CIPath = Join-Path (Get-Location).Path $CIPath
 }
-# A: Directory → Ext/CommandInterface.xml
+
 if (Test-Path $CIPath -PathType Container) {
 	$CIPath = Join-Path (Join-Path $CIPath "Ext") "CommandInterface.xml"
 }
-# B1: Missing Ext/ (e.g. Subsystems/X/CommandInterface.xml → Subsystems/X/Ext/CommandInterface.xml)
+
 if (-not (Test-Path $CIPath)) {
 	$fn = [System.IO.Path]::GetFileName($CIPath)
 	if ($fn -eq "CommandInterface.xml") {
@@ -95,7 +93,7 @@ if (-not (Test-Path $CIPath)) {
 }
 $resolvedPath = (Resolve-Path $CIPath).Path
 
-# --- Derive context name from path ---
+
 $contextName = ""
 $parentParts = $resolvedPath -split '[/\\]'
 for ($i = 0; $i -lt $parentParts.Count; $i++) {
@@ -105,7 +103,7 @@ for ($i = 0; $i -lt $parentParts.Count; $i++) {
 }
 if (-not $contextName) { $contextName = "Root" }
 
-# --- Output infrastructure ---
+
 $script:errors = 0
 $script:warnings = 0
 $script:stopped = $false
@@ -136,16 +134,16 @@ function Report-Warn {
 Out-Line "=== Validation: CommandInterface ($contextName) ==="
 Out-Line ""
 
-# --- Valid section names and order ---
+
 $validSections = @("CommandsVisibility","CommandsPlacement","CommandsOrder","SubsystemsOrder","GroupsOrder")
 
-# Command reference patterns
+
 $stdCmdPattern = '^[A-Za-z]+\.[^\s\.]+\.StandardCommand\.\w+$'
 $customCmdPattern = '^[A-Za-z]+\.[^\s\.]+\.Command\.\w+$'
 $commonCmdPattern = '^CommonCommand\.\w+$'
 $uuidCmdPattern = '^0:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
-# --- 1. XML well-formedness + root structure ---
+
 $xmlDoc = $null
 try {
 	[xml]$xmlDoc = Get-Content -Path $resolvedPath -Encoding UTF8
@@ -174,7 +172,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- Setup namespace manager ---
+
 $ns = $null
 if (-not $script:stopped) {
 	$ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
@@ -184,7 +182,7 @@ if (-not $script:stopped) {
 	$ns.AddNamespace("xs", "http://www.w3.org/2001/XMLSchema")
 }
 
-# --- 2. Valid child elements ---
+
 if (-not $script:stopped) {
 	$root = $xmlDoc.DocumentElement
 	$foundSections = @()
@@ -204,7 +202,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 3. Section order ---
+
 if (-not $script:stopped) {
 	$orderOk = $true
 	$lastIdx = -1
@@ -220,7 +218,7 @@ if (-not $script:stopped) {
 	if ($orderOk) { Report-OK "3. Section order: correct" }
 }
 
-# --- 4. No duplicate sections ---
+
 if (-not $script:stopped) {
 	$dupes = $foundSections | Group-Object | Where-Object { $_.Count -gt 1 }
 	if ($dupes) {
@@ -231,7 +229,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 5. CommandsVisibility ---
+
 if (-not $script:stopped) {
 	$visSection = $root.SelectSingleNode("ci:CommandsVisibility", $ns)
 	if ($visSection) {
@@ -271,7 +269,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 6. CommandsVisibility duplicates ---
+
 if (-not $script:stopped) {
 	if ($visNames.Count -gt 0) {
 		$dupes = $visNames | Group-Object | Where-Object { $_.Count -gt 1 }
@@ -286,7 +284,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 7. CommandsPlacement ---
+
 if (-not $script:stopped) {
 	$plcSection = $root.SelectSingleNode("ci:CommandsPlacement", $ns)
 	if ($plcSection) {
@@ -320,7 +318,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 8. CommandsOrder ---
+
 if (-not $script:stopped) {
 	$ordSection = $root.SelectSingleNode("ci:CommandsOrder", $ns)
 	if ($ordSection) {
@@ -347,7 +345,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 9. SubsystemsOrder format ---
+
 if (-not $script:stopped) {
 	$subSection = $root.SelectSingleNode("ci:SubsystemsOrder", $ns)
 	$subNames = @()
@@ -373,7 +371,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 10. SubsystemsOrder duplicates ---
+
 if (-not $script:stopped) {
 	if ($subNames.Count -gt 0) {
 		$dupes = $subNames | Group-Object | Where-Object { $_.Count -gt 1 }
@@ -388,7 +386,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 11. GroupsOrder entries ---
+
 if (-not $script:stopped) {
 	$grpSection = $root.SelectSingleNode("ci:GroupsOrder", $ns)
 	$grpNames = @()
@@ -411,7 +409,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 12. GroupsOrder duplicates ---
+
 if (-not $script:stopped) {
 	if ($grpNames.Count -gt 0) {
 		$dupes = $grpNames | Group-Object | Where-Object { $_.Count -gt 1 }
@@ -426,7 +424,7 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- 13. Command reference format ---
+
 if (-not $script:stopped) {
 	if ($script:allCommandNames.Count -gt 0) {
 		$badRefs = @()
@@ -446,12 +444,12 @@ if (-not $script:stopped) {
 	}
 }
 
-# --- Check 14: версия формата — как у владельца (подсистемы или конфигурации); сверка с выгрузкой ---
-# Командный интерфейс и его владелец — дескриптор подсистемы или Configuration.xml — платформа
-# загружает только в одной версии формата: «Версия формата загружаемого файла … отличается от версии
-# формата ранее загруженных файлов». С остальной выгрузкой владелец может расходиться — платформа
-# такое грузит, это лишь неоднородность выгрузки (типично после мержа веток, выгруженных разными
-# платформами).
+
+
+
+
+
+
 if (-not $script:stopped -and $version) {
 	$ownerPath = Get-ExtBodyOwner $resolvedPath
 	$ownerVer = if ($ownerPath) { Get-RootVersion $ownerPath } else { $null }
@@ -466,7 +464,7 @@ if (-not $script:stopped -and $version) {
 	}
 }
 
-# --- Finalize ---
+
 $checks = $script:okCount + $script:errors + $script:warnings
 
 if ($script:errors -eq 0 -and $script:warnings -eq 0 -and -not $Detailed) {

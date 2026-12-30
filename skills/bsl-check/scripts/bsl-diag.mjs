@@ -1,10 +1,3 @@
-// bsl-diag.mjs — поправки к диагностикам BSL Language Server для проверки расширения.
-//
-// QueryToMissingMetadata в каталоге расширения — не ошибка: сервер не видит метаданные
-// основной конфигурации и просит «исправить» рабочий запрос. Сравнение с "" в тексте
-// запроса, если поле в метаданных — строка неограниченной длины, платформа роняет уже
-// в рантайме («Нельзя сравнивать поля неограниченной длины»).
-
 import { existsSync, readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -81,7 +74,7 @@ function walkXml(dir, acc, state) {
   }
 }
 
-// Длина строкового реквизита с этим именем: 0 — неограниченная, >0 — ограниченная, null — не нашли.
+
 export function findStringLength(root, fieldName, { maxFiles = 8000, timeoutMs = 15000 } = {}) {
   if (!root || !fieldName || !/^[\wА-Яа-яЁё]+$/u.test(fieldName)) return null;
   const files = [];
@@ -141,7 +134,7 @@ function lengthNearName(file, needle) {
   return found;
 }
 
-// Строки запроса с сравнением поля и пустой строки. Обычный код `Если X = ""` не берём.
+
 export function queryStringCompares(source) {
   const hits = [];
   const lines = String(source || '').split(/\r?\n/);

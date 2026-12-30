@@ -1,6 +1,4 @@
-﻿# interface-edit v1.22 — Edit 1C CommandInterface.xml (+русские алиасы типов: формы с ё и без)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)][Alias('Path')][string]$CIPath,
 	[string]$DefinitionFile,
@@ -10,7 +8,7 @@ param(
 	[switch]$CreateIfMissing,
 	[switch]$NoValidate
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -21,21 +19,21 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Mode validation ---
+
 if ($DefinitionFile -and $Operation) { Write-Error "Cannot use both -DefinitionFile and -Operation"; exit 1 }
 if (-not $DefinitionFile -and -not $Operation) { Write-Error "Either -DefinitionFile or -Operation is required"; exit 1 }
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -53,15 +51,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -89,18 +87,18 @@ function Read-JsonInputFile([string]$path) {
 	}
 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($CIPath)) {
 	$CIPath = Join-Path (Get-Location).Path $CIPath
 }
 $resolvedPath = $CIPath
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow. Walk-up from Subsystems/X/Ext/
-# CommandInterface.xml reaches Subsystems/X.xml (owning subsystem uuid).
+
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -157,7 +155,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -174,7 +172,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -206,8 +204,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -229,13 +227,13 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 
 Assert-EditAllowed $CIPath 'editable'
 
-# --- Detect format version ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -245,8 +243,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -259,13 +257,13 @@ function Detect-FormatVersion([string]$dir) {
 
 $formatVersion = Detect-FormatVersion ([System.IO.Path]::GetDirectoryName($CIPath))
 
-# --- Namespaces ---
+
 $script:ciNs = "http://v8.1c.ru/8.3/xcf/extrnprops"
 $script:xrNs = "http://v8.1c.ru/8.3/xcf/readable"
 $script:xsiNs = "http://www.w3.org/2001/XMLSchema-instance"
 $script:xsNs = "http://www.w3.org/2001/XMLSchema"
 
-# --- Create if missing ---
+
 if (-not (Test-Path $CIPath)) {
 	if ($CreateIfMissing) {
 		$parentDir = [System.IO.Path]::GetDirectoryName($CIPath)
@@ -282,10 +280,10 @@ if (-not (Test-Path $CIPath)) {
 </CommandInterface>
 "@
 		$utf8Bom = New-Object System.Text.UTF8Encoding($true)
-		# Файл СОЗДАЁМ — пишем канон выгрузки: CRLF, без перевода строки в конце.
-		# (Правка существующего файла, наоборот, наследует его стиль — это делает
-		# основной путь сохранения ниже.) Нормализация нужна потому, что here-string
-		# берёт переводы строк из самого .ps1, а он в репозитории хранится с LF.
+
+
+
+
 		$emptyCI = ($emptyCI -replace "`r`n", "`n") -replace "`n", "`r`n"
 		[System.IO.File]::WriteAllText($CIPath, $emptyCI.TrimEnd("`r", "`n"), $utf8Bom)
 		Write-Host "[INFO] Created new CommandInterface.xml: $CIPath"
@@ -296,7 +294,7 @@ if (-not (Test-Path $CIPath)) {
 }
 $resolvedPath = (Resolve-Path $CIPath).Path
 
-# --- Load XML ---
+
 $script:xmlDoc = New-Object System.Xml.XmlDocument
 $script:xmlDoc.PreserveWhitespace = $true
 $script:xmlDoc.Load($resolvedPath)
@@ -308,17 +306,17 @@ $script:modifyCount = 0
 function Info([string]$msg) { Write-Host "[INFO] $msg" }
 function Warn([string]$msg) { Write-Host "[WARN] $msg" }
 
-# --- Detect structure ---
+
 $root = $script:xmlDoc.DocumentElement
 if ($root.LocalName -ne "CommandInterface") {
 	Write-Error "Expected <CommandInterface> root element, got <$($root.LocalName)>"
 	exit 1
 }
 
-# Section canonical order
+
 $script:sectionOrder = @("CommandsVisibility","CommandsPlacement","CommandsOrder","SubsystemsOrder","GroupsOrder")
 
-# --- XML manipulation helpers ---
+
 function Get-ChildIndent($container) {
 	foreach ($child in $container.ChildNodes) {
 		if ($child.NodeType -eq 'Whitespace' -or $child.NodeType -eq 'SignificantWhitespace') {
@@ -377,26 +375,26 @@ function Import-CIFragment([string]$xmlString) {
 	return ,$nodes
 }
 
-# --- Ensure section exists, creating it in correct order if needed ---
+
 function Ensure-Section([string]$sectionName) {
-	# Find existing
+
 	foreach ($child in $root.ChildNodes) {
 		if ($child.NodeType -eq 'Element' -and $child.LocalName -eq $sectionName) {
 			return $child
 		}
 	}
 
-	# Create new section
+
 	$newSection = $script:xmlDoc.CreateElement($sectionName, $script:ciNs)
 
-	# Find the correct insertion point: before the first section that comes AFTER us in canonical order
+
 	$myIdx = [array]::IndexOf($script:sectionOrder, $sectionName)
 	$refNode = $null
 	foreach ($child in $root.ChildNodes) {
 		if ($child.NodeType -ne 'Element') { continue }
 		$childIdx = [array]::IndexOf($script:sectionOrder, $child.LocalName)
 		if ($childIdx -gt $myIdx) {
-			# Find the whitespace before this element to insert before it
+
 			$prev = $child.PreviousSibling
 			if ($prev -and ($prev.NodeType -eq 'Whitespace' -or $prev.NodeType -eq 'SignificantWhitespace')) {
 				$refNode = $prev
@@ -408,7 +406,7 @@ function Ensure-Section([string]$sectionName) {
 	}
 
 	$rootIndent = Get-ChildIndent $root
-	# Add closing whitespace inside the new section
+
 	$closeWs = $script:xmlDoc.CreateWhitespace("`r`n$rootIndent")
 	$newSection.AppendChild($closeWs) | Out-Null
 
@@ -422,7 +420,7 @@ function Ensure-Section([string]$sectionName) {
 	return $newSection
 }
 
-# --- Parse value: string or JSON array ---
+
 function Parse-ValueList([string]$val, [string]$opName) {
 	$val = $val.Trim()
 	if ($val.StartsWith("[")) {
@@ -433,7 +431,7 @@ function Parse-ValueList([string]$val, [string]$opName) {
 	return @($val)
 }
 
-# --- Find Command element by name in a section ---
+
 function Find-CommandByName($section, [string]$cmdName) {
 	foreach ($child in $section.ChildNodes) {
 		if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "Command") {
@@ -443,7 +441,7 @@ function Find-CommandByName($section, [string]$cmdName) {
 	return $null
 }
 
-# --- Command name normalization (plural/Russian type prefix → singular English) ---
+
 $script:typeNormMap = @{
 	"Catalogs"="Catalog"; "Documents"="Document"; "Enums"="Enum"; "Constants"="Constant"
 	"Reports"="Report"; "DataProcessors"="DataProcessor"
@@ -458,7 +456,7 @@ $script:typeNormMap = @{
 	"CommonTemplates"="CommonTemplate"; "CommonAttributes"="CommonAttribute"
 	"CommandGroups"="CommandGroup"; "Roles"="Role"
 	"Subsystems"="Subsystem"; "StyleItems"="StyleItem"
-	# Russian singular
+
 	"Справочник"="Catalog"; "Документ"="Document"; "Перечисление"="Enum"
 	"Константа"="Constant"; "Отчёт"="Report"; "Отчет"="Report"; "Обработка"="DataProcessor"
 	"РегистрСведений"="InformationRegister"; "РегистрНакопления"="AccumulationRegister"
@@ -472,7 +470,7 @@ $script:typeNormMap = @{
 	"ПланВидовРасчёта"="ChartOfCalculationTypes"; "ПланВидовРасчета"="ChartOfCalculationTypes"
 	"Роль"="Role"; "ОбщийМакет"="CommonTemplate"; "ЭлементСтиля"="StyleItem"
 	"ОбщийРеквизит"="CommonAttribute"; "ГруппаКоманд"="CommandGroup"
-	# Russian plural
+
 	"Справочники"="Catalog"; "Документы"="Document"; "Перечисления"="Enum"
 	"Константы"="Constant"; "Отчёты"="Report"; "Отчеты"="Report"; "Обработки"="DataProcessor"
 	"РегистрыСведений"="InformationRegister"; "РегистрыНакопления"="AccumulationRegister"
@@ -500,7 +498,7 @@ function Normalize-CmdName([string]$name) {
 	return $name
 }
 
-# --- Operations ---
+
 
 function Do-Hide([string[]]$commands) {
 	$commands = @($commands | ForEach-Object { Normalize-CmdName $_ })
@@ -510,7 +508,7 @@ function Do-Hide([string[]]$commands) {
 	foreach ($cmd in $commands) {
 		$existing = Find-CommandByName $section $cmd
 		if ($existing) {
-			# Check if already false
+
 			$commonEl = $null
 			foreach ($vis in $existing.ChildNodes) {
 				if ($vis.NodeType -eq 'Element' -and $vis.LocalName -eq "Visibility") {
@@ -523,7 +521,7 @@ function Do-Hide([string[]]$commands) {
 				Warn "Already hidden: $cmd"
 				continue
 			}
-			# Change true -> false
+
 			if ($commonEl) {
 				$commonEl.InnerText = "false"
 				$script:modifyCount++
@@ -531,7 +529,7 @@ function Do-Hide([string[]]$commands) {
 				continue
 			}
 		}
-		# Add new entry
+
 		$fragXml = "<Command name=`"$cmd`"><Visibility><xr:Common>false</xr:Common></Visibility></Command>"
 		$nodes = Import-CIFragment $fragXml
 		if ($nodes.Count -gt 0) {
@@ -553,7 +551,7 @@ function Do-Show([string[]]$commands) {
 
 	foreach ($cmd in $commands) {
 		if (-not $section) {
-			# No CommandsVisibility section — showing means adding with true
+
 			$section = Ensure-Section "CommandsVisibility"
 		}
 		$existing = Find-CommandByName $section $cmd
@@ -571,14 +569,14 @@ function Do-Show([string[]]$commands) {
 				continue
 			}
 			if ($commonEl -and $commonEl.InnerText.Trim() -eq "false") {
-				# Change false -> true
+
 				$commonEl.InnerText = "true"
 				$script:modifyCount++
 				Info "Changed to shown: $cmd"
 				continue
 			}
 		}
-		# Add new entry with true
+
 		$sectionIndent = Get-ChildIndent $section
 		$fragXml = "<Command name=`"$cmd`"><Visibility><xr:Common>true</xr:Common></Visibility></Command>"
 		$nodes = Import-CIFragment $fragXml
@@ -599,10 +597,10 @@ function Do-Place([string]$jsonVal) {
 	$section = Ensure-Section "CommandsPlacement"
 	$sectionIndent = Get-ChildIndent $section
 
-	# Check existing
+
 	$existing = Find-CommandByName $section $cmdName
 	if ($existing) {
-		# Update group
+
 		foreach ($child in $existing.ChildNodes) {
 			if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "CommandGroup") {
 				$child.InnerText = $groupName
@@ -613,7 +611,7 @@ function Do-Place([string]$jsonVal) {
 		}
 	}
 
-	# Add new
+
 	$fragXml = "<Command name=`"$cmdName`"><CommandGroup>$groupName</CommandGroup><Placement>Auto</Placement></Command>"
 	$nodes = Import-CIFragment $fragXml
 	if ($nodes.Count -gt 0) {
@@ -632,7 +630,7 @@ function Do-Order([string]$jsonVal) {
 	$section = Ensure-Section "CommandsOrder"
 	$sectionIndent = Get-ChildIndent $section
 
-	# Remove existing entries for this group
+
 	$toRemove = @()
 	foreach ($child in $section.ChildNodes) {
 		if ($child.NodeType -ne 'Element') { continue }
@@ -649,7 +647,7 @@ function Do-Order([string]$jsonVal) {
 		$script:removeCount++
 	}
 
-	# Add new entries in order
+
 	foreach ($cmdName in $commands) {
 		$fragXml = "<Command name=`"$cmdName`"><CommandGroup>$groupName</CommandGroup></Command>"
 		$nodes = Import-CIFragment $fragXml
@@ -669,7 +667,7 @@ function Do-SubsystemOrder([string]$jsonVal) {
 	$section = Ensure-Section "SubsystemsOrder"
 	$sectionIndent = Get-ChildIndent $section
 
-	# Clear existing
+
 	$toRemove = @()
 	foreach ($child in @($section.ChildNodes)) {
 		if ($child.NodeType -eq 'Element') { $toRemove += $child }
@@ -679,7 +677,7 @@ function Do-SubsystemOrder([string]$jsonVal) {
 		$script:removeCount++
 	}
 
-	# Add new entries
+
 	foreach ($sub in $subsystems) {
 		$newEl = $script:xmlDoc.CreateElement("Subsystem", $script:ciNs)
 		$newEl.InnerText = $sub
@@ -697,7 +695,7 @@ function Do-GroupOrder([string]$jsonVal) {
 	$section = Ensure-Section "GroupsOrder"
 	$sectionIndent = Get-ChildIndent $section
 
-	# Clear existing
+
 	$toRemove = @()
 	foreach ($child in @($section.ChildNodes)) {
 		if ($child.NodeType -eq 'Element') { $toRemove += $child }
@@ -707,7 +705,7 @@ function Do-GroupOrder([string]$jsonVal) {
 		$script:removeCount++
 	}
 
-	# Add new entries
+
 	foreach ($grp in $groups) {
 		$newEl = $script:xmlDoc.CreateElement("Group", $script:ciNs)
 		$newEl.InnerText = $grp
@@ -717,7 +715,7 @@ function Do-GroupOrder([string]$jsonVal) {
 	Info "Set group order: $($groups.Count) entries"
 }
 
-# --- Execute operations ---
+
 $operations = @()
 if ($DefinitionFile) {
 	if (-not [System.IO.Path]::IsPathRooted($DefinitionFile)) {
@@ -737,7 +735,7 @@ if ($DefinitionFile) {
 foreach ($op in $operations) {
 	$opName = if ($op.operation) { "$($op.operation)" } else { "$Operation" }
 	$opValueRaw = if ($op.value) { $op.value } else { "$Value" }
-	# For operations expecting JSON (place, order, etc.): accept object or string
+
 	$opValue = if ($opValueRaw -is [string]) { $opValueRaw } else { $opValueRaw | ConvertTo-Json -Compress }
 
 	switch ($opName) {
@@ -751,7 +749,7 @@ foreach ($op in $operations) {
 	}
 }
 
-# --- Save ---
+
 $settings = New-Object System.Xml.XmlWriterSettings
 $settings.Encoding = New-Object System.Text.UTF8Encoding($true)
 $settings.Indent = $false
@@ -767,20 +765,20 @@ $memStream.Close()
 $text = [System.Text.Encoding]::UTF8.GetString($bytes)
 if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
 $text = $text.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 $text = [regex]::Replace($text, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
 
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
-# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 $targetEol = if ((Test-Path -LiteralPath $resolvedPath) -and ([System.IO.File]::ReadAllText($resolvedPath) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 $text = ($text -replace "`r`n", "`n") -replace "`n", $targetEol
 [System.IO.File]::WriteAllText($resolvedPath, $text, $utf8Bom)
 Info "Saved: $resolvedPath"
 
-# --- Auto-validate ---
+
 if (-not $NoValidate) {
 	$validateScript = Join-Path (Join-Path $PSScriptRoot "..\..\interface-validate") "scripts\interface-validate.ps1"
 	$validateScript = [System.IO.Path]::GetFullPath($validateScript)
@@ -791,7 +789,7 @@ if (-not $NoValidate) {
 	}
 }
 
-# --- Summary ---
+
 Write-Host ""
 Write-Host "=== interface-edit summary ==="
 Write-Host "  Added:    $($script:addCount)"

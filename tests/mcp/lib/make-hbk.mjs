@@ -1,11 +1,10 @@
-// make-hbk.mjs — сборка СИНТЕТИЧЕСКОГО .hbk для тестов 1c-help (вымышленный тип «Виджет»; содержимого справки 1С нет).
 import { deflateRawSync } from 'node:zlib';
 
 const SPLITTER = 0x7fffffff;
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 export function crc32(buf) { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 
-// files: [[имя, Buffer|string]]; central=false — без центрального каталога; dataDescriptor — флаг бита 3.
+
 export function makeZip(files, { central = true, dataDescriptor = false } = {}) {
   const parts = []; const cd = []; let off = 0;
   for (const [name, content] of files) {
@@ -38,7 +37,7 @@ export function makeZip(files, { central = true, dataDescriptor = false } = {}) 
 const hex8 = (n) => n.toString(16).padStart(8, '0');
 function blocksFor(size, page) { return Math.max(1, Math.ceil(size / page)); }
 
-// Контейнер 1С 8: elements — [[имя, Buffer]]; pageSize — размер страницы блока (маленький → цепочки блоков).
+
 export function makeContainer(elements, { pageSize = 512 } = {}) {
   const docs = [];
   const header = (name) => { const n = Buffer.from(name, 'utf16le'); const h = Buffer.alloc(20 + n.length + 4); n.copy(h, 20); return h; };
@@ -62,7 +61,7 @@ export function makeContainer(elements, { pageSize = 512 } = {}) {
 }
 
 const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
-// nodes: [{ id, parent, ru, en, path, children:[] }] → текст оглавления (UTF-8 с BOM)
+
 export function makeToc(nodes) {
   const chunk = (n) => `{${n.id},${n.parent},${n.children.length}${n.children.map((c) => `,${c}`).join('')},` +
     `{1,0,{2,0,{"ru",${q(n.ru)}},{"en",${q(n.en)}}},${q(n.path || '')}}}`;
@@ -72,7 +71,7 @@ export function makeToc(nodes) {
 const page = (title, body) => `<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>` +
   `<h1 class="V8SH_pagetitle">${title}</h1>${body}<HR></body></html>`;
 
-// Вымышленный мини-синтакс-помощник.
+
 export function sampleCntx() {
   const nodes = [
     { id: 1, parent: 0, ru: 'Общие объекты', en: 'Common objects', path: '' },

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# web-info v1.6 — Apache & 1C publication status
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 """
 Статус Apache HTTP Server и публикаций 1С.
@@ -16,8 +16,8 @@ import sys
 
 import psutil
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -25,7 +25,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -62,14 +62,14 @@ def main():
     parser.add_argument('-ApachePath', type=str, default='', help='Apache root (default: tools\\apache24)')
     args = ci_parse_args(parser)
 
-    # --- Resolve ApachePath ---
+
     apache_path = args.ApachePath
     if not apache_path:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.getcwd()  # OpenCode: корень проекта — рабочий каталог
+        project_root = os.getcwd()
         apache_path = os.path.join(project_root, 'tools', 'apache24')
 
-    # --- Check Apache installation ---
+
     httpd_exe = os.path.join(apache_path, 'bin', 'httpd.exe')
 
     print('=== Apache Web Server ===')
@@ -81,7 +81,7 @@ def main():
         print('Используйте /web-publish для установки Apache.')
         sys.exit(0)
 
-    # --- Check process (only our Apache) ---
+
     httpd_exe_norm = os.path.normcase(os.path.normpath(os.path.realpath(httpd_exe)))
     our_proc, foreign_proc = get_httpd_by_exe(httpd_exe_norm)
 
@@ -101,7 +101,7 @@ def main():
 
     print(f'Path:   {apache_path}')
 
-    # --- Parse httpd.conf ---
+
     conf_file = os.path.join(apache_path, 'conf', 'httpd.conf')
     if not os.path.exists(conf_file):
         print('Config: httpd.conf не найден')
@@ -110,7 +110,7 @@ def main():
     with open(conf_file, 'r', encoding='utf-8-sig') as f:
         conf_content = f.read()
 
-    # Extract Listen from global block (fallback — whole file): "Listen [host:]port [proto]"
+
     port = '\u2014'
     listen_host = ''
     listen_scope = conf_content
@@ -122,10 +122,10 @@ def main():
         port = m.group(2)
         if m.group(1) and m.group(1) not in ('0.0.0.0', '*', '[::]'):
             listen_host = m.group(1)
-    # Адрес привязки явный — по нему и URL, и проба; иначе все интерфейсы → localhost
+
     url_host = listen_host if listen_host else 'localhost'
     probe_host = listen_host.strip('[]') if listen_host else '127.0.0.1'
-    # Проверяем именно TCP-порт: запрос к публикации поднял бы сеанс 1С и занял лицензию
+
     port_state = ''
     if port != '—':
         try:
@@ -136,12 +136,12 @@ def main():
     port_label = f'{listen_host}:{port}' if listen_host else port
     print(f'Port:   {port_label}{port_state}')
 
-    # Extract wsap24 path
+
     m = re.search(r'LoadModule\s+_1cws_module\s+"([^"]+)"', conf_content)
     if m:
         print(f'Module: {m.group(1)}')
 
-    # --- Publications ---
+
     print('')
     print('=== Опубликованные базы ===')
 
@@ -152,7 +152,7 @@ def main():
         print('(нет публикаций)')
     else:
         for app_name in pub_matches:
-            # Read default.vrd for this publication
+
             vrd_path = os.path.join(apache_path, 'publish', app_name, 'default.vrd')
             ib_info = '\u2014'
             vrd_content = ''
@@ -163,10 +163,10 @@ def main():
                 if m:
                     ib_info = m.group(1).replace('&quot;', '"')
 
-            # Detect published services
+
             svc_tags = []
             if vrd_content:
-                # "+ext" — publishExtensionsByDefault: сервисы расширений тоже опубликованы
+
                 m_ws = re.search(r'<ws\s[^>]*>', vrd_content)
                 if m_ws:
                     svc_tags.append('WS+ext' if re.search(
@@ -175,7 +175,7 @@ def main():
                 if m_hs:
                     svc_tags.append('HTTP+ext' if re.search(
                         r'publishExtensionsByDefault\s*=\s*"true"', m_hs.group(0)) else 'HTTP')
-                # Актуальная форма — <standardOdata enable="true"/>; enableStandardOdata — до 8.3.9
+
                 if (re.search(r'<standardOdata\s[^>]*enable\s*=\s*"true"', vrd_content)
                         or re.search(r'enableStandardOdata\s*=\s*"true"', vrd_content)):
                     svc_tags.append('OData')
@@ -184,11 +184,11 @@ def main():
             url = f'http://{url_host}:{port}/{app_name}'
             print(f'  {app_name}   {url}   {ib_info}{svc_label}')
 
-    # --- Error log ---
+
     print('')
     print('=== Последние ошибки ===')
 
-    # Имя файла берём из httpd.conf: сборки Apache расходятся (error.log / error_log)
+
     error_log = None
     m_log = re.search(r'(?m)^\s*ErrorLog\s+"?([^"\r\n]+)"?', conf_content)
     if m_log:
@@ -205,8 +205,8 @@ def main():
         try:
             with open(error_log, 'r', encoding='utf-8-sig', errors='replace') as f:
                 all_lines = f.readlines()
-            # Только error и выше: warn забит штатным шумом winnt_accept, notice — строки старта.
-            # AH02538 — след нашего же рестарта (родитель убит), пишется как crit при каждой публикации
+
+
             err_lines = [ln for ln in all_lines
                          if re.search(r'\[[a-z_]+:(error|crit|alert|emerg)\]', ln)
                          and 'AH02538' not in ln]

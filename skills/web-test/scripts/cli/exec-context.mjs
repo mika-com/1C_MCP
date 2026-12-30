@@ -1,5 +1,3 @@
-// web-test cli/exec-context v1.1 — buildContext + executeScript для run/exec/test
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { readFileSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -10,9 +8,9 @@ import { elapsed, slugify } from './util.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ERROR_SHOT_PATH = resolve(tmpdir(), 'web-test-error-shot.png');
 
-// Where 1C-error screenshots go. The default is a single fixed file: fine for
-// interactive `exec`/`run` (last error wins, easy to find), wrong for a test run
-// where every test needs its own file inside reportDir. cmdTest overrides this.
+
+
+
 let errorShotDir = null;
 let errorShotSeq = 0;
 
@@ -26,11 +24,8 @@ function nextErrorShotPath(label) {
   return resolve(errorShotDir, `onec-error-${++errorShotSeq}-${slugify(label || 'shot')}.png`);
 }
 
-/**
- * Build a per-context wrapper: same shape as buildContext output, but every call
- * is prefixed with `setActiveContext(name)` so the test can interleave actions
- * across contexts (`ctx.a.click(...); ctx.b.click(...)`).
- */
+
+
 export function buildScopedContext(name) {
   const inner = buildContext({ noRecord: false });
   const scoped = {};
@@ -55,7 +50,7 @@ export function buildContext({ noRecord = false } = {}) {
   ctx.writeFileSync = writeFileSync;
   ctx.readFileSync = readFileSync;
 
-  // --no-record: stub recording/narration functions to return safe defaults
+
   if (noRecord) {
     const noop = async () => {};
     ctx.startRecording = noop;
@@ -68,8 +63,8 @@ export function buildContext({ noRecord = false } = {}) {
     ctx.getCaptions = () => [];
   }
 
-  // Wrap action functions to auto-detect 1C errors (modal, balloon)
-  // and stop execution immediately with diagnostic info
+
+
   const ACTION_FNS = [
     'clickElement', 'fillFields', 'fillField', 'selectValue', 'fillTableRow',
     'deleteTableRow', 'openCommand', 'navigateSection', 'navigateLink', 'openFile',
@@ -82,19 +77,19 @@ export function buildContext({ noRecord = false } = {}) {
       const result = await orig(...args);
       const errors = result?.errors;
       if (errors?.modal || errors?.balloon) {
-        // Screenshot while the error modal is still visible (before fetchErrorStack closes it)
+
         let errorShot;
         try {
           const png = await ctx.screenshot();
           errorShot = nextErrorShotPath(name);
           writeFileSync(errorShot, png);
         } catch {}
-        // Try to fetch call stack for modal errors before throwing
+
         let stack = null;
         if (errors?.modal && typeof ctx.fetchErrorStack === 'function') {
           try {
             stack = await ctx.fetchErrorStack(errors.modal.formNum, errors.modal.hasReport);
-          } catch { /* don't fail if stack fetch fails */ }
+          } catch {   }
         }
         const msg = errors.modal?.message || errors.balloon?.message || 'Unknown 1C error';
         const err = new Error(msg);
@@ -119,8 +114,8 @@ export async function executeScript(code, { noRecord } = {}) {
   try {
     const ctx = buildContext({ noRecord });
 
-    // Normalize Windows backslash paths to prevent JS parse errors
-    // (e.g. C:\Users\... → \u triggers "Invalid Unicode escape sequence")
+
+
     code = code.replace(/[A-Za-z]:\\[^\s'"`;\n)}\]]+/g, m => m.replace(/\\/g, '/'));
 
     const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -134,12 +129,12 @@ export async function executeScript(code, { noRecord } = {}) {
     console.log = origLog;
     console.error = origErr;
 
-    // Auto-stop recording if active (prevents "Already recording" on next exec)
+
     if (browser.isRecording()) {
       try { await browser.stopRecording(); } catch {}
     }
 
-    // Error screenshot (skip if already taken before fetchErrorStack closed the modal)
+
     let shotFile = e.onecError?.screenshot;
     if (!shotFile) {
       try {
@@ -151,7 +146,7 @@ export async function executeScript(code, { noRecord } = {}) {
 
     const result = { ok: false, error: e.message, output: output.join('\n'), screenshot: shotFile, elapsed: elapsed(t0) };
 
-    // Enrich with 1C error context if available
+
     if (e.onecError) {
       result.step = e.onecError.step;
       result.stepArgs = e.onecError.args;

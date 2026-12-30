@@ -1,19 +1,3 @@
-// query-db.mjs — чтение данных информационной базы 1С инструментом query_db.
-//
-// Только ВЫБРАТЬ (SELECT). Текст сначала проверяет validate_query по XML-выгрузке.
-// Лимит строк и таймаут обязательны и не отключаются: лимит вшивается в финальную выборку
-// (ПЕРВЫЕ / TOP) и ещё раз обрезает ответ, таймаут обрывает HTTP-вызов.
-//
-// Транспорт — HTTP-сервис публикации, запрос из процесса MCP (fetch). Пароль уходит
-// заголовком Authorization и не попадает в командную строку дочернего процесса: дочерний
-// процесс не запускается. COM, интерактивный 1cv8 и /P на командной строке для этого
-// инструмента не используются — в сессиях агента пароль из .v8-project.json оказывался
-// в argv именно так, а ibcmd не выполняет язык запросов и тоже требует --password в argv.
-//
-// Живая база: модуль mcp/query-db/AgentQuery.bsl (корневой URL agentquery, POST query).
-// Его ставят в конфигурацию или расширение навыком db-* и публикуют (webUrl или queryUrl).
-// Без публикации инструмент отказывается, а не ищет обход через COM.
-
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateQuery, cleanQueryText } from './query-validator.mjs';
@@ -65,7 +49,7 @@ export function splitStatements(cleaned) {
   return statements;
 }
 
-// \b в JS не видит кириллицу: после «ВЫБРАТЬ» и пробела границы слова нет.
+
 const KW_BEFORE = '(?<![A-Za-zА-Яа-яЁё0-9_])';
 const KW_AFTER = '(?![A-Za-zА-Яа-яЁё0-9_])';
 const SELECT_START = new RegExp(`^(?:ВЫБРАТЬ|SELECT)${KW_AFTER}`, 'i');
@@ -107,13 +91,13 @@ function capHead(fragment, limit) {
 function capStatement(stmt, limit) {
   const trimmed = stmt.trim();
   if (!SELECT_START.test(trimmed)) return stmt;
-  // Промежуточная выборка во временную таблицу не урезается: иначе изменятся итоги пакета.
+
   if (INTO_RE.test(stmt)) return stmt;
   const parts = stmt.split(UNION_SPLIT);
   return parts.map((part, i) => (i % 2 === 0 ? capHead(part, limit) : part)).join('');
 }
 
-// Лимит ставится на финальную выборку. Временные таблицы пакета не режутся.
+
 export function applyRowLimit(cleaned, limit) {
   const statements = splitStatements(cleaned);
   if (!statements.length) return cleaned;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# img-grid v1.2 — Overlay numbered grid on image
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Overlay a numbered grid on an image to help determine column/row proportions.
 
 Usage: python overlay-grid.py <image> [-c COLS] [-r ROWS] [-o OUTPUT]
@@ -16,8 +16,8 @@ import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -25,7 +25,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -69,7 +69,7 @@ def main():
         rows = max(1, round(sh / step_x))
     step_y = sh / rows
 
-    # Canvas with margins for labels
+
     cw = MARGIN_LEFT + sw
     ch = MARGIN_TOP + sh
     canvas = Image.new("RGBA", (cw, ch), (255, 255, 255, 255))
@@ -78,14 +78,14 @@ def main():
     overlay = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    # Font for labels in margin
+
     label_font_size = 12
     try:
         label_font = ImageFont.truetype("arial.ttf", label_font_size)
     except Exception:
         label_font = ImageFont.load_default()
 
-    # --- Vertical lines + numbers in top margin ---
+
     for i in range(cols + 1):
         x = MARGIN_LEFT + round(i * step_x)
         major = i % 10 == 0
@@ -95,7 +95,7 @@ def main():
         lw = 2 if major else 1
         draw.line([(x, MARGIN_TOP), (x, ch)], fill=(255, 0, 0, alpha), width=lw)
 
-        # Labels: always show multiples of 5; show all if spacing allows
+
         show_label = major or mid or step_x >= 20
         if show_label:
             label = str(i)
@@ -106,7 +106,7 @@ def main():
             color = (200, 0, 0, 255) if (major or mid) else (200, 0, 0, 180)
             draw.text((tx, ty), label, fill=color, font=label_font)
 
-    # --- Horizontal lines + numbers in left margin ---
+
     for j in range(rows + 1):
         y = MARGIN_TOP + round(j * step_y)
         major = j % 10 == 0

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# support-edit v1.2 — Toggle 1C configuration support state (Ext/ParentConfigurations.bin)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -12,8 +12,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +21,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -110,7 +110,7 @@ def save_bin(txt):
     open(bin_path, "wb").write(b"\xef\xbb\xbf" + txt.encode("utf-8"))
 
 
-# === Capability (global G) ===
+
 if args.Capability:
     target = "0" if args.Capability == "on" else "1"
     if g == int(target):
@@ -128,7 +128,7 @@ if args.Capability:
         print("Возможность изменения конфигурации ВЫКЛЮЧЕНА. Вся конфигурация стала read-only; пообъектные правила сброшены.")
     sys.exit(0)
 
-# === Per-object -Set ===
+
 if g == 1:
     sys.stderr.write(
         "Возможность изменения конфигурации выключена — пообъектное переключение недоступно.\n"

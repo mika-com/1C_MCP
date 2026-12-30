@@ -62,7 +62,7 @@ Documents/                         # Документы
     <xr:ClassId>9cd510cd-abfc-11d4-9434-004095e12fc7</xr:ClassId>
     <xr:ObjectId>f0ba0954-a66b-4085-9df1-b8a4283bdbd3</xr:ObjectId>
   </xr:ContainedObject>
-  <!-- ещё 6 записей -->
+
 </InternalInfo>
 ```
 
@@ -170,7 +170,7 @@ ClassId — фиксированные идентификаторы классо
     <app:functionality>Biometrics</app:functionality>
     <app:use>true</app:use>
   </app:functionality>
-  <!-- ... -->
+
 </UsedMobileApplicationFunctionalities>
 ```
 
@@ -186,14 +186,14 @@ ClassId — фиксированные идентификаторы классо
   <Subsystem>Администрирование</Subsystem>
   <Subsystem>Продажи</Subsystem>
   <StyleItem>АктуальнаяПодпискаЦвет</StyleItem>
-  <!-- Style (только ERP и аналогичные) -->
+
   <CommonPicture>AppStore</CommonPicture>
   <SessionParameter>АвторизованныйПользователь</SessionParameter>
   <Role>ПолныеПрава</Role>
   <CommonTemplate>fresh</CommonTemplate>
   <FilterCriterion>ДокументыПоВидуОплаты</FilterCriterion>
   <CommonModule>АвтоматическиеСкидки</CommonModule>
-  <!-- Bot (Боты; платформа 8.3.18 и новее) -->
+
   <CommonAttribute>КомментарийЯзык1</CommonAttribute>
   <ExchangePlan>ОбновлениеИнформационнойБазы</ExchangePlan>
   <XDTOPackage>AgentScripts</XDTOPackage>
@@ -224,7 +224,7 @@ ClassId — фиксированные идентификаторы классо
   <ChartOfAccounts>Хозрасчетный</ChartOfAccounts>
   <AccountingRegister>Хозрасчетный</AccountingRegister>
   <ChartOfCalculationTypes>Начисления</ChartOfCalculationTypes>
-  <!-- CalculationRegister (только ERP и аналогичные) -->
+
   <BusinessProcess>Задание</BusinessProcess>
   <Task>ЗадачаИсполнителя</Task>
   <ExternalDataSource>ВнешниеДанные</ExternalDataSource>
@@ -380,16 +380,16 @@ ClassId — фиксированные идентификаторы классо
 - Суффиксы id для модулей: `.0` — форма, `.1` — модуль набора записей, `.2` — модуль менеджера, `.5` — справка, `.6` — модуль набора записей (альт.), `.7` — модуль менеджера (альт.)
 
 ```xml
-<!-- Объект с вложенными реквизитами -->
+
 <Metadata name="AccountingRegister.Хозрасчетный" id="7b248429-..." configVersion="eda4...">
   <Metadata name="AccountingRegister.Хозрасчетный.Attribute.Содержание" id="17c87c43-..."/>
   <Metadata name="AccountingRegister.Хозрасчетный.Resource.Сумма" id="3656a8da-..."/>
   <Metadata name="AccountingRegister.Хозрасчетный.Dimension.Организация" id="4d42e16e-..."/>
 </Metadata>
-<!-- Форма — отдельная запись -->
+
 <Metadata name="AccountingRegister.Хозрасчетный.Form.ФормаСписка" id="5a682c7f-..." configVersion="1362..."/>
 <Metadata name="AccountingRegister.Хозрасчетный.Form.ФормаСписка.Form" id="5a682c7f-....0" configVersion="e384..."/>
-<!-- Модули — отдельные записи -->
+
 <Metadata name="AccountingRegister.Хозрасчетный.ManagerModule" id="7b248429-....7" configVersion="0387..."/>
 ```
 
@@ -626,7 +626,7 @@ ClassId — фиксированные идентификаторы классо
         <v8:AllowedLength>Variable</v8:AllowedLength>
       </v8:StringQualifiers>
     </Type>
-    <!-- Свойства аналогичны Attribute объекта: PasswordMode, Format, EditFormat, ... -->
+
     <AutoUse>DontUse</AutoUse>
     <DataSeparation>DontUse</DataSeparation>
     <SeparatedDataUse>IndependentlyAndSimultaneously</SeparatedDataUse>

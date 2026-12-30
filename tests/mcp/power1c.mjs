@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Тесты новых возможностей 1c-search (mcp/code-search.mjs, mcp/lib/query-validator.mjs, mcp/lib/event-log.mjs):
-// 1. Граф метаданных и неявных связей (object_refs, типы, подписки, движения, CFE-перехваты, Form.xml в find_usages)
-// 2. Статический валидатор запросов 1С по метаданным (validate_query)
-// 3. Чтение Журнала регистрации 1С (event_log: SQLite 1Cv8.lgd и текстовый 1Cv8.lgf + *.lgp со стек-трейсами BSL)
-//   node tests/mcp/power1c.mjs
+
+
+
+
+
 
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,7 +54,7 @@ function makeRichProject() {
   writeFileSync(join(cfe, 'Configuration.xml'),
     '<MetaDataObject><Configuration><Properties><Name>МоёРасширение</Name><ConfigurationExtensionPurpose>Customization</ConfigurationExtensionPurpose><NamePrefix>МР_</NamePrefix></Properties></Configuration></MetaDataObject>');
 
-  // Справочник.Контрагенты
+
   writeFileSync(join(cf, 'Catalogs', 'Контрагенты.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable">
   <Catalog>
@@ -91,7 +91,7 @@ function makeRichProject() {
   </DefinedType>
 </MetaDataObject>`);
 
-  // Справочник.ДоговорыКонтрагентов (подчинён Контрагенты)
+
   writeFileSync(join(cf, 'Catalogs', 'ДоговорыКонтрагентов.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable">
   <Catalog>
@@ -107,7 +107,7 @@ function makeRichProject() {
   </Catalog>
 </MetaDataObject>`);
 
-  // Справочник.Номенклатура
+
   writeFileSync(join(cf, 'Catalogs', 'Номенклатура.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <Catalog>
@@ -122,7 +122,7 @@ function makeRichProject() {
   </Catalog>
 </MetaDataObject>`);
 
-  // Перечисление.СтатусыЗаказа
+
   writeFileSync(join(cf, 'Enums', 'СтатусыЗаказа.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <Enum>
@@ -135,7 +135,7 @@ function makeRichProject() {
   </Enum>
 </MetaDataObject>`);
 
-  // ОпределяемыйТип.ДенежнаяСумма и ОпределяемыйТип.ДокументПродажи
+
   writeFileSync(join(cf, 'DefinedTypes', 'ДенежнаяСумма.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <DefinedType>
@@ -159,7 +159,7 @@ function makeRichProject() {
   </DefinedType>
 </MetaDataObject>`);
 
-  // Документ.ЗаказКлиента
+
   writeFileSync(join(cf, 'Documents', 'ЗаказКлиента.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable">
   <Document>
@@ -189,7 +189,7 @@ function makeRichProject() {
   </Document>
 </MetaDataObject>`);
 
-  // Документ.РеализацияТоваров (вводится на основании ЗаказКлиента, ссылается на него)
+
   writeFileSync(join(cf, 'Documents', 'РеализацияТоваров.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable">
   <Document>
@@ -203,7 +203,7 @@ function makeRichProject() {
   </Document>
 </MetaDataObject>`);
 
-  // РегистрНакопления.ТоварыНаСкладах (остатки) и ОборотыПродаж (обороты)
+
   writeFileSync(join(cf, 'AccumulationRegisters', 'ТоварыНаСкладах.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <AccumulationRegister>
@@ -233,7 +233,7 @@ function makeRichProject() {
   </AccumulationRegister>
 </MetaDataObject>`);
 
-  // РегистрСведений.ЦеныНоменклатуры (периодический) и НастройкиСистемы (непериодический)
+
   writeFileSync(join(cf, 'InformationRegisters', 'ЦеныНоменклатуры.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <InformationRegister>
@@ -264,7 +264,7 @@ function makeRichProject() {
   </InformationRegister>
 </MetaDataObject>`);
 
-  // Подписки на события
+
   writeFileSync(join(cf, 'EventSubscriptions', 'КонтрольЛимитаЗаказа.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <EventSubscription>
@@ -289,7 +289,7 @@ function makeRichProject() {
   </EventSubscription>
 </MetaDataObject>`);
 
-  // Регламентное задание и HTTP-сервис
+
   writeFileSync(join(cf, 'ScheduledJobs', 'ЗакрытиеПросроченныхЗаказов.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <ScheduledJob>
@@ -316,7 +316,7 @@ function makeRichProject() {
   </HTTPService>
 </MetaDataObject>`);
 
-  // ОбщийРеквизит.Организация и ФункциональнаяОпция.ИспользоватьЗаказы
+
   writeFileSync(join(cf, 'CommonAttributes', 'Организация.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable">
   <CommonAttribute>
@@ -341,7 +341,7 @@ function makeRichProject() {
   </FunctionalOption>
 </MetaDataObject>`);
 
-  // Модули BSL в основной конфигурации
+
   writeFileSync(join(cf, 'CommonModules', 'ПродажиСервер', 'Ext', 'Module.bsl'),
 `Процедура КонтрольЛимитаПередЗаписью(Источник, Отказ) Экспорт
 	Если Источник.СуммаДокумента < 0 Тогда
@@ -370,7 +370,7 @@ function makeRichProject() {
 КонецПроцедуры
 `);
 
-  // Форма документа с событиями и командами
+
   writeFileSync(join(cf, 'Documents', 'ЗаказКлиента', 'Forms', 'ФормаДокумента', 'Ext', 'Form.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <Form xmlns="http://v8.1c.ru/8.3/xcf/logform">
   <Events>
@@ -402,7 +402,7 @@ function makeRichProject() {
 КонецПроцедуры
 `);
 
-  // Расширение CFE: заимствованный Документ.ЗаказКлиента с доп. реквизитом и перехватом ОбработкаПроведения
+
   writeFileSync(join(cfe, 'Documents', 'ЗаказКлиента.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns:v8="http://v8.1c.ru/8.1/data/core">
   <Document>
@@ -457,25 +457,25 @@ console.log('1. Граф метаданных и неявных связей (ob
      /Функциональные опции: ИспользоватьЗаказы/.test(refsOrder),
      'object_refs(Документ.ЗаказКлиента): видит ОбщиеРеквизиты и ФункциональныеОпции', refsOrder);
 
-  // Регистр видит свои регистраторы
+
   const refsReg = objectRefs(idx, { object: 'РегистрНакопления.ТоварыНаСкладах' });
   ok(/Регистраторы \(документы, двигающие регистр\) \(1\):[\s\S]*Документ\.ЗаказКлиента/.test(refsReg),
      'object_refs(РегистрНакопления.ТоварыНаСкладах): видит документы-регистраторы', refsReg);
 
-  // Подчинённость справочников и детектор Доп. реквизитов и сведений БСП
+
   const refsPartner = objectRefs(idx, { object: 'Справочник.Контрагенты' });
   ok(/Подчинённые справочники: Справочник\.ДоговорыКонтрагентов/.test(refsPartner),
      'object_refs(Справочник.Контрагенты): видит подчинённые справочники', refsPartner);
   ok(/Дополнительные реквизиты и сведения БСП:[\s\S]*ТЧ «ДополнительныеРеквизиты» присутствует[\s\S]*ОпределяемыйТип\.ВладелецДополнительныхСведений/.test(refsPartner),
      'object_refs(Справочник.Контрагенты): автоматически детектирует подключение объекта к подсистеме Доп. реквизитов и сведений БСП', refsPartner);
 
-  // find_method показывает и базовый метод, и перехватчик в CFE
+
   const fm = findMethod(idx, { name: 'ОбработкаПроведения', object: 'Документ.ЗаказКлиента' });
   ok(/ObjectModule\.bsl:4-11/.test(fm) &&
      /МР_ОбработкаПроведения.*\[перехват &После\("ОбработкаПроведения"\)\]/.test(fm),
      'find_method(ОбработкаПроведения): возвращает базовый метод + перехватчик в расширении CFE', fm);
 
-  // find_usages находит обработчики в подписках, регламентных заданиях, HTTP-сервисах, Form.xml и перехватах CFE
+
   const uSub = findUsages(idx, { name: 'КонтрольЛимитаПередЗаписью' });
   ok(/\[ПодпискаНаСобытие\.КонтрольЛимитаЗаказа\] событие ПередЗаписью/.test(uSub),
      'find_usages: находит привязку метода в ПодпискаНаСобытие', uSub);
@@ -500,7 +500,7 @@ console.log('1. Граф метаданных и неявных связей (ob
   ok(/\[Перехват CFE в Документ\.ЗаказКлиента\.МодульОбъекта.*&После\("ОбработкаПроведения"\) → МР_ОбработкаПроведения/.test(uIntercept),
      'find_usages: находит перехват метода в расширении CFE', uIntercept);
 
-  // Навигационная ссылка e1cib/data/...?ref=HEX и обязательные реквизиты FillChecking=ShowError
+
   const e1cibOut = findObject(idx, { query: 'e1cib/data/Документ.ЗаказКлиента?ref=941f000c29443feb11f1e20c492d2835' });
   ok(/УникальныйИдентификатор: 11f1e20c-492d-2835-941f-000c29443feb/.test(e1cibOut) &&
      /Документ\.ЗаказКлиента[\s\S]*реквизитов 4 \(обяз\. 1\)/.test(e1cibOut),
@@ -513,7 +513,7 @@ console.log('1. Граф метаданных и неявных связей (ob
 
 console.log('2. Статический валидатор запросов 1С (validate_query):');
 {
-  // Корректный пакетный запрос с ВТ, виртуальными таблицами, цепочками через точку, общим реквизитом и реквизитом из расширения
+
   const validQuery = `
     "ВЫБРАТЬ
     |	Заказ.Ссылка КАК Заказ,
@@ -545,12 +545,12 @@ console.log('2. Статический валидатор запросов 1С (
   const rOk = validateQuery(idx, { query: validQuery });
   ok(/^\[OK\] Запрос корректен по схеме метаданных/.test(rOk), 'validate_query: корректный пакетный запрос проходит без ошибок', rOk);
 
-  // Ошибка 1: несуществующий объект метаданных с подсказкой
+
   const rBadTable = validateQuery(idx, { query: 'ВЫБРАТЬ Ссылка ИЗ Документ.ЗаказыКлиента' });
   ok(/\[ОШИБКА\].*Документ\.ЗаказыКлиента.*не найден.*Похожие объекты: ЗаказКлиента/.test(rBadTable),
      'validate_query: ловит опечатку в имени таблицы и подсказывает Документ.ЗаказКлиента', rBadTable);
 
-  // Ошибка 2: несуществующий реквизит и цепочка через точку
+
   const rBadAttr = validateQuery(idx, {
     query: 'ВЫБРАТЬ Заказ.Контрагенты, Заказ.Контрагент.ИННКомпании ИЗ Документ.ЗаказКлиента КАК Заказ',
   });
@@ -558,14 +558,14 @@ console.log('2. Статический валидатор запросов 1С (
      /Поле «ИННКомпании» не найдено в «Справочник\.Контрагенты».*Похожие поля: ИНН/.test(rBadAttr),
      'validate_query: ловит опечатки в реквизите документа и в цепочке через точку Заказ.Контрагент.ИННКомпании', rBadAttr);
 
-  // Ошибка 3: разыменование примитивного типа через точку
+
   const rPrim = validateQuery(idx, {
     query: 'ВЫБРАТЬ Заказ.СуммаДокумента.Наименование ИЗ Документ.ЗаказКлиента КАК Заказ',
   });
   ok(/Обращение через точку от примитивного поля «Документ\.ЗаказКлиента\.СуммаДокумента».*недопустимо/.test(rPrim),
      'validate_query: запрещает обращение через точку от примитивного типа (в т.ч. через ОпределяемыйТип.ДенежнаяСумма)', rPrim);
 
-  // Ошибка 4: СрезПоследних у непериодического РС и Остатки у оборотного РН
+
   const rBadVt = validateQuery(idx, {
     query: `
       ВЫБРАТЬ * ИЗ РегистрСведений.НастройкиСистемы.СрезПоследних;
@@ -576,14 +576,14 @@ console.log('2. Статический валидатор запросов 1С (
      /РегистрНакопления\.ОборотыПродаж — оборотный регистр \(Turnovers\), виртуальная таблица «Остатки» недоступна/.test(rBadVt),
      'validate_query: проверяет допустимость виртуальных таблиц СрезПоследних и Остатки по свойствам регистра', rBadVt);
 
-  // Ошибка 5: несуществующее значение перечисления в ЗНАЧЕНИЕ(...)
+
   const rBadEnum = validateQuery(idx, {
     query: 'ВЫБРАТЬ Ссылка ИЗ Документ.ЗаказКлиента ГДЕ Статус = ЗНАЧЕНИЕ(Перечисление.СтатусыЗаказа.ОтмененКлиентом)',
   });
   ok(/значение перечисления «ОтмененКлиентом» не найдено в «Перечисление\.СтатусыЗаказа».*Похожие: Отменен/.test(rBadEnum),
      'validate_query: проверяет существование значения перечисления внутри ЗНАЧЕНИЕ(...)', rBadEnum);
 
-  // Ошибка 6: несуществующая колонка во временной таблице пакета
+
   const rBadTempCol = validateQuery(idx, {
     query: `
       ВЫБРАТЬ Ссылка КАК Док, СуммаДокумента КАК Сумма ПОМЕСТИТЬ ВТ ИЗ Документ.ЗаказКлиента;
@@ -593,7 +593,7 @@ console.log('2. Статический валидатор запросов 1С (
   ok(/Поле «СуммаЗаказа» не найдено в «ВТ «ВТ»».*Похожие поля: Сумма/.test(rBadTempCol),
      'validate_query: отслеживает схему временной таблицы ПОМЕСТИТЬ ВТ между запросами пакета', rBadTempCol);
 
-  // Предупреждения производительности ИТС: отбор по измерению ВТ в ГДЕ, соединение с подзапросом, ВТ без ИНДЕКСИРОВАТЬ ПО
+
   const rPerfWarn = validateQuery(idx, {
     query: `
       ВЫБРАТЬ Ссылка КАК Товар ПОМЕСТИТЬ ВТ_Товары ИЗ Справочник.Номенклатура;
@@ -615,7 +615,7 @@ console.log('2. Статический валидатор запросов 1С (
 
 console.log('3. Чтение Журнала регистрации 1С (event_log: SQLite .lgd и текстовый .lgp + .lgf):');
 {
-  // 3.1 Создаём тестовую базу с 1Cv8Log/1Cv8.lgd (SQLite) и прописываем её в .v8-project.json
+
   const ibDir = join(root, 'build', 'ib');
   const logDir = join(ibDir, '1Cv8Log');
   mkdirSync(logDir, { recursive: true });
@@ -669,7 +669,7 @@ console.log('3. Чтение Журнала регистрации 1С (event_lo
   ok(/Начало сеанса/.test(allOut) && /Ошибка выполнения/.test(allOut),
      'event_log (errors_only=false): показывает и информационные события, и ошибки', allOut);
 
-  // 3.2 Проверяем текстовый формат Журнала регистрации (1Cv8.lgf + *.lgp)
+
   const txtLogDir = join(root, 'build', 'txtlog');
   mkdirSync(txtLogDir, { recursive: true });
   writeFileSync(join(txtLogDir, '1Cv8.lgf'), `{1,"0000-0001","Иванов",1}\n{3,"1CV8C","Тонкий клиент",1}\n{4,"_$PerformError$_","Ошибка выполнения",2}\n`);
@@ -682,12 +682,12 @@ console.log('3. Чтение Журнала регистрации 1С (event_lo
      /Файл в проекте: src\/cf\/CommonModules\/ПродажиСервер\/Ext\/Module\.bsl:3 \(Процедура КонтрольЛимитаПередЗаписью\)/.test(lgpOut),
      'event_log (текстовый .lgp + .lgf): разбирает словарь .lgf, запись .lgp и находит строку в общем модуле', lgpOut);
 
-  // 3.3 Проверка явной ошибки при запросе несуществующей базы (без ложного отката на чужую базу)
+
   const missingDbOut = await readEventLog(idx, { database: 'DOC_20072026' });
   ok(/База «DOC_20072026» не найдена в \.v8-project\.json.*доступны: dev/.test(missingDbOut),
      'event_log: возвращает явную ошибку со списком доступных баз при передаче неизвестного database', missingDbOut);
 
-  // 3.4 Проверка чтения Технологического журнала 1С (ТЖ *.log: TDEADLOCK, EXCP, SDBL и стек Context)
+
   const tjDir = join(root, 'build', 'tech_log', 'rphost_1234');
   mkdirSync(tjDir, { recursive: true });
   writeFileSync(join(tjDir, '26111719.log'),

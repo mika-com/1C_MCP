@@ -1,6 +1,4 @@
-﻿# xdto-info v1.2 — Analyze 1C XDTO package structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)]
 	[Alias('Path')]
@@ -16,7 +14,7 @@ param(
 	[int]$Offset = 0,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -31,14 +29,14 @@ $XS_NS  = "http://www.w3.org/2001/XMLSchema"
 $XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 $MD_NS  = "http://v8.1c.ru/8.3/MDClasses"
 
-# --- Output ---
+
 
 $sb = New-Object System.Text.StringBuilder
 function O([string]$line = "") { [void]$sb.AppendLine($line) }
 
 function Fail([string]$msg) {
-	# Отрицательный результат поиска — не исключение: печатаем сообщение
-	# и выходим с кодом 1, без стектрейса PowerShell
+
+
 	Write-Host $msg
 	exit 1
 }
@@ -55,9 +53,9 @@ function Flush-Output {
 	}
 }
 
-# --- Path resolution -----------------------------------------------------------
-# Путь может указывать на корень конфигурации (тогда работаем со всеми пакетами)
-# либо на конкретный пакет.
+
+
+
 
 if (-not [System.IO.Path]::IsPathRooted($PackagePath)) {
 	$PackagePath = Join-Path (Get-Location).Path $PackagePath
@@ -88,15 +86,15 @@ if (Test-Path (Join-Path $PackagePath "Configuration.xml")) {
 }
 if (-not $configRoot -and -not $directPkgDir) { Fail "Не удалось определить пакет или конфигурацию по пути: $PackagePath" }
 
-# Sort-Object в PowerShell сортирует по культуре, sorted() в Python — по кодам.
-# Для паритета портов сортируем ординально в обоих.
+
+
 function Sort-Ordinal($items) {
 	$arr = [string[]]@($items)
 	[array]::Sort($arr, [StringComparer]::Ordinal)
 	return ,$arr
 }
 
-# --- Package index -------------------------------------------------------------
+
 
 function Read-Package([string]$pkgDir) {
 	$bin = Join-Path (Join-Path $pkgDir "Ext") "Package.bin"
@@ -148,7 +146,7 @@ if ($directPkgDir -and $packages.Count -eq 0) {
 }
 if ($packages.Count -eq 0) { Fail "Пакеты XDTO не найдены: $PackagePath" }
 
-# --- Type notation: XSD -> 1С ---------------------------------------------------
+
 
 $XS_TO_1C = @{
 	"string" = "Строка"; "normalizedString" = "Строка"; "token" = "Строка"; "NCName" = "Строка"
@@ -202,8 +200,8 @@ function Get-Enumerations([System.Xml.XmlElement]$t) {
 	return $vals
 }
 
-# Разворачивает цепочку псевдонимов до примитива, собирая фасеты по пути.
-# Возвращает @{ Base1C; Facets; Alias; Enum; Kind }
+
+
 function Resolve-Scalar([System.Xml.XmlElement]$t, $pkg, [int]$guard = 0) {
 	$acc = @{ Base1C = $null; Facets = @{}; Alias = $null; Enum = @(); Kind = "scalar" }
 	if ($guard -gt 10 -or -not $t) { return $acc }
@@ -235,7 +233,7 @@ function Resolve-Scalar([System.Xml.XmlElement]$t, $pkg, [int]$guard = 0) {
 	$acc.Facets = Get-Facets $t
 	$acc.Enum = Get-Enumerations $t
 
-	# базовый тип: атрибут base или вложенный анонимный typeDef
+
 	$baseQ = Split-Ref $t $t.GetAttribute("base")
 	$anonBase = $null
 	foreach ($c in $t.ChildNodes) {
@@ -255,7 +253,7 @@ function Resolve-Scalar([System.Xml.XmlElement]$t, $pkg, [int]$guard = 0) {
 		return $acc
 	}
 
-	# база — именованный тип значения: разворачиваем дальше
+
 	$target = Find-Type $baseQ $pkg
 	if ($target -and $target.Element.get_LocalName() -eq "valueType") {
 		$inner = Resolve-Scalar $target.Element $target.Package ($guard + 1)
@@ -316,7 +314,7 @@ function Format-Notes($res) {
 	return $notes
 }
 
-# --- Property rendering ---------------------------------------------------------
+
 
 function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$indent, $seen) {
 	$rows = New-Object System.Collections.ArrayList
@@ -331,7 +329,7 @@ function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$ind
 		$lower = $p.GetAttribute("lowerBound")
 		$upper = $p.GetAttribute("upperBound")
 		$flags = @()
-		# В модели умолчание lowerBound = 1; помечаем обязательные, как в meta-info
+
 		if ($lower -ne "0") { $flags += "обязательный" }
 		if ($upper -eq "-1") { $flags += "список" }
 		elseif ($upper -and $upper -ne "1") { $flags += "до $upper" }
@@ -341,8 +339,8 @@ function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$ind
 		$typeText = ""
 		$children = $null
 		$childPkg = $pkg
-		# Именованный вложенный тип берётся так же, как корневой; окольный путь
-		# через свойство владельца нужен только анонимному — имени у него нет
+
+
 		$objName = $null
 		$objNs = $null
 
@@ -355,7 +353,7 @@ function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$ind
 			if ($anon.GetAttribute("type", $XSI_NS) -eq "ObjectType") {
 				$typeText = "объект (анонимный)"
 				$objName = "(анонимный)"
-				$children = $anon   # анонимные раскрываем всегда: смотреть отдельно негде
+				$children = $anon
 			} else {
 				$res = Resolve-Scalar $anon $pkg
 				$typeText = Format-Scalar $res
@@ -398,7 +396,7 @@ function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$ind
 		})
 
 		if ($children) {
-			$key = "$($childPkg.Namespace)#$($children.GetAttribute('name'))"
+			$key = "$($childPkg.Namespace)
 			$isAnon = -not $children.GetAttribute("name")
 			if (-not $isAnon -and $seen.Contains($key)) {
 				[void]$rows.Add([pscustomobject]@{ Indent = $indent + 1; Name = "(раскрыт выше)"; Type = ""; Flags = @(); Notes = @() })
@@ -413,8 +411,8 @@ function Get-PropRows([System.Xml.XmlElement]$type, $pkg, [int]$depth, [int]$ind
 	return ,$rows
 }
 
-# Оставить только обязательные свойства. Ребёнок необязательного объекта тоже
-# уходит: он лежит под необязательной веткой и заполнять его не обязательно.
+
+
 function Select-Required($rows) {
 	$res = New-Object System.Collections.ArrayList
 	$cutFrom = -1
@@ -452,7 +450,7 @@ function Write-Rows($rows) {
 	}
 }
 
-# --- Modes ----------------------------------------------------------------------
+
 
 function Show-PackageList {
 	O "=== Пакеты XDTO: $($packages.Count) ==="
@@ -532,8 +530,8 @@ function Show-PackageOverview($pkg) {
 	O "Следующий шаг: -Name <Тип> — структура типа для заполнения"
 }
 
-# Легенда едет вместе с выводом, а не живёт в инструкции: показываем только те
-# обозначения, которые реально встретились, иначе она сама становится шумом.
+
+
 function Write-Legend($rows) {
 	$text = ($rows | ForEach-Object { $_.Type + " " + ($_.Flags -join ",") + " " + ($_.Notes -join ",") }) -join " "
 	$items = @()
@@ -566,8 +564,8 @@ function Show-Type($pkg, [string]$typeName) {
 		}
 		O ""
 		O "Создание:"
-		# Создать(<Тип>, <Значение>) принимает именно ТипЗначенияXDTO —
-		# для объектного типа эта форма неприменима
+
+
 		O "  Значение = ФабрикаXDTO.Создать(ФабрикаXDTO.Тип(`"$($pkg.Namespace)`", `"$typeName`"), Значение);"
 		return
 	}
@@ -583,7 +581,7 @@ function Show-Type($pkg, [string]$typeName) {
 	O ""
 
 	$seen = New-Object System.Collections.Generic.HashSet[string]
-	[void]$seen.Add("$($pkg.Namespace)#$typeName")
+	[void]$seen.Add("$($pkg.Namespace)
 	$rows = Get-PropRows $el $pkg $Depth 0 $seen
 	$own = @($rows | Where-Object { $_.Indent -eq 0 })
 	if ($RequiredOnly) {
@@ -601,8 +599,8 @@ function Show-Type($pkg, [string]$typeName) {
 	O "Создание:"
 	O "  Тип = ФабрикаXDTO.Тип(`"$($pkg.Namespace)`", `"$typeName`");"
 	O "  Объект = ФабрикаXDTO.Создать(Тип);"
-	# Рецепты для вложенных и анонимных типов: имени у анонимного нет, через
-	# ФабрикаXDTO.Тип(ns, имя) его не получить — только от свойства владельца
+
+
 	$named = @($rows | Where-Object { $_.ObjName -and $_.ObjName -ne "(анонимный)" } | Select-Object -First 1)
 	if ($named.Count -gt 0) {
 		O "  // вложенный именованный тип — так же, как корневой:"
@@ -648,9 +646,9 @@ function Show-UsedBy([string]$typeName, $ownerPkg) {
 	foreach ($h in (Sort-Ordinal ($hits | Select-Object -Unique))) { O $h }
 }
 
-# --- Dispatch -------------------------------------------------------------------
 
-# Выбор пакета: явный путь, затем -Namespace / -Package, затем поиск типа по всем
+
+
 $selected = $null
 if ($directPkgDir) {
 	$leaf = [System.IO.Path]::GetFileName($directPkgDir)
@@ -676,7 +674,7 @@ if ($Mode -eq "used-by") {
 
 if ($Name) {
 	if (-not $selected) {
-		# Тип известен, пакет — нет: ищем по всей конфигурации
+
 		$found = @($packages | Where-Object { $_.Types.ContainsKey($Name) })
 		if ($found.Count -eq 0) { Fail "Тип `"$Name`" не найден ни в одном пакете конфигурации" }
 		if ($found.Count -gt 1) {

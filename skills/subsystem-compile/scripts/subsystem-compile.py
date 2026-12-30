@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# subsystem-compile v1.33 — Create 1C subsystem from JSON definition
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 import argparse
 import json
 import os
@@ -11,8 +11,8 @@ import uuid
 import xml.etree.ElementTree as ET
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -76,9 +76,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -101,7 +101,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -119,7 +119,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -133,12 +133,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -204,7 +204,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -311,8 +311,8 @@ def assert_edit_allowed(target_path, require):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -342,15 +342,15 @@ def format_rank(ver):
 
 
 def detect_eol(text):
-    # Перевод строки ВСТАВКИ берём из самого файла: канон CRLF относится к файлам,
-    # которые мы создаём, а правка существующего сохраняет его стиль (#44/#46/#47).
-    # Семантика та же, что у _detect_xml_style в остальных портах: есть CRLF → CRLF.
-    # Мажоритарное правило здесь было расхождением — на смешанном входе оно давало
-    # другой ответ, чем канон, при том же назначении.
+
+
+
+
+
     return '\r\n' if '\r\n' in text else '\n'
 
 def esc_xml(s):
-    # Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 
@@ -377,8 +377,8 @@ def new_uuid():
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -393,8 +393,8 @@ def split_camel_case(name):
     return result
 
 
-# Объявления пространств имён — одной переменной: места эмиссии её только подставляют.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются в одном месте, в main.
+
+
 XMLNS_DECL = (
     'xmlns="http://v8.1c.ru/8.3/MDClasses"'
     ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -450,10 +450,10 @@ def write_child_subsystem_stub(child_path, child_name, format_version):
     write_utf8_bom(child_path, '\r\n'.join(lines))
 
 
-# Канонический порядок видов в <ChildObjects> — эталон в docs/1c-configuration-spec.md,
-# таблица «Порядок типов в ChildObjects». Нужен, чтобы новая группа вида вставала на своё
-# место: иначе платформа переставит её при первой же выгрузке и даст диф на ровном месте.
-# Реестр карт: tests/skills/check-type-maps.mjs.
+
+
+
+
 CHILD_OBJECT_TYPES = [
     'Language', 'Subsystem', 'StyleItem', 'Style',
     'CommonPicture', 'SessionParameter', 'Role', 'CommonTemplate',
@@ -483,8 +483,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     if not os.path.exists(parent_xml_path):
         return 'no-config'
 
-    # newline='' => без трансляции переводов строк: иначе CRLF молча схлопнется
-    # в LF при чтении и файл будет переписан в LF.
+
+
     with open(parent_xml_path, 'r', encoding='utf-8-sig', newline='') as f:
         raw_text = f.read()
 
@@ -493,7 +493,7 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     root = doc.getroot()
     md_ns = 'http://v8.1c.ru/8.3/MDClasses'
 
-    # Find ChildObjects
+
     child_objects = None
     for holder in root.iter(f'{{{md_ns}}}{parent_tag}'):
         child_objects = holder.find(f'{{{md_ns}}}ChildObjects')
@@ -506,19 +506,19 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
         if child.tag == f'{{{md_ns}}}{child_tag}' and child.text == child_name:
             return 'already'
 
-    # Правку ведём по сырому тексту, а не сериализацией ET: она не сохраняет отступы
-    # и теряет xmlns, объявленные только внутри значений атрибутов (#38).
+
+
     entry = f'<{child_tag}>{esc_xml_text(child_name)}</{child_tag}>'
     empty = re.search(r'<ChildObjects\s*/>', raw_text)
     if empty is not None:
         replacement = '<ChildObjects>' + eol + f'\t\t\t{entry}' + eol + '\t\t</ChildObjects>'
         raw_text = raw_text[:empty.start()] + replacement + raw_text[empty.end():]
     else:
-        # В корне подсистема встаёт перед первой группой вида старше по CHILD_OBJECT_TYPES:
-        # так она попадает и в канонический порядок видов, и в конец своей группы, если та уже
-        # есть. Дописать в конец блока нельзя вдвойне: платформа переставит новую группу при
-        # первой же выгрузке, а существующую подсистема покинула бы, уехав за виды ниже.
-        # Во вложенном Subsystem.xml порядок видов неприменим — потомок там всегда один.
+
+
+
+
+
         anchor = None
         if parent_tag == 'Configuration' and child_tag in CHILD_OBJECT_TYPES:
             own_idx = CHILD_OBJECT_TYPES.index(child_tag)
@@ -532,9 +532,9 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
             raw_text = (raw_text[:anchor.start()] + anchor.group(1) + entry + eol
                         + raw_text[anchor.start():])
         else:
-            # Отступ вставки берём у закрывающего тега +1 уровень: подстановка
-            # по голому '</ChildObjects>' удваивала бы уже присутствующий отступ
-            # строки (получалось 5 табов вместо 3 — PS-порт через DOM даёт 3).
+
+
+
             cm = re.search(r'([ \t]*)</ChildObjects>', raw_text)
             if cm is None:
                 return 'no-childobj'
@@ -556,7 +556,7 @@ def main():
     parser.add_argument('-NoValidate', action='store_true', default=False)
     args = ci_parse_args(parser)
 
-    # --- 1. Load JSON ---
+
     if args.DefinitionFile and args.Value:
         print("Cannot use both -DefinitionFile and -Value", file=sys.stderr)
         sys.exit(1)
@@ -587,16 +587,16 @@ def main():
 
     obj_name = str(defn['name'])
 
-    # Resolve OutputDir
+
     output_dir = args.OutputDir
     if not os.path.isabs(output_dir):
         output_dir = os.path.join(os.getcwd(), output_dir)
 
     assert_edit_allowed(output_dir, "editable")
 
-    # --- 2. Content type normalization (plural→singular, Russian→English) ---
+
     CONTENT_TYPE_MAP = {
-        # Plural English → Singular
+
         'Catalogs': 'Catalog', 'Documents': 'Document', 'Enums': 'Enum',
         'Constants': 'Constant', 'Reports': 'Report', 'DataProcessors': 'DataProcessor',
         'InformationRegisters': 'InformationRegister', 'AccumulationRegisters': 'AccumulationRegister',
@@ -619,7 +619,7 @@ def main():
         'Sequences': 'Sequence', 'Subsystems': 'Subsystem',
         'StyleItems': 'StyleItem', 'IntegrationServices': 'IntegrationService',
         'Bots': 'Bot', 'Bot': 'Bot',
-        # Russian singular → English
+
         'Справочник': 'Catalog', 'Каталог': 'Catalog', 'Документ': 'Document',
         'Перечисление': 'Enum', 'Константа': 'Constant',
         'Отчёт': 'Report', 'Отчет': 'Report', 'Обработка': 'DataProcessor',
@@ -643,7 +643,7 @@ def main():
         'ОпределяемыйТип': 'DefinedType', 'НумераторДокументов': 'DocumentNumerator',
         'Последовательность': 'Sequence', 'Подсистема': 'Subsystem',
         'ЭлементСтиля': 'StyleItem', 'СервисИнтеграции': 'IntegrationService',
-        # Russian plural → English
+
         'Справочники': 'Catalog', 'Документы': 'Document', 'Перечисления': 'Enum',
         'Константы': 'Constant', 'Отчёты': 'Report', 'Отчеты': 'Report',
         'Обработки': 'DataProcessor', 'РегистрыСведений': 'InformationRegister',
@@ -680,7 +680,7 @@ def main():
     apply_pal_ns(format_version)
     xmlns_decl = XMLNS_DECL
 
-    # --- 3. Resolve defaults ---
+
     synonym = str(defn['synonym']) if defn.get('synonym') else split_camel_case(obj_name)
     comment = str(defn['comment']) if defn.get('comment') else ''
     include_help_in_contents = 'true'
@@ -689,7 +689,7 @@ def main():
     explanation = str(defn['explanation']) if defn.get('explanation') else ''
     picture = str(defn['picture']) if defn.get('picture') else ''
 
-    # Synonym: accept "objects" as alias for "content"
+
     if not defn.get('content') and defn.get('objects'):
         defn['content'] = defn['objects']
 
@@ -711,7 +711,7 @@ def main():
         for ch in defn['children']:
             children.append(str(ch))
 
-    # --- 3. Build XML ---
+
     uid = new_uuid()
     lines = []
 
@@ -720,27 +720,27 @@ def main():
     lines.append(f'\t<Subsystem uuid="{uid}">')
     lines.append('\t\t<Properties>')
 
-    # Name
+
     lines.append(f'\t\t\t<Name>{esc_xml_text(obj_name)}</Name>')
 
-    # Synonym
+
     emit_mltext(lines, '\t\t\t', 'Synonym', synonym)
 
-    # Comment
+
     if comment:
         lines.append(f'\t\t\t<Comment>{esc_xml_text(comment)}</Comment>')
     else:
         lines.append('\t\t\t<Comment/>')
 
-    # Boolean properties
+
     lines.append(f'\t\t\t<IncludeHelpInContents>{include_help_in_contents}</IncludeHelpInContents>')
     lines.append(f'\t\t\t<IncludeInCommandInterface>{include_in_ci}</IncludeInCommandInterface>')
     lines.append(f'\t\t\t<UseOneCommand>{use_one_command}</UseOneCommand>')
 
-    # Explanation
+
     emit_mltext(lines, '\t\t\t', 'Explanation', explanation)
 
-    # Picture
+
     if picture:
         lines.append('\t\t\t<Picture>')
         lines.append(f'\t\t\t\t<xr:Ref>{picture}</xr:Ref>')
@@ -749,7 +749,7 @@ def main():
     else:
         lines.append('\t\t\t<Picture/>')
 
-    # Content
+
     if len(content_items) > 0:
         lines.append('\t\t\t<Content>')
         for item in content_items:
@@ -760,7 +760,7 @@ def main():
 
     lines.append('\t\t</Properties>')
 
-    # ChildObjects
+
     if len(children) > 0:
         lines.append('\t\t<ChildObjects>')
         for ch in children:
@@ -772,11 +772,11 @@ def main():
     lines.append('\t</Subsystem>')
     lines.append('</MetaDataObject>')
 
-    # --- 4. Write files ---
+
     parent = args.Parent
 
     if parent:
-        # Nested subsystem
+
         if not os.path.isabs(parent):
             parent = os.path.join(os.getcwd(), parent)
         if not os.path.exists(parent):
@@ -786,19 +786,19 @@ def main():
         parent_base_name = os.path.splitext(os.path.basename(parent))[0]
         subs_dir = os.path.join(parent_dir, parent_base_name, 'Subsystems')
     else:
-        # Top-level subsystem
+
         subs_dir = os.path.join(output_dir, 'Subsystems')
 
     os.makedirs(subs_dir, exist_ok=True)
 
     target_xml = os.path.join(subs_dir, f'{obj_name}.xml')
 
-    # Write XML
+
     xml_content = '\r\n'.join(lines)
     write_utf8_bom(target_xml, xml_content)
     print(f"[OK] Created: {target_xml}")
 
-    # Create subdirectory and stub files for children if they exist
+
     if len(children) > 0:
         child_subs_dir = os.path.join(subs_dir, obj_name, 'Subsystems')
         if not os.path.exists(child_subs_dir):
@@ -814,7 +814,7 @@ def main():
                 write_child_subsystem_stub(child_xml, ch, format_version)
                 print(f"[OK] Created stub: {child_xml}")
 
-    # --- 5. Register in parent ---
+
     parent_xml_path = None
     parent_tag = 'Configuration'
     if parent:
@@ -838,7 +838,7 @@ def main():
     else:
         print("[INFO] No parent XML to register in")
 
-    # --- 6. Auto-validate ---
+
     if not args.NoValidate:
         script_dir = os.path.dirname(os.path.abspath(__file__))
         validate_script = os.path.normpath(os.path.join(script_dir, '..', '..', 'subsystem-validate', 'scripts', 'subsystem-validate.py'))
@@ -847,7 +847,7 @@ def main():
             print("--- Running subsystem-validate ---")
             subprocess.run([sys.executable, validate_script, "-SubsystemPath", target_xml])
 
-    # --- 7. Summary ---
+
     print()
     print("=== subsystem-compile summary ===")
     print(f"  Name:     {obj_name}")

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Поддельный `bsl-language-server analyze -s <src> -r json -o <out>` для тестов bsl-autocheck.
-// Строки с «ОШИБКА» → Error, «ПРЕДУПРЕЖДЕНИЕ» → Warning, «ЗАМЕТКА» → Information.
-// «SLEEP» в файле — зависнуть (с дочерним процессом-внуком, его PID пишется в FAKE_PIDS).
+
+
+
 import { readdirSync, statSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

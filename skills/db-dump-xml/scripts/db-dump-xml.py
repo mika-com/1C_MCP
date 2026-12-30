@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# db-dump-xml v1.24 — Dump 1C configuration to XML files
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import atexit
@@ -14,8 +14,8 @@ import subprocess
 import sys
 import tempfile
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -23,7 +23,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -65,7 +65,7 @@ def _find_project_v8path(args):
         d = parent
 
 
-# --- Additional platform arguments ---
+
 V8_OWNED_KEYS = [
     "DESIGNER", "ENTERPRISE", "CREATEINFOBASE", "CONFIG",
     "/F", "/S", "/N", "/P", "/Out", "/DisableStartupDialogs",
@@ -74,11 +74,11 @@ V8_OWNED_KEYS = [
     "/DumpConfigToFiles", "/LoadConfigFromFiles", "/UpdateDBCfg",
     "/DumpExternalDataProcessorOrReportToFiles", "/LoadExternalDataProcessorOrReportFromFiles",
 ]
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 V8_BATCH_KEYS = [
     "/CheckConfig", "/CheckModules", "/CheckCanApplyConfigurationExtensions",
     "/DumpDBCfgList", "/DeleteCfg", "/UpdateCfg", "/CompareCfg", "/MergeCfg",
@@ -94,10 +94,10 @@ V8_SECRET_KEYS = ["/P", "/UC", "/WSP", "/AWSP", "/ConfigurationRepositoryP"]
 IBCMD_SECRET_KEYS = ["--password", "--token", "--db-pwd"]
 
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.py (сопоставление по configSrc).
+
+
+
+
 def _sg_find_v8project(start_dir):
     d = start_dir
     for _ in range(20):
@@ -146,7 +146,7 @@ def apply_db_credentials(args):
     Значение пароля в вывод не попадает."""
     if not hasattr(args, 'Password') and not hasattr(args, 'UserName'):
         return args
-    # Снять окружающие кавычки до сопоставления с .v8-project.json (clean_path ещё впереди).
+
     for _attr in ('InfoBasePath', 'InfoBaseServer', 'InfoBaseRef'):
         _v = getattr(args, _attr, '') or ''
         if isinstance(_v, str):
@@ -191,8 +191,8 @@ def resolve_repository_settings(args):
     rec = None
     if db_rec:
         if args.Extension:
-            # У расширения СВОЁ хранилище со своим путём (проверено): выбирается парой
-            # /ConfigurationRepositoryF"<путь расширения>" + -Extension "<Имя>".
+
+
             for ext in db_rec.get("extensions") or []:
                 if (ext.get("name") or "").lower() == args.Extension.lower():
                     rec = ext.get("repository")
@@ -201,7 +201,7 @@ def resolve_repository_settings(args):
             rec = db_rec.get("repository")
     path = args.RepositoryPath or ((rec or {}).get("path") or None)
     user = args.RepositoryUser or ((rec or {}).get("user") or None)
-    # Пустой пароль = отсутствующий: 1С требует опускать ключ целиком, а не передавать пустое значение.
+
     pwd = args.RepositoryPassword or ((rec or {}).get("password") or None)
     return {
         "path": path.strip().strip('"') if path else None,
@@ -391,7 +391,7 @@ def resolve_v8path(v8path, args):
                 + glob.glob(r"C:\Program Files (x86)\1cv8\*\bin\1cv8.exe")
             )
         else:
-            # PY-only: PS-порт на *nix не исполняется, поэтому *nix-раскладки нет в .ps1.
+
             candidates = glob.glob("/opt/1cv8/*/1cv8")
         if candidates:
             v8path = max(candidates, key=_version_key)
@@ -400,7 +400,7 @@ def resolve_v8path(v8path, args):
             print("Error: 1C executable not found. Specify -V8Path")
             sys.exit(1)
     if os.path.isdir(v8path):
-        # PY-only: на *nix исполняемый называется "1cv8" (без .exe); ibcmd — только явным путём.
+
         exe = "1cv8.exe" if os.name == "nt" else "1cv8"
         v8path = os.path.join(v8path, exe)
     if not os.path.isfile(v8path):
@@ -482,19 +482,19 @@ def run_v8(v8path, arguments):
         cmd = '"' + v8path + '" ' + " ".join(arguments)
     else:
         def strip_framing_quotes(a):
-            # Кавычки, которыми мы обрамляем значения ради склейки на Windows, на POSIX
-            # становятся ЧАСТЬЮ значения. Проверено на darwin: путь с пробелом отдельным
-            # токеном даёт «Неопределена информационная база», а склеенный
-            # /ConfigurationRepositoryF"путь с пробелом" — «завершилось с ошибкой»;
-            # без кавычек обе формы работают.
+
+
+
+
+
             if len(a) > 1 and a[0] == '"' and a[-1] == '"':
-                return a[1:-1]                       # "значение" отдельным токеном
+                return a[1:-1]
             if a[0:1] == "/" and a[-1:] == '"' and '"' in a[:-1]:
                 i = a.index('"')
-                return a[:i] + a[i + 1:-1]           # /N"имя" -> /Nимя
-            return a                                 # File="…" не трогаем: там кавычки —
-                                                     # часть синтаксиса строки соединения,
-                                                     # и с ними на POSIX всё работает
+                return a[:i] + a[i + 1:-1]
+            return a
+
+
         cmd = [v8path] + [strip_framing_quotes(a) for a in arguments]
     r = subprocess.run(cmd, input=b"", capture_output=True)
     r.stdout = decode_platform_bytes(r.stdout)
@@ -615,11 +615,11 @@ def main():
     assert_infobase_exists(args.InfoBasePath)
     args.ConfigDir = clean_path(args.ConfigDir, "-ConfigDir")
 
-    # --- Resolve V8Path ---
+
     v8path = resolve_v8path(args.V8Path, args)
     engine = "ibcmd" if os.path.basename(v8path).lower().startswith("ibcmd") else "1cv8"
 
-    # --- Resolve additional arguments for the selected engine ---
+
     arg_hints = {
         "/F": "-InfoBasePath",
         "/S": "-InfoBaseServer + -InfoBaseRef",
@@ -631,7 +631,7 @@ def main():
     }
     extra_args = resolve_extra_args(engine, v8_extra, ibcmd_extra, arg_hints)
 
-    # --- Validate connection ---
+
     if engine == "ibcmd":
         if not args.InfoBasePath:
             print("Error: ibcmd supports file infobases only (use -InfoBasePath)")
@@ -640,9 +640,9 @@ def main():
         print("Error: specify -InfoBasePath or -InfoBaseServer + -InfoBaseRef")
         sys.exit(1)
 
-    # --- Validate Partial mode ---
-    # Список объектов приходит либо строкой, либо файлом: файл нужен, чтобы не перепечатывать
-    # то, что уже напечатал другой навык (например /db-repo update со списком полученных объектов).
+
+
+
     if args.ObjectsFile:
         if not os.path.exists(args.ObjectsFile):
             print("Error: -ObjectsFile not found: %s" % args.ObjectsFile)
@@ -652,11 +652,11 @@ def main():
                          if s.strip() and not s.strip().startswith("#")]
         inline = [s.strip() for s in args.Objects.split(",") if s.strip()]
         args.Objects = ",".join(inline + from_file)
-    # Перечислены объекты — операция частичная. Иначе список молча игнорировался бы: умолчание
-    # Changes выгружает «изменённое с прошлой выгрузки», а не то, что просили.
+
+
     if args.Objects:
         if args.Mode == "UpdateInfo":
-            # Не «шире/уже», а другая операция: обновление ConfigDumpInfo без выгрузки файлов.
+
             print("Error: -Mode UpdateInfo does not take an object list — it only refreshes "
                   "ConfigDumpInfo.xml")
             sys.exit(1)
@@ -670,11 +670,11 @@ def main():
         print("Error: -Objects or -ObjectsFile required for Partial mode")
         sys.exit(1)
 
-    # --- Changes: инкремент ведётся от файла версий прошлой выгрузки ---
-    # Без ConfigDumpInfo.xml платформа инкремент отвергает. Пустой каталог — первая выгрузка, она
-    # полная. Непустой без файла версий не трогаем: полная выгрузка перепишет его целиком, и это
-    # решение пользователя. У -AllExtensions файлы версий лежат в подкаталогах расширений — их
-    # проверяет платформа.
+
+
+
+
+
     if args.Mode == "Changes":
         if args.AllExtensions:
             first_dump = not dir_nonempty(args.ConfigDir)
@@ -689,19 +689,19 @@ def main():
             print("  -Mode Full выгрузит конфигурацию целиком поверх каталога.")
             sys.exit(1)
 
-    # --- Create output dir if needed ---
+
     if not os.path.exists(args.ConfigDir):
         os.makedirs(args.ConfigDir, exist_ok=True)
         print(f"Created output directory: {args.ConfigDir}")
 
-    # --- ibcmd branch (file infobase only; hierarchical Full/Changes) ---
+
     if engine == "ibcmd":
         if args.Format == "Plain":
             print("Error: ibcmd config export supports hierarchical format only (use -Format Hierarchical or 1cv8)")
             sys.exit(1)
-        # Полный экспорт ibcmd в непустой каталог отказывает («Каталог не пуст»), а конфигуратор
-        # пишет поверх. Чтобы движки вели себя одинаково, такой экспорт идёт во временный каталог
-        # и копируется поверх ConfigDir.
+
+
+
         if args.AllExtensions and args.Mode == "Changes":
             print("[note] ibcmd выгружает все расширения только полностью")
         overlay = (args.Mode != "Partial" and (args.AllExtensions or args.Mode == "Full")
@@ -712,8 +712,8 @@ def main():
             atexit.register(shutil.rmtree, export_tmp, ignore_errors=True)
             out_dir = os.path.join(export_tmp, "export")
         if args.Mode == "UpdateInfo":
-            # Раньше развилки по -AllExtensions: иначе вместо обновления файла версий ушла бы
-            # полная выгрузка всех расширений.
+
+
             print("Error: ibcmd config export does not support Mode UpdateInfo; use 1cv8")
             sys.exit(1)
         elif args.AllExtensions:
@@ -728,7 +728,7 @@ def main():
             arguments = ["infobase", "config", "export", f"--db-path={args.InfoBasePath}"]
             if args.Extension:
                 arguments.append(f"--extension={args.Extension}")
-            # Инкремент — --sync; без --force: при другой версии формата ibcmd честно отказывает.
+
             if args.Mode == "Changes":
                 arguments.append("--sync")
             arguments.append(out_dir)
@@ -767,12 +767,12 @@ def main():
             print_format_mismatch_hint((result.stdout or "") + (result.stderr or ""))
         sys.exit(exit_code)
 
-    # --- Temp dir ---
+
     temp_dir = os.path.join(tempfile.gettempdir(), f"db_dump_xml_{random.randint(0, 999999)}")
     os.makedirs(temp_dir, exist_ok=True)
 
     try:
-        # --- Build arguments ---
+
         arguments = ["DESIGNER"]
 
         if args.InfoBaseServer and args.InfoBaseRef:
@@ -785,8 +785,8 @@ def main():
         if args.Password:
             arguments.append(f'/P"{args.Password}"')
 
-        # База под хранилищем не примет НИ ОДНОЙ операции конфигуратора без этих реквизитов, а для
-        # базы вне хранилища они безвредны — поэтому подставляем всегда, когда они известны.
+
+
         repo = resolve_repository_settings(args)
         arguments.extend(repository_args(repo))
 
@@ -797,7 +797,7 @@ def main():
             print("Executing full configuration dump...")
         elif args.Mode == "Changes":
             print("Executing incremental configuration dump...")
-            # Без -force: с ним при другой версии формата платформа молча выгружает всё заново.
+
             arguments.append("-update")
         elif args.Mode == "Partial":
             print("Executing partial configuration dump...")
@@ -815,25 +815,25 @@ def main():
             print("Updating ConfigDumpInfo.xml...")
             arguments.append("-configDumpInfoOnly")
 
-        # --- Extensions ---
+
         if args.Extension:
             arguments += ["-Extension", f'"{args.Extension}"']
         elif args.AllExtensions:
             arguments.append("-AllExtensions")
 
-        # --- Output ---
+
         out_file = os.path.join(temp_dir, "dump_log.txt")
         arguments += ["/Out", f'"{out_file}"']
         arguments.append("/DisableStartupDialogs")
         arguments.extend(quote_if_needed(a) for a in extra_args)
 
-        # --- Execute ---
+
         print(f"Running: 1cv8.exe {_redact(' '.join(format_args_for_display(arguments, engine)), args.Password, args.UserName, repo['password'])}")
         result = run_v8(v8path, arguments)
         exit_code = result.returncode
 
-        # --- Result ---
-        # Postcondition: exit 0 with an empty output directory is a false success.
+
+
         out_missing = exit_code == 0 and not dir_nonempty(args.ConfigDir)
         if out_missing:
             exit_code = 1

@@ -1,5 +1,3 @@
-# form-edit v1.29 — Edit 1C managed form elements (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import contextlib
 import copy
@@ -14,8 +12,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -79,9 +77,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -104,7 +102,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -122,7 +120,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -135,12 +133,12 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -206,7 +204,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -311,7 +309,7 @@ def assert_edit_allowed(target_path, require):
         return
 
 
-# ── arg parsing ──────────────────────────────────────────────
+
 
 parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument("-FormPath", "-Path", required=True)
@@ -321,7 +319,7 @@ args = ci_parse_args(parser)
 form_path = args.FormPath
 json_path = args.JsonPath
 
-# ── namespaces ───────────────────────────────────────────────
+
 
 FORM_NS = "http://v8.1c.ru/8.3/xcf/logform"
 V8_NS = "http://v8.1c.ru/8.1/data/core"
@@ -330,7 +328,7 @@ NS = {
     "v8": V8_NS,
 }
 
-# Все пространства имён корня формы — эмиттер пишет xsi:type, ent:, style: и др.
+
 ALL_NS_DECL = (
     'xmlns="http://v8.1c.ru/8.3/xcf/logform"'
     ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -356,7 +354,7 @@ def local_name(node):
     return etree.QName(node.tag).localname
 
 
-# ── helpers ──────────────────────────────────────────────────
+
 
 
 if not os.path.exists(form_path):
@@ -377,11 +375,11 @@ except etree.XMLSyntaxError as e:
 
 root = tree.getroot()
 
-# ── 2. Load JSON ────────────────────────────────────────────
+
 
 defn = ci_json(parse_json_input(read_json_file(json_path), json_path))
 
-# ── 3. Form name + header ───────────────────────────────────
+
 
 form_name = os.path.splitext(os.path.basename(form_path))[0]
 parent_dir = os.path.dirname(resolved_form_path)
@@ -395,7 +393,7 @@ if parent_dir:
 print(f"=== form-edit: {form_name} ===")
 print()
 
-# ── 4. Scan max IDs per pool ────────────────────────────────
+
 
 next_elem_id = 0
 next_attr_id = 0
@@ -412,7 +410,7 @@ def _scan_id(node, attr="id"):
     return -1
 
 
-# Scan element IDs
+
 root_ci = root.find("f:ChildItems", NS)
 if root_ci is not None:
     for elem in root_ci.iter():
@@ -420,7 +418,7 @@ if root_ci is not None:
         if v > next_elem_id:
             next_elem_id = v
 
-# Командная панель формы: сама (id=-1) и её кнопки — из того же пула, что и элементы
+
 acb = root.find("f:AutoCommandBar", NS)
 if acb is not None:
     for elem in acb.iter():
@@ -428,7 +426,7 @@ if acb is not None:
         if v > next_elem_id:
             next_elem_id = v
 
-# Scan attribute IDs (including column IDs - same pool)
+
 for attr_el in root.findall("f:Attributes/f:Attribute", NS):
     v = _scan_id(attr_el)
     if v > next_attr_id:
@@ -438,7 +436,7 @@ for attr_el in root.findall("f:Attributes/f:Attribute", NS):
         if v > next_attr_id:
             next_attr_id = v
 
-# Scan command IDs
+
 for cmd_el in root.findall("f:Commands/f:Command", NS):
     v = _scan_id(cmd_el)
     if v > next_cmd_id:
@@ -448,7 +446,7 @@ next_elem_id += 1
 next_attr_id += 1
 next_cmd_id += 1
 
-# --- 4b. Auto-detect extension mode (BaseForm present) ---
+
 is_extension = False
 base_form = root.find("f:BaseForm", NS)
 if base_form is not None:
@@ -486,7 +484,7 @@ def new_id():
     """Id элемента — из пула элементов (у формы расширения — со сдвигом 1000000)."""
     return new_elem_id()
 
-# ── 5. Fragment helpers (StringBuilder + Emit-* from form-compile) ──
+
 
 xml_lines = []
 
@@ -495,7 +493,7 @@ def X(text):
     xml_lines.append(text)
 
 
-# --- Type emitter ---
+
 
 _FORM_TYPE_SYNONYMS = {
     "строка": "string", "число": "decimal", "булево": "boolean",
@@ -515,21 +513,21 @@ _FORM_TYPE_SYNONYMS = {
 }
 
 
-# Алиас на локальный словарь: тело resolve_type_str ниже — общая реализация,
-# одинаковая во всех навыках (реестр в tests/skills/check-inline-drift.mjs).
+
+
 TYPE_SYNONYMS = _FORM_TYPE_SYNONYMS
 
 
 def _assert_edit_unique(name, seen, ctx):
-    # Уникальность имён внутри JSON-определения (1С: своя коллекция — свой неймспейс).
-    # имена 1С регистронезависимы — как @{} в PS
+
+
     if name.lower() in seen:
         print(f"[ERROR] Duplicate {ctx} '{name}' in JSON definition — names must be unique in 1C form")
         sys.exit(1)
     seen.add(name.lower())
 
 
-# ── 5b. Эмиттер элементов — общий с form-compile (эталон там; копии держит check-inline-drift) ──
+
 
 QUERY_BASE_DIR = os.getcwd()
 
@@ -550,7 +548,7 @@ COMPARISON_TYPES = {
     'contains': 'Contains', 'notContains': 'NotContains',
     'beginsWith': 'BeginsWith', 'notBeginsWith': 'NotBeginsWith',
     'like': 'Like', 'notLike': 'NotLike',
-    'подобно': 'Like', 'неподобно': 'NotLike',  # рус. синоним
+    'подобно': 'Like', 'неподобно': 'NotLike',
     'filled': 'Filled', 'notFilled': 'NotFilled',
 }
 
@@ -567,7 +565,7 @@ _CALC_RESTRICT_MAP = {'noField': 'field', 'noFilter': 'condition', 'noCondition'
 
 _DCS_COMMON_NS = 'http://v8.1c.ru/8.1/data-composition-system/common'
 
-_seen_element_names = set()  # пул имён элементов (глобально по всей форме)
+_seen_element_names = set()
 
 EVENT_SUFFIX_MAP = {
     "OnChange": "\u041f\u0440\u0438\u0418\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0438",
@@ -656,36 +654,36 @@ KNOWN_KEYS = {
     "rowSelectionMode", "verticalLines", "horizontalLines",
     "rowPictureDataPath", "tableAutofill", "heightInTableRows",
     "multipleChoice", "searchOnInput", "shortcut",
-    # dynamic-list table block
+
     "defaultItem", "useAlternationRowColor", "fileDragMode", "autoRefresh",
     "autoRefreshPeriod", "choiceFoldersAndItems", "restoreCurrentRow", "showRoot",
     "allowRootChoice", "updateOnDataChange", "allowGettingCurrentRowURL",
     "userSettingsGroup", "rowsPicture",
-    # AutoCommandBar-маркер (autofill heuristic) на элементе/таблице
+
     "autoCmdBar",
-    # дополнения командной панели таблицы (тип-ключи + свойства)
+
     "searchString", "viewStatus", "searchControl", "source", "horizontalLocation", "additions",
-    # generic-скаляры (pass-through)
+
     "verticalAlign", "throughAlign", "enableContentChange", "pictureSize", "titleHeight",
     "childItemsWidth", "showLeftMargin", "cellHyperlink", "viewMode", "verticalScrollBar",
     "rowInputMode", "mask", "createButton", "fixingInTable", "verticalSpacing",
-    # InputField choice-скаляры
+
     "choiceListButton", "quickChoice", "autoChoiceIncomplete",
     "choiceForm", "choiceHistoryOnInput", "footerDataPath", "minValue", "maxValue",
-    # Button — пометка toggle-кнопки
+
     "checked",
-    # спец-поля (документ/датчик/диаграмма) — тип-ключи + типоспец. скаляры
+
     "spreadsheet", "html", "textDoc", "formattedDoc", "progressBar", "trackBar",
     "chart", "ganttChart", "graphicalSchema", "planner", "periodField", "dendrogram", "ganttTable",
     "showPercent", "largeStep", "markingStep", "step",
     "horizontalScrollBar", "viewScalingMode", "output", "selectionShowMode", "protection",
     "edit", "showGrid", "showGroups", "showHeaders", "showRowAndColumnNames", "showCellNames",
     "pointerType", "drawingSelectionShowMode", "warningOnEditRepresentation", "markingAppearance",
-    # report-form контекст (generic-скаляры элементов)
+
     "horizontalSpacing", "representationInContextMenu", "settingsNamedItemDetailedRepresentation",
-    # хвост: высота элемента списка / ширина выпадающего списка / картинка кнопки выбора / прозрачный пиксель
+
     "itemHeight", "dropListWidth", "choiceButtonPicture", "transparentPixel",
-    # хвост CI-форм: динамический заголовок / расширенное редактирование / высота таблицы
+
     "titleDataPath", "extendedEdit", "maxRowsCount", "autoMaxRowsCount", "heightControlVariant",
     "warningOnEdit", "nonselectedPictureText", "editTextUpdate", "footerText",
 }
@@ -731,7 +729,7 @@ ELEMENT_TYPE_SYNONYMS = {
     "Кнопка": "button",
     "Popup": "popup",
     "ВсплывающееМеню": "popup",
-    # дополнения командной панели таблицы — forgiving: XML-тег/Type/рус.имя → канон
+
     "SearchStringAddition": "searchString",
     "SearchStringRepresentation": "searchString",
     "строкаПоиска": "searchString",
@@ -745,7 +743,7 @@ ELEMENT_TYPE_SYNONYMS = {
     "SearchControl": "searchControl",
     "управлениеПоиском": "searchControl",
     "Управление поиском": "searchControl",
-    # Спец-поля (документ/датчик) — XML-имя/рус. → канон
+
     "SpreadSheetDocumentField": "spreadsheet",
     "ПолеТабличногоДокумента": "spreadsheet",
     "HTMLDocumentField": "html",
@@ -895,7 +893,7 @@ GENERIC_SCALARS = [
     ('CreateButton', 'createButton', 'bool'),
     ('FixingInTable', 'fixingInTable', 'value'),
     ('VerticalSpacing', 'verticalSpacing', 'value'),
-    # Spec-fields (document/gauge) - type-specific enum/bool scalars pass-through
+
     ('HorizontalScrollBar', 'horizontalScrollBar', 'value'),
     ('ViewScalingMode', 'viewScalingMode', 'value'),
     ('Output', 'output', 'value'),
@@ -912,22 +910,22 @@ GENERIC_SCALARS = [
     ('ShowRowAndColumnNames', 'showRowAndColumnNames', 'bool'),
     ('ShowCellNames', 'showCellNames', 'bool'),
     ('ShowPercent', 'showPercent', 'bool'),
-    # Report-form контекст: интервал группы / представление кнопки в контекстном меню / детальное представление настройки таблицы
+
     ('HorizontalSpacing', 'horizontalSpacing', 'value'),
     ('RepresentationInContextMenu', 'representationInContextMenu', 'value'),
     ('SettingsNamedItemDetailedRepresentation', 'settingsNamedItemDetailedRepresentation', 'bool'),
-    # Хвост: высота элемента списка (radio) / ширина выпадающего списка (input)
+
     ('ItemHeight', 'itemHeight', 'value'),
     ('DropListWidth', 'dropListWidth', 'value'),
-    # Хвост CI-форм: динамический заголовок (Page/Group) / расширенное ред. (input) / высота таблицы по строкам
+
     ('TitleDataPath', 'titleDataPath', 'value'),
     ('ExtendedEdit', 'extendedEdit', 'bool'),
     ('MaxRowsCount', 'maxRowsCount', 'value'),
     ('AutoMaxRowsCount', 'autoMaxRowsCount', 'bool'),
     ('HeightControlVariant', 'heightControlVariant', 'value'),
     ('EditTextUpdate', 'editTextUpdate', 'value'),
-    # Корпусный хвост: свёртка группы / форма попапа / авто-добавление / выделение отрицательных /
-    # нач. позиция списка / высота списка выбора / три состояния / прокрутка страницы при сжатии
+
+
     ('ControlRepresentation', 'controlRepresentation', 'value'),
     ('ShapeRepresentation', 'shapeRepresentation', 'value'),
     ('AutoAddIncomplete', 'autoAddIncomplete', 'bool'),
@@ -936,9 +934,9 @@ GENERIC_SCALARS = [
     ('ChoiceListHeight', 'choiceListHeight', 'value'),
     ('ThreeState', 'threeState', 'bool'),
     ('ScrollOnCompress', 'scrollOnCompress', 'bool'),
-    # Сочетание клавиш — общее свойство (команда — отдельный путь)
+
     ('Shortcut', 'shortcut', 'value'),
-    # Батч простых скаляров (input/radio/group/picDecoration/button; Table-специфичные — отдельно)
+
     ('IncompleteChoiceMode', 'incompleteChoiceMode', 'value'),
     ('EqualColumnsWidth', 'equalColumnsWidth', 'bool'),
     ('ChildrenAlign', 'childrenAlign', 'value'),
@@ -946,25 +944,25 @@ GENERIC_SCALARS = [
     ('Zoomable', 'zoomable', 'bool'),
     ('Shape', 'shape', 'value'),
     ('PictureLocation', 'pictureLocation', 'value'),
-    # Равная ширина элементов (check/radio) / высота заголовка пункта (radio)
+
     ('EqualItemsWidth', 'equalItemsWidth', 'bool'),
     ('ItemTitleHeight', 'itemTitleHeight', 'value'),
-    # Спец-режим ввода текста (input, моб.: Email/PhoneNumber/...) — листовой enum-скаляр
+
     ('SpecialTextInputMode', 'specialTextInputMode', 'value'),
-    # Ширина пункта (radio/check) / выбор нескольких значений из выпадающего (input)
+
     ('ItemWidth', 'itemWidth', 'value'),
     ('ShowCheckBoxesInDropList', 'showCheckBoxesInDropList', 'bool'),
     ('MultipleValueDataPath', 'multipleValueDataPath', 'value'),
     ('MultipleValuePresentDataPath', 'multipleValuePresentDataPath', 'value'),
-    # Режим авто-показа кнопок открытия/очистки (input, enum)
+
     ('AutoShowOpenButtonMode', 'autoShowOpenButtonMode', 'value'),
     ('AutoShowClearButtonMode', 'autoShowClearButtonMode', 'value'),
-    # Оформление/картинка множественного выбора (input, редко; цвета — текст-контент)
+
     ('MultipleValuesTextColor', 'multipleValuesTextColor', 'value'),
     ('MultipleValuesBackColor', 'multipleValuesBackColor', 'value'),
     ('MultipleValuePictureShape', 'multipleValuePictureShape', 'value'),
     ('MultipleValuePictureDataPath', 'multipleValuePictureDataPath', 'value'),
-    # Хвост листовых скаляров (по 1): автокоррекция / уникальность команды / пустое множ.значение / гориз.сжатие
+
     ('AutoCorrectionOnTextInput', 'autoCorrectionOnTextInput', 'value'),
     ('SpellCheckingOnTextInput', 'spellCheckingOnTextInput', 'value'),
     ('CommandUniqueness', 'commandUniqueness', 'bool'),
@@ -1040,7 +1038,7 @@ _FORM_TYPE_SYNONYMS = {
     "характеристика": "Characteristic",
     "любаяссылка": "AnyRef",
     "любаяссылкаиб": "AnyIBRef",
-    # Платформенные v8-типы (forgiving: англ. без префикса + рус.) → каноничный с префиксом v8:
+
     "standardperiod": "v8:StandardPeriod",
     "стандартныйпериод": "v8:StandardPeriod",
     "standardbeginningdate": "v8:StandardBeginningDate",
@@ -1749,26 +1747,26 @@ PROP_MAP = {
 FORM_ROOT_TAG_ORDER = 'Title Width Height WindowOpeningMode EnterKeyBehavior AutoSaveDataInSettings SaveDataInSettings SaveWindowSettings SettingsStorage AutoTitle AutoURL Group HorizontalAlign ChildItemsWidth VerticalAlign HorizontalSpacing VerticalSpacing AutoFillCheck Customizable Enabled ChildrenAlign CommandBarLocation VerticalScroll ScalingMode ConversationsRepresentation MobileDeviceCommandBarContent CommandSet AutoTime UsePostingMode RepostOnWrite ReportResult DetailsData ReportFormType ShowTitle ShowCloseButton GroupList CollapseItemsByImportanceVariant UseForFoldersAndItems VariantAppearance AutoShowState CustomSettingsFolder ReportResultViewMode ViewModeApplicationOnSetReportResult Scale AutoCommandBar Events ChildItems Attributes Commands Parameters CommandInterface BaseForm'
 
 def esc_xml(s):
-    # Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 
 def esc_xml_text(s):
-    # Экранирование ТЕКСТА элемента (<v8:content>, <Value>): только & < > .
-    # Кавычки/апострофы в тексте 1С не экранирует (пишет литерально) — &quot; ломал бы раундтрип.
+
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
 def di_attr(el):
-    # DisplayImportance — атрибут открывающего тега элемента (адаптивная важность). "" если нет.
+
     if isinstance(el, dict) and el.get('displayImportance'):
         return f' DisplayImportance="{esc_xml(str(el["displayImportance"]))}"'
     return ''
 
 
-# Базовая директория для @file-ссылок в query динсписка (устанавливается в main)
-# Без -JsonPath (режим по метаданным объекта) запросов во входе нет, но база пути должна
-# оставаться валидной — как и в PS-порте, где в этой ветке берётся текущий каталог.
+
+
+
 
 
 def resolve_text_from_file(val, base_dir):
@@ -1791,7 +1789,7 @@ def resolve_text_from_file(val, base_dir):
 
 
 def emit_ml_items(lines, indent, val):
-    # строка → один ru-элемент; объект {lang: text} → по элементу на язык
+
     if isinstance(val, dict):
         for k, v in val.items():
             lines.append(f"{indent}<v8:item>")
@@ -1816,7 +1814,7 @@ def emit_mltext(lines, indent, tag, text, xsi_type=None):
 
 
 def emit_us_presentation(lines, indent, tag, val):
-    # <dcsset:userSettingPresentation>: плоская строка → xsi:type="xs:string"; мультиязычный → v8:LocalStringType
+
     if val is None:
         return
     if isinstance(val, str):
@@ -1825,17 +1823,17 @@ def emit_us_presentation(lines, indent, tag, val):
         emit_mltext(lines, indent, tag, val, xsi_type='v8:LocalStringType')
 
 
-# Каноничные GUID пустых контейнеров ListSettings (умолчание платформы, ~90% форм).
+
 
 
 def new_uuid():
     return str(uuid.uuid4())
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Настройки компоновщика ListSettings: filter/order/conditionalAppearance.
-# Грамматика DSL и эмиссия dcsset скопированы из skd-compile (навыки автономны).
-# ─────────────────────────────────────────────────────────────────────────────
+
+
+
+
 
 
 def parse_filter_shorthand(s):
@@ -1873,7 +1871,7 @@ def parse_filter_shorthand(s):
                 result['value'] = (val_part == 'true')
                 result['valueType'] = 'xs:boolean'
             elif re.match(r'^\d{4}-\d{2}-\d{2}T', val_part):
-                # дата без valueType → emit_filter_item выведет StandardBeginningDate Custom (дефолт даты в фильтре)
+
                 result['value'] = val_part
             elif re.match(r'^\d+(\.\d+)?$', val_part):
                 result['value'] = val_part
@@ -1906,9 +1904,9 @@ def _value_type_for(v, explicit=None):
     return 'xs:string'
 
 
-# Значение типа v8:Type (напр. тип «Неопределено» = <prefix>:Undefined) ссылается на тип
-# платформы из namespace http://v8.1c.ru/8.2/data/types — платформа объявляет его ЛОКАЛЬНО
-# на теге значения (префикс авто: d6p1/d8p1/dN…). Без объявления QName битый.
+
+
+
 
 
 def _value_type_ns_attr(value_type, value):
@@ -1925,7 +1923,7 @@ def emit_filter_item(lines, item, indent):
         group_type = {'And': 'AndGroup', 'Or': 'OrGroup', 'Not': 'NotGroup'}.get(g, g + 'Group')
         lines.append(f'{indent}<dcsset:item xsi:type="dcsset:FilterItemGroup">')
         if item.get('use') is False:
-            lines.append(f'{indent}\t<dcsset:use>false</dcsset:use>')   # группа отключена (перед groupType)
+            lines.append(f'{indent}\t<dcsset:use>false</dcsset:use>')
         lines.append(f'{indent}\t<dcsset:groupType>{group_type}</dcsset:groupType>')
         if item.get('items'):
             for sub in item['items']:
@@ -1960,7 +1958,7 @@ def emit_filter_item(lines, item, indent):
     if item.get('use') is False:
         lines.append(f'{indent}\t<dcsset:use>false</dcsset:use>')
     lines.append(f'{indent}\t<dcsset:left xsi:type="dcscor:Field">{esc_xml_text(str(item.get("field", "")))}</dcsset:left>')
-    # Регистронезависимый лукап (зеркало PS): Like/LIKE/ПОДОБНО → канон; иначе — как есть
+
     comp_type = _COMPARISON_TYPES_CI.get(str(item.get('op')).lower())
     if not comp_type:
         comp_type = str(item.get('op'))
@@ -1981,9 +1979,9 @@ def emit_filter_item(lines, item, indent):
     elif val is not None and (
             re.search(r'Standard(Beginning|End)Date$', str(item.get('valueType') or '')) or
             (not item.get('valueType') and isinstance(val, str) and re.match(r'^\d{4}-\d{2}-\d{2}T', val))):
-        # Стандартная дата начала/окончания. Формы: объект {variant, date?} (Custom несёт <v8:date>);
-        # строка-вариант "BeginningOfThisDay" (именованный без даты); голая ISO-дата без valueType —
-        # шорткат для Custom+date (дата в фильтре почти всегда SBD Custom, корпус 268 vs 2 xs:dateTime).
+
+
+
         sd_type = re.sub(r'^v8:', '', str(item['valueType'])) if item.get('valueType') else 'StandardBeginningDate'
         if isinstance(val, dict):
             variant = str(val.get('variant', '')); date_v = val.get('date')
@@ -1997,8 +1995,8 @@ def emit_filter_item(lines, item, indent):
             lines.append(f'{indent}\t\t<v8:date>{esc_xml_text(str(date_v))}</v8:date>')
         lines.append(f'{indent}\t</dcsset:right>')
     elif str(val) == '_':
-        # "_" — маркер пустого значения: платформа эмитит пустой self-closing <dcsset:right>
-        # (напр. <dcsset:right xsi:type="dcscor:Field"/> — сравнение с незаданным полем).
+
+
         vt = str(item['valueType']) if item.get('valueType') else 'xs:string'
         lines.append(f'{indent}\t<dcsset:right xsi:type="{vt}"/>')
     elif val is not None:
@@ -2149,10 +2147,10 @@ def emit_appearance_value(lines, key, val, indent):
                     attr_parts.append(f'{attr_name}="{esc_xml(str(av))}"')
         lines.append(f'{indent}\t<dcscor:value xsi:type="v8ui:Font" {" ".join(attr_parts)}/>')
     elif is_dict and _has_key(inner_val, 'field'):
-        # Ссылка на поле (dcscor:Field) — значение параметра оформления = поле компоновки
+
         lines.append(f'{indent}\t<dcscor:value xsi:type="dcscor:Field">{esc_xml_text(str(_get(inner_val, "field")))}</dcscor:value>')
     elif is_dict:
-        # Локализуемый текст параметра оформления: платформа объявляет xsi:type на dcscor:value
+
         emit_mltext(lines, f'{indent}\t', 'dcscor:value', inner_val, xsi_type='v8:LocalStringType')
     else:
         actual_val = str(inner_val)
@@ -2172,8 +2170,8 @@ def emit_appearance_value(lines, key, val, indent):
         elif actual_val == 'true' or actual_val == 'false':
             lines.append(f'{indent}\t<dcscor:value xsi:type="xs:boolean">{actual_val}</dcscor:value>')
         elif key == 'Текст' or key == 'Заголовок' or key == 'Формат':
-            # Голая строка = плоский xs:string (нелокализованный литерал). Локализуемый → объект {ru,en}.
-            # Пустая строка → самозакрывающийся тег (как у платформы).
+
+
             if actual_val == '':
                 lines.append(f'{indent}\t<dcscor:value xsi:type="xs:string"/>')
             else:
@@ -2191,9 +2189,9 @@ def emit_appearance_value(lines, key, val, indent):
     lines.append(f'{indent}</dcscor:item>')
 
 
-# === Группировка строк динамического списка (DCS-структура ListSettings) ===
-# Линейная цепочка <dcsset:item StructureItemGroup> (каждый уровень = одно поле в groupItems;
-# вложенность — через дочерний <dcsset:item>). Плоская модель уровней (список всегда линеен).
+
+
+
 
 
 def get_list_grouping_value(s):
@@ -2204,7 +2202,7 @@ def get_list_grouping_value(s):
 
 
 def parse_list_grouping(grouping):
-    # Шорткат "A > B > C" → массив имён; массив строк/объектов → как есть.
+
     if not grouping:
         return []
     if isinstance(grouping, str):
@@ -2226,7 +2224,7 @@ def emit_group_item_field(lines, level, indent):
     lines.append(f'{indent}\t<dcsset:field>{esc_xml_text(field)}</dcsset:field>')
     lines.append(f'{indent}\t<dcsset:groupType>{esc_xml_text(gt)}</dcsset:groupType>')
     lines.append(f'{indent}\t<dcsset:periodAdditionType>{esc_xml_text(pat)}</dcsset:periodAdditionType>')
-    # Авто-детект: ISO-дата → xs:dateTime, иначе путь → dcscor:Field.
+
     pab_t = 'xs:dateTime' if re.match(r'^\d{4}-\d{2}-\d{2}T', pab) else 'dcscor:Field'
     pae_t = 'xs:dateTime' if re.match(r'^\d{4}-\d{2}-\d{2}T', pae) else 'dcscor:Field'
     lines.append(f'{indent}\t<dcsset:periodAdditionBegin xsi:type="{pab_t}">{esc_xml_text(pab)}</dcsset:periodAdditionBegin>')
@@ -2251,9 +2249,9 @@ def emit_list_grouping(lines, grouping, indent):
     emit_list_grouping_levels(lines, levels, 0, indent)
 
 
-# === Вычисляемые поля DataSet динамического списка (<CalculatedField>) ===
-# Зеркало skd calculatedFields: shorthand "Имя [Заголовок]: тип = Выражение #noField #noFilter
-# #noGroup #noOrder" или объект. Форм-специфика: dcssch:-теги + presentationExpression/orderExpression.
+
+
+
 
 
 def parse_calc_shorthand(s):
@@ -2333,8 +2331,8 @@ def emit_calc_fields(lines, calc_fields, indent):
         lines.append(f'{indent}</CalculatedField>')
 
 
-# Ограничения использования поля/вычисляемого поля (useRestriction / attributeUseRestriction).
-# Значение: объект {field?,condition?,group?,order?} | флаг-строка "#noField …" | массив.
+
+
 
 
 def parse_restrict(ur):
@@ -2390,7 +2388,7 @@ def emit_conditional_appearance(lines, items, indent, block_view_mode=None, bloc
             lines.append(f'{indent}\t\t</dcsset:appearance>')
         if ca.get('presentation'):
             if isinstance(ca['presentation'], dict):
-                # Мультиязык → LocalStringType (платформа объявляет тип у локализованного presentation)
+
                 lines.append(f'{indent}\t\t<dcsset:presentation xsi:type="v8:LocalStringType">')
                 emit_ml_items(lines, f'{indent}\t\t\t', ca['presentation'])
                 lines.append(f'{indent}\t\t</dcsset:presentation>')
@@ -2430,7 +2428,7 @@ def _ensure_unique(name, seen, kind):
     seen.add(name.lower())
 
 
-# --- Event handler name generator ---
+
 
 
 def normalize_panel_synonyms(el):
@@ -2444,11 +2442,11 @@ def normalize_panel_synonyms(el):
                 break
 
 
-# Maps Russian/English root of typed reference path to canonical English root
+
 
 
 def normalize_meta_type_ref(ref):
-    # "Справочник.Контрагенты" → "Catalog.Контрагенты"; уже англ — без изменений
+
     if not ref:
         return ref
     dot = ref.find('.')
@@ -2471,11 +2469,11 @@ def normalize_choice_value(value):
     if not s:
         return {"xsi_type": "xs:string", "text": ""}
 
-    # ISO datetime ("2020-01-01T00:00:00") → xs:dateTime
+
     if re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}', s):
         return {"xsi_type": "xs:dateTime", "text": s}
 
-    # Raw-ссылка по GUID (метаданные.значение) "GUID.GUID" → xr:DesignTimeRef (всегда ссылка, не строка)
+
     if re.fullmatch(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.[0-9a-fA-F]{8}-[0-9a-fA-F-]+', s):
         return {"xsi_type": "xr:DesignTimeRef", "text": s}
 
@@ -2493,7 +2491,7 @@ def normalize_choice_value(value):
             normalized = None
             if canon_root == "Enum":
                 if len(parts) == 3 and parts[2] == 'EmptyRef':
-                    # "Enum.X.EmptyRef" — пустая ссылка, НЕ значение перечисления (без .EnumValue.)
+
                     normalized = f"Enum.{type_name}.EmptyRef"
                 elif len(parts) == 3:
                     normalized = f"Enum.{type_name}.EnumValue.{parts[2]}"
@@ -2538,14 +2536,14 @@ def emit_choice_presentation(lines, pres, indent):
 
 
 def choice_value_tag(norm):
-    # <Value> для choiceList/choiceParameters: пустой текст → самозакрывающийся тег (зеркало платформы).
+
     if not norm["text"]:
         return f'<Value xsi:type="{norm["xsi_type"]}"/>'
     return f'<Value xsi:type="{norm["xsi_type"]}">{esc_xml_text(norm["text"])}</Value>'
 
 
 def emit_choice_list(lines, el, indent):
-    # <ChoiceList> — у RadioButtonField и InputField. Элемент: { value, presentation?/title? }.
+
     choice_list = el.get('choiceList') or []
     if not choice_list:
         return
@@ -2558,8 +2556,8 @@ def emit_choice_list(lines, el, indent):
         has_pres = any(k in item for k in ('presentation', 'представление', 'title'))
         pres_raw = item.get('presentation', item.get('представление', item.get('title')))
 
-        # valueType: явный xsi:type значения (системное перечисление ent:*, иной не-примитив) —
-        # переопределяет авто-детект (normalize_choice_value вывела бы xs:string).
+
+
         vt_raw = item.get('valueType')
         if vt_raw == 'nil':
             norm = {'xsi_type': None, 'text': None, 'nil': True}
@@ -2589,7 +2587,7 @@ def emit_choice_list(lines, el, indent):
 
 
 def get_el_prop(obj, names):
-    # Читает свойство из dict по списку синонимов (первый найденный, иначе None).
+
     if not isinstance(obj, dict):
         return None
     for n in names:
@@ -2599,7 +2597,7 @@ def get_el_prop(obj, names):
 
 
 def to_scalar_literal(s):
-    # Литерал shorthand → тип: true/false → bool, целое/дробное → число, иначе строка.
+
     t = str(s).strip()
     if t.lower() == 'true':
         return True
@@ -2613,7 +2611,7 @@ def to_scalar_literal(s):
 
 
 def from_choice_param_shorthand(s):
-    # "name=value" либо "name=v1, v2, …" (запятые → массив). → {name, value}.
+
     eq = s.find('=')
     if eq < 0:
         return {'name': s.strip()}
@@ -2625,7 +2623,7 @@ def from_choice_param_shorthand(s):
 
 
 def from_choice_param_link_shorthand(s):
-    # "name=dataPath" либо "name=dataPath:DontChange". → {name, dataPath, valueChange?}.
+
     eq = s.find('=')
     if eq < 0:
         return {'name': s.strip()}
@@ -2641,7 +2639,7 @@ def from_choice_param_link_shorthand(s):
 
 
 def from_type_link_shorthand(s):
-    # "dataPath" либо "dataPath#linkItem". → {dataPath, linkItem}.
+
     m = re.fullmatch(r'(.*)#(\d+)', str(s))
     if m:
         return {'dataPath': m.group(1).strip(), 'linkItem': int(m.group(2))}
@@ -2649,8 +2647,8 @@ def from_type_link_shorthand(s):
 
 
 def emit_choice_param_value(lines, value, indent):
-    # Внутреннее значение параметра выбора (FormChoiceListDesTimeValue): <Presentation/> + <Value>.
-    # Скаляр → один Value; массив → v8:FixedArray из вложенных FormChoiceListDesTimeValue.
+
+
     lines.append(f'{indent}<Presentation/>')
     if isinstance(value, (list, tuple)):
         lines.append(f'{indent}<Value xsi:type="v8:FixedArray">')
@@ -2667,8 +2665,8 @@ def emit_choice_param_value(lines, value, indent):
 
 
 def emit_choice_parameters(lines, el, indent):
-    # <ChoiceParameters> (параметры выбора поля ввода) — [{name, value}]. value через
-    # normalize_choice_value; массив значений → FixedArray. Рус. синонимы имя/значение.
+
+
     cp = el.get('choiceParameters') or []
     if not cp:
         return
@@ -2681,8 +2679,8 @@ def emit_choice_parameters(lines, el, indent):
         val = get_el_prop(item, ('value', 'значение'))
         name_s = '' if name is None else str(name)
         lines.append(f'{indent}\t<app:item name="{esc_xml(name_s)}">')
-        # Параметр выбора без значения → <app:value xsi:nil="true"/> (платформа, 13 в корпусе);
-        # со значением (в т.ч. пустой строкой) → FormChoiceListDesTimeValue.
+
+
         if not has_val:
             lines.append(f'{indent}\t\t<app:value xsi:nil="true"/>')
         else:
@@ -2694,8 +2692,8 @@ def emit_choice_parameters(lines, el, indent):
 
 
 def emit_choice_parameter_links(lines, el, indent):
-    # <ChoiceParameterLinks> (связи параметров выбора) — [{name, dataPath, valueChange?}].
-    # valueChange всегда эмитится, дефолт Clear; forgiving Clear/DontChange + рус. синонимы.
+
+
     cpl = el.get('choiceParameterLinks') or []
     if not cpl:
         return
@@ -2726,7 +2724,7 @@ def emit_choice_parameter_links(lines, el, indent):
 
 
 def emit_type_link(lines, el, indent):
-    # <TypeLink> (связь по типу) — {dataPath, linkItem}. linkItem дефолт 0.
+
     tl = el.get('typeLink')
     if not tl:
         return
@@ -2769,9 +2767,9 @@ def get_element_name(el, type_key):
     return str(el.get(type_key, ''))
 
 
-# Собрать упорядоченный список событий элемента (имя, обработчик) из DSL.
-# Основной формат: el['events'] = { Событие: ИмяОбработчика } (None/"" → авто-имя по конвенции).
-# Legacy (принимается ради совместимости): el['on'] (массив) + el['handlers'] (переопределение имён).
+
+
+
 
 
 def get_event_pairs(el, element_name):
@@ -2779,8 +2777,8 @@ def get_event_pairs(el, element_name):
     events = el.get('events')
     if events:
         for ev_name, val in events.items():
-            # Значение — имя обработчика; null — имя по шаблону; объект { handler, callType } или массив
-            # таких объектов (в расширении на одно событие вешают и Before, и After)
+
+
             for v in (val if isinstance(val, list) else [val]):
                 if isinstance(v, dict):
                     handler = '' if v.get('handler') is None else str(v.get('handler'))
@@ -2806,7 +2804,7 @@ def get_event_pairs(el, element_name):
     return pairs
 
 
-# Вид вызова обработчика в расширении: Before / After / Override (регистр не важен); пусто — не указан.
+
 
 
 def normalize_call_type(raw, element_name, event_name):
@@ -2819,7 +2817,7 @@ def normalize_call_type(raw, element_name, event_name):
     sys.exit(1)
 
 
-# Проверить, подключено ли событие к элементу (в любом из форматов).
+
 
 
 def emit_events(lines, el, element_name, indent, type_key):
@@ -2827,7 +2825,7 @@ def emit_events(lines, el, element_name, indent, type_key):
     if not pairs:
         return
 
-    # Validate event names
+
     if type_key and type_key in KNOWN_EVENTS:
         allowed = KNOWN_EVENTS[type_key]
         for ev_name, _, _ in pairs:
@@ -2841,8 +2839,8 @@ def emit_events(lines, el, element_name, indent, type_key):
     lines.append(f"{indent}</Events>")
 
 
-# Детектор «настоящей» inline-разметки (1С: <link>/<b>/<color>/… и </>). Должен быть
-# идентичен form-decompile/form-compile.ps1, иначе гибрид-раундтрип поедет.
+
+
 
 
 def _has_real_markup(text):
@@ -2853,14 +2851,14 @@ def _has_real_markup(text):
 
 
 def resolve_ml_formatted(val):
-    # {text, formatted} = явный override; строка/мапа → авто-детект formatted
+
     if isinstance(val, dict) and 'text' in val:
         return val['text'], bool(val.get('formatted'))
     return val, _has_real_markup(val)
 
 
-# ExtendedTooltip — это LabelDecoration: own-content (layout/оформление/флаги/hyperlink) ±текст.
-# Признак структурированной формы: объект с любым НЕ-текстовым ключом ({text,formatted}/{ru,en} → текст).
+
+
 
 
 def emit_companion_title(lines, content, indent):
@@ -2877,10 +2875,10 @@ def emit_companion(lines, tag, name, indent, content=None):
         lines.append(f'{indent}<{tag} name="{name}" id="{cid}"/>')
         return
     inner = f'{indent}\t'
-    # DI-Attr от собственного объекта компаньона (не от владельца) — зеркало ps1
+
     lines.append(f'{indent}<{tag} name="{name}" id="{cid}"{di_attr(content if isinstance(content, dict) else None)}>')
     if isinstance(content, dict) and any(k in content for k in COMPANION_STRUCT_KEYS):
-        # own-content ПЕРЕД Title (в корпусе layout-first 582 vs 10).
+
         emit_common_flags(lines, content, inner)
         if content.get('hyperlink') is True:
             lines.append(f'{inner}<Hyperlink>true</Hyperlink>')
@@ -2888,10 +2886,10 @@ def emit_companion(lines, tag, name, indent, content=None):
         emit_appearance(lines, content, inner, 'decoration')
         if 'text' in content:
             emit_companion_title(lines, content, inner)
-        # ToolTip компаньона (подсказка самой расширенной подсказки) — после Title (порядок схемы LabelDecoration)
+
         if content.get('tooltip'):
             emit_mltext(lines, inner, 'ToolTip', content['tooltip'])
-        # События компаньона (ExtendedTooltip = LabelDecoration: напр. URLProcessing у hyperlink-подсказки)
+
         emit_events(lines, content, name, inner, 'label')
     else:
         emit_companion_title(lines, content, inner)
@@ -2899,8 +2897,8 @@ def emit_companion(lines, tag, name, indent, content=None):
 
 
 def emit_companion_panel(lines, tag, name, indent, panel):
-    # Companion-командная-панель (ContextMenu/AutoCommandBar) с контентом: { autofill?, horizontalAlign?, children?[] }
-    # или массив = shorthand для { children }. Пусто/нет → self-closing.
+
+
     cid = new_id()
     autofill = None
     halign = None
@@ -2914,7 +2912,7 @@ def emit_companion_panel(lines, tag, name, indent, panel):
             halign = str(panel.get('horizontalAlign'))
         children = panel.get('children')
     has_children = bool(children) and len(children) > 0
-    # Платформа пишет <Autofill> только при false; true = дефолт (тег опускается).
+
     emit_af_false = (autofill is False)
     if not emit_af_false and not has_children and not halign:
         lines.append(f'{indent}<{tag} name="{name}" id="{cid}"/>')
@@ -2932,11 +2930,11 @@ def emit_companion_panel(lines, tag, name, indent, panel):
     lines.append(f'{indent}</{tag}>')
 
 
-# Дополнения командной панели таблицы: тип DSL → XML-тег + AdditionSource.Type + суффикс имени.
+
 
 
 def get_hlocation(el):
-    # HorizontalLocation: auto (дефолт, опускаем) / left / right; forgiving + рус.
+
     if not isinstance(el, dict):
         return None
     v = el.get('horizontalLocation')
@@ -2955,7 +2953,7 @@ def get_hlocation(el):
 
 
 def emit_addition_body(lines, props, source, src_type, add_name, indent):
-    # Тело дополнения: AdditionSource + свойства (как у поля) + companions. props может быть None.
+
     inner = f'{indent}\t'
     lines.append(f'{inner}<AdditionSource>')
     lines.append(f'{inner}\t<Item>{source}</Item>')
@@ -2979,7 +2977,7 @@ def emit_addition_body(lines, props, source, src_type, add_name, indent):
 
 
 def emit_addition(lines, el, name, eid, type_key, indent):
-    # Кастомное дополнение (тип-элемент в commandBar): source дефолтит в текущую таблицу.
+
     m = ADDITION_TYPE_MAP[type_key]
     source = el.get('source') or _current_table_name['name'] or ''
     lines.append(f'{indent}<{m["tag"]} name="{name}" id="{eid}"{di_attr(el)}>')
@@ -2988,7 +2986,7 @@ def emit_addition(lines, el, name, eid, type_key, indent):
 
 
 def emit_table_addition(lines, type_key, table_name, indent, override=None):
-    # Стандартное табличное дополнение (авто-генерация). override — объект отклонений из карты additions.
+
     m = ADDITION_TYPE_MAP[type_key]
     add_name = f'{table_name}{m["suffix"]}'
     aid = new_id()
@@ -2998,7 +2996,7 @@ def emit_table_addition(lines, type_key, table_name, indent, override=None):
 
 
 def get_addition_override(additions, type_key):
-    # Прочитать override-объект для типа из per-table карты additions (с синонимами).
+
     if not isinstance(additions, dict):
         return None
     for k in [type_key] + ADDITION_KEY_SYNONYMS[type_key]:
@@ -3007,10 +3005,10 @@ def get_addition_override(additions, type_key):
     return None
 
 
-# Role-adjustable boolean (xr:Common + 0..N xr:Value name="Role.X").
-# Единый механизм платформы: UserVisible (элементы), View/Edit (атрибуты), Use (команды/кнопки).
-# Значение DSL: скаляр bool → только <xr:Common>; объект { common, roles:{ Имя: bool } } → +пер-ролевые исключения.
-# Имя роли принимаем с/без префикса "Role." (forgiving); на выход всегда с префиксом.
+
+
+
+
 
 
 def emit_xr_flag(lines, tag, val, indent):
@@ -3021,15 +3019,15 @@ def emit_xr_flag(lines, tag, val, indent):
         lines.append(f"{indent}\t<xr:Common>{'true' if val else 'false'}</xr:Common>")
         lines.append(f"{indent}</{tag}>")
         return
-    # объектная форма { common, roles }
+
     common = bool(val.get('common')) if val.get('common') is not None else False
     lines.append(f"{indent}<{tag}>")
     lines.append(f"{indent}\t<xr:Common>{'true' if common else 'false'}</xr:Common>")
     roles = val.get('roles')
     if roles:
         for rname, rval in roles.items():
-            # Forgiving: имя без префикса, с "Role." или кириллическим "Роль." → нормализуем в "Role.".
-            # Роль по GUID (заимствованная/расширение — name="<guid>" без префикса) эмитим как есть.
+
+
             rn = re.sub(r'^(Role|Роль)\.', '', rname)
             if not re.match(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', rn):
                 rn = "Role." + rn
@@ -3048,7 +3046,7 @@ def emit_common_flags(lines, el, indent):
         lines.append(f"{indent}<ReadOnly>true</ReadOnly>")
 
 
-# Общие свойства элемента (любой тип, включая Button/cmdBar): default/skip/drag.
+
 
 
 def emit_common_element_props(lines, el, indent):
@@ -3057,23 +3055,23 @@ def emit_common_element_props(lines, el, indent):
     if 'skipOnInput' in el and el['skipOnInput'] is not None:
         siv = 'true' if el['skipOnInput'] is True else 'false'
         lines.append(f"{indent}<SkipOnInput>{siv}</SkipOnInput>")
-    # EnableStartDrag — фактическое значение (платформа эмитит и явный false, напр. SpreadSheet)
+
     if el.get('enableStartDrag') is not None:
         lines.append(f'{indent}<EnableStartDrag>{"true" if el["enableStartDrag"] else "false"}</EnableStartDrag>')
     if el.get('fileDragMode'):
         lines.append(f"{indent}<FileDragMode>{el['fileDragMode']}</FileDragMode>")
-    # Cell-свойства поля в таблице (общие для Input/Label/Picture/CheckBox): захват «как есть»
+
     for key, tag in (('showInHeader', 'ShowInHeader'), ('showInFooter', 'ShowInFooter'), ('autoCellHeight', 'AutoCellHeight')):
         if el.get(key) is not None:
             lines.append(f'{indent}<{tag}>{"true" if el[key] else "false"}</{tag}>')
-    # Динамический заголовок колонки-группы из данных (HeaderDataPath) — перед HeaderHorizontalAlign (порядок XSD)
+
     if el.get('headerDataPath'):
         lines.append(f"{indent}<HeaderDataPath>{esc_xml_text(str(el['headerDataPath']))}</HeaderDataPath>")
     if el.get('footerHorizontalAlign'):
         lines.append(f"{indent}<FooterHorizontalAlign>{el['footerHorizontalAlign']}</FooterHorizontalAlign>")
     if el.get('headerHorizontalAlign'):
         lines.append(f"{indent}<HeaderHorizontalAlign>{el['headerHorizontalAlign']}</HeaderHorizontalAlign>")
-    # Формат заголовка колонки-группы (ML-текст) — после HeaderHorizontalAlign (порядок XSD)
+
     if el.get('headerFormat'):
         emit_mltext(lines, indent, 'HeaderFormat', el['headerFormat'])
 
@@ -3146,11 +3144,11 @@ def emit_command_picture(lines, pic, elem_lt, indent):
     lines.append(f'{indent}</Picture>')
 
 
-# --- Оформление элемента: цвета / шрифты / граница (зеркало form-compile.ps1 Emit-Appearance) ---
-# Прямые свойства элемента (<TextColor>/<Font>/<Border> + header/footer у полей). Ключи англ.
-# camelCase 1:1 с тегами + приём рус. синонимов. Цвет — verbatim-строка (style:/web:/win:/#RRGGBB);
-# шрифт — строка-ref/объект-атрибуты; граница — строка-ref/
-# объект {width,style}. Порядок тегов — XSD (профиль по базовому типу).
+
+
+
+
+
 
 
 def get_appearance_value(el, canonical):
@@ -3196,8 +3194,8 @@ def emit_border_tag(lines, val, indent):
     lines.append(f'{indent}</Border>')
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Planner design-time <Settings xsi:type="pl:Planner"> — зеркало Emit-PlannerSettings (ps1).
+
+
 
 
 def _pl_get(o, k, default=None):
@@ -3413,9 +3411,9 @@ def emit_planner_settings(lines, pl, ind):
     lines.append(f'{ind}</Settings>')
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Chart design-time <Settings xsi:type="d4p1:Chart"> — генерик-эмиттер (зеркало
-# Build-ChartNode декомпилятора + Emit-ChartNode ps1).
+
+
+
 
 
 def emit_chart_node(lines, name, val, ind):
@@ -3492,7 +3490,7 @@ def emit_appearance(lines, el, indent, profile='field'):
             emit_border_tag(lines, val, indent)
 
 
-# Простые скаляры элемента (pass-through, зеркало $script:genericScalars). kind bool/value.
+
 
 
 def emit_generic_scalars(lines, el, indent):
@@ -3509,11 +3507,11 @@ def emit_generic_scalars(lines, el, indent):
 
 
 def emit_layout(lines, el, indent, skip_height=False, multi_line_default=False):
-    # Общие layout-свойства — применимы ко всем элементам. Порядок согласован
-    # с историческим выводом input/label, чтобы не сдвигать существующие снапшоты.
-    # skip_height: подавить <Height> (зарезервирован; Table теперь эмитит <Height> generic-ом + свой <HeightInTableRows>).
-    # multi_line_default: input без явного autoMaxWidth при multiLine → AutoMaxWidth=false.
-    # CommandSet (отключённые команды редактора) — общее свойство поля; в схеме рано (после TitleLocation).
+
+
+
+
+
     if el.get('excludedCommands') and len(el['excludedCommands']) > 0:
         lines.append(f'{indent}<CommandSet>')
         for cmd in el['excludedCommands']:
@@ -3564,17 +3562,17 @@ def title_from_name(name):
 
 
 def emit_title(lines, el, name, indent, auto=False):
-    # Нет ключа title → авто-вывод из имени (помощь модели).
-    # Явный title "" (или None) → подавить. Явный непустой → как есть.
+
+
     if 'title' in el:
         if el.get('title'):
             emit_mltext(lines, indent, 'Title', el['title'])
     elif auto and name:
         emit_mltext(lines, indent, 'Title', title_from_name(name))
-    # ToolTip элемента (всплывающая подсказка) — по схеме сразу после Title.
+
     if el.get('tooltip'):
         emit_mltext(lines, indent, 'ToolTip', el['tooltip'])
-    # ToolTipRepresentation — режим показа подсказки (None/Button/ShowBottom/…), после ToolTip.
+
     if el.get('tooltipRepresentation'):
         lines.append(f'{indent}<ToolTipRepresentation>{el["tooltipRepresentation"]}</ToolTipRepresentation>')
 
@@ -3584,8 +3582,8 @@ def map_title_loc(v):
 
 
 def emit_title_location(lines, el, indent, smart_default):
-    # Нет ключа → умный дефолт (Right/None), эмитится. "" → подавить (дефолт платформы).
-    # Значение → эмитить с маппингом регистра.
+
+
     if 'titleLocation' in el:
         if el.get('titleLocation'):
             lines.append(f"{indent}<TitleLocation>{map_title_loc(el['titleLocation'])}</TitleLocation>")
@@ -3593,31 +3591,31 @@ def emit_title_location(lines, el, indent, smart_default):
         lines.append(f"{indent}<TitleLocation>{smart_default}</TitleLocation>")
 
 
-# --- Type emitter ---
+
 
 
 def resolve_type_str(type_str):
     if not type_str:
         return type_str
-    # Прощающий ввод: ведущий префикс приходит копипастой из выгрузки. Без срезания он ломает
-    # поиск в словаре — русское имя типа остаётся непереведённым, и платформа отвечает
-    # «Неизвестное имя типа». cfg: снимаем всегда — он однозначно означает текущую конфигурацию.
-    # Сгенерированный dNpM: (в корпусе на этом URI встречаются d4p1, d5p1, d6p1 — имя префикса
-    # платформа выдаёт по порядку объявления) снимаем ТОЛЬКО у ссылочных типов, с точкой:
-    # сам по себе префикс многозначен — в формах d5p1:Chart, d5p1:TextDocument,
-    # d5p1:GeographicalSchema адресуют чужие пространства имён, и там он часть значения.
+
+
+
+
+
+
+
     if type_str.startswith('cfg:'):
         type_str = type_str[4:]
     elif '.' in type_str and re.match(r'^d\d+p\d+:', type_str):
         type_str = type_str[type_str.index(':') + 1:]
-    # Хвосты, которые дописывает вывод meta-info к множествам типов: суффикс обобщённого метатипа
-    # и счётчик состава. Копипаста строки оттуда — обычный путь, поэтому хвост снимаем молча.
-    # Срезаем ТОЛЬКО эти известные формы: круглые скобки заняты параметризованными типами
-    # (Число(15,2)), слепой срез скобок сломал бы их.
+
+
+
+
     type_str = re.sub(r'\s*\((?:все|all)\)\s*$', '', type_str, flags=re.IGNORECASE).strip()
     type_str = re.sub(r'\s*[—-]\s*(?:типов|types):\s*\d+\s*$', '', type_str, flags=re.IGNORECASE).strip()
     type_str = re.sub(r'\s*\((?:типов|types):\s*\d+\)\s*$', '', type_str, flags=re.IGNORECASE).strip()
-    # Параметризованные типы: Number(15,2), Строка(100)
+
     m = re.match(r'^([^(]+)\((.+)\)$', type_str)
     if m:
         base_name = m.group(1).strip()
@@ -3626,16 +3624,16 @@ def resolve_type_str(type_str):
         if resolved:
             return f'{resolved}({params})'
         return type_str
-    # Ссылочные типы: СправочникСсылка.Организации -> CatalogRef.Организации
+
     if '.' in type_str:
         dot_idx = type_str.index('.')
         prefix = type_str[:dot_idx]
-        suffix = type_str[dot_idx:]  # includes the dot
+        suffix = type_str[dot_idx:]
         resolved = TYPE_SYNONYMS.get(prefix.lower())
         if resolved:
             return f'{resolved}{suffix}'
         return type_str
-    # Простое имя
+
     resolved = TYPE_SYNONYMS.get(type_str.lower())
     if resolved:
         return resolved
@@ -3644,19 +3642,19 @@ def resolve_type_str(type_str):
 
 def emit_single_type(lines, type_str, indent):
     type_str = resolve_type_str(type_str)
-    # TypeId — тип, заданный глобальным стабильным GUID (<v8:TypeId>, не <v8:Type>). Платформа так
-    # сериализует типы, чьё имя в этом контексте недоступно (определяемые/характеристики). GUID
-    # глобально стабилен → эмитим verbatim (как роль-по-GUID). Маркер декомпилятора: 'typeid:GUID'.
+
+
+
     m = re.match(r'^typeid:([0-9a-fA-F-]{36})$', type_str)
     if m:
         lines.append(f'{indent}<v8:TypeId>{m.group(1)}</v8:TypeId>')
         return
-    # boolean
+
     if type_str == 'boolean':
         lines.append(f'{indent}<v8:Type>xs:boolean</v8:Type>')
         return
 
-    # string or string(N) or string(N,fixed) (AllowedLength: Variable дефолт / Fixed)
+
     m = re.match(r'^string(\((\d+)(\s*,\s*(fixed|variable))?\))?$', type_str, re.IGNORECASE)
     if m:
         length = m.group(2) if m.group(2) else '0'
@@ -3668,7 +3666,7 @@ def emit_single_type(lines, type_str, indent):
         lines.append(f'{indent}</v8:StringQualifiers>')
         return
 
-    # decimal(D,F) or decimal(D,F,nonneg)
+
     m = re.match(r'^decimal\((\d+),(\d+)(,nonneg)?\)$', type_str)
     if m:
         digits = m.group(1)
@@ -3682,7 +3680,7 @@ def emit_single_type(lines, type_str, indent):
         lines.append(f'{indent}</v8:NumberQualifiers>')
         return
 
-    # date / dateTime / time
+
     m = re.match(r'^(date|dateTime|time)$', type_str)
     if m:
         fractions_map = {'date': 'Date', 'dateTime': 'DateTime', 'time': 'Time'}
@@ -3693,30 +3691,30 @@ def emit_single_type(lines, type_str, indent):
         lines.append(f'{indent}</v8:DateQualifiers>')
         return
 
-    # V8 types
+
     if type_str in V8_TYPES:
         lines.append(f'{indent}<v8:Type>{V8_TYPES[type_str]}</v8:Type>')
         return
 
-    # UI types
+
     if type_str in UI_TYPES:
         lines.append(f'{indent}<v8:Type>{UI_TYPES[type_str]}</v8:Type>')
         return
 
-    # DCS types
+
     if type_str.startswith('DataComposition'):
         if type_str in DCS_MAP:
             lines.append(f'{indent}<v8:Type>{DCS_MAP[type_str]}</v8:Type>')
             return
 
-    # Голые конфигурационные типы (cfg: без .Имя): дин-список, набор констант, общий объект отчёта.
-    # Корпус (acc+erp 8.3.24): DynamicList 5205, ConstantsSet 103, ReportObject 10.
+
+
     if type_str in ('DynamicList', 'ConstantsSet', 'ReportObject'):
         lines.append(f'{indent}<v8:Type>cfg:{type_str}</v8:Type>')
         return
 
-    # TypeSet (набор типов) → <v8:TypeSet>: определяемый тип / характеристика (именованные)
-    # + «любая ссылка вида» (голый ref-вид без .Имя). Развязка с обычным типом — по наличию точки.
+
+
     if re.match(r'^(DefinedType|Characteristic)\.', type_str):
         lines.append(f'{indent}<v8:TypeSet>cfg:{type_str}</v8:TypeSet>')
         return
@@ -3724,15 +3722,15 @@ def emit_single_type(lines, type_str, indent):
         lines.append(f'{indent}<v8:TypeSet>cfg:{type_str}</v8:TypeSet>')
         return
 
-    # cfg: references
+
     if CFG_REF_PATTERN.match(type_str):
         lines.append(f'{indent}<v8:Type>cfg:{type_str}</v8:Type>')
         return
 
-    # Спец-типы платформы с собственным namespace (объявляется ЛОКАЛЬНО на <v8:Type>).
-    # Префикс d5p1 неоднозначен (5 разных URI), поэтому маппинг по полному значению типа.
-    # К таким типам привязаны спец-поля: mxl→SpreadSheetDocumentField, fd→FormattedDocumentField,
-    # d5p1:TextDocument→TextDocumentField, pdfdoc→PDF, pl→Planner, chart/geo/graphscheme/data-analysis.
+
+
+
+
     special_type_ns = {
         "mxl:SpreadsheetDocument": "http://v8.1c.ru/8.2/data/spreadsheet",
         "fd:FormattedDocument": "http://v8.1c.ru/8.2/data/formatted-document",
@@ -3751,10 +3749,10 @@ def emit_single_type(lines, type_str, indent):
         lines.append(f'{indent}<v8:Type xmlns:{pref}="{special_type_ns[type_str]}">{type_str}</v8:Type>')
         return
 
-    # Fallback with validation
+
     if type_str in KNOWN_INVALID_TYPES:
         raise ValueError(f"Invalid form attribute type '{type_str}': {KNOWN_INVALID_TYPES[type_str]}")
-    # Платформенный тип с префиксом (v8:/v8ui:/xs:/dcs*:) — verbatim (напр. v8:UUID, v8:StandardPeriod).
+
     if re.match(r'^(v8|v8ui|xs|ent|style|sys|web|win|dcs\w*):', type_str):
         lines.append(f'{indent}<v8:Type>{type_str}</v8:Type>')
     elif '.' in type_str:
@@ -3765,8 +3763,8 @@ def emit_single_type(lines, type_str, indent):
 
 
 def emit_type(lines, type_str, indent, tag="Type", tag_attrs=""):
-    # tag/tag_attrs — обёртка (по умолчанию <Type>); для valueType ValueList вызывается с
-    # tag="Settings", tag_attrs=' xsi:type="v8:TypeDescription"'.
+
+
     if not type_str:
         lines.append(f'{indent}<{tag}{tag_attrs}/>')
         return
@@ -3780,12 +3778,12 @@ def emit_type(lines, type_str, indent, tag="Type", tag_attrs=""):
     lines.append(f'{indent}</{tag}>')
 
 
-# --- Element emitters ---
+
 
 
 def normalize_element_type_synonyms(el):
-    # Silent synonyms: model often writes XML name or Russian (ПолеПереключателя/RadioButtonField → radio).
-    # commandBar/autoCommandBar/КоманднаяПанель → тип-элемент ТОЛЬКО при строковом значении (имя).
+
+
     for src, dst in ELEMENT_TYPE_SYNONYMS.items():
         if src in el and dst not in el:
             if src in STR_ONLY_TYPE_SYNONYMS and not isinstance(el[src], str):
@@ -3793,37 +3791,37 @@ def normalize_element_type_synonyms(el):
             el[dst] = el.pop(src)
 
 
-# --- Перечисления свойств формы (генерируется) ---
-# Значения свойств-перечислений элементов формы и корня (ключ «Тип.Свойство» или общий «Свойство»).
-# Источник — XSD xcf-logform 2.10–2.21, сверено с корпусом БП/ERP 8.3.24 (17036 форм, расхождений нет)
-# и загрузкой в 8.3.24. Перегенерировать: python debug/form-dsl-revision/gen_enum_table.py
+
+
+
+
 
 
 def normalize_enum_value(prop_name, value):
     valid = valid_enum_values.get(f"{obj_type}.{prop_name}") or valid_enum_values.get(prop_name)
-    # 1. Check alias dictionary — silent auto-correct. Словарь общий для всех свойств: у свойства со
-    # списком алиас берётся, только если его результат в списке (иначе «None» дало бы Nonperiodical везде)
+
+
     alias_key = next((k for k in enum_value_aliases if k.lower() == value.lower()), None)
     if alias_key is not None:
         aliased = enum_value_aliases[alias_key]
         if not valid or aliased in valid:
             return aliased
-    # 2. Case-insensitive match against valid values — silent. Список вида объекта — раньше общего.
+
     if valid:
         for v in valid:
             if v.lower() == value.lower():
                 return v
-        # 3. Known property, unknown value — error with hint
+
         print(f"Invalid value '{value}' for property '{prop_name}'. Valid values: {', '.join(valid)}", file=sys.stderr)
         sys.exit(1)
-    # 4. Unknown property — pass-through (no validation data)
+
     return value
 
-# Значения перечислений в выводе эмиттера — к каноническому виду (normalize_enum_value): простой тег
-# элемента формы известного типа или корня формы. Регистр и старые имена исправляются молча,
-# неизвестное значение — ошибка с перечнем допустимых. root_type — тип для тегов прямо под корнем
-# фрагмента (свойства формы во фрагменте form-edit). Значение-умолчание типа (enum_default_values) — тег
-# не пишется, как не пишет его платформа; keep_defaults оставляет такие теги (проба set в form-edit).
+
+
+
+
+
 
 
 def normalize_enum_tags(text, root_type='', keep_defaults=False):
@@ -3867,10 +3865,10 @@ def normalize_enum_tags(text, root_type='', keep_defaults=False):
     return out.replace('\n', '\r\n') if crlf else out
 
 
-# --- Канонический порядок дочерних тегов элемента ---
-# В каком порядке платформа пишет свойства и вложенные узлы элемента формы. Построено по корпусу
-# выгрузок (БП и ERP, 8.3.24, 17036 форм): для каждого типа элемента — граф «тег A раньше тега B»,
-# противоречий нет. Эмиттер пишет теги в этом порядке — иначе первая же выгрузка из базы их переставит.
+
+
+
+
 
 
 def get_child_rank(parent_tag, child_tag):
@@ -3897,7 +3895,7 @@ def _tag_block_end(lines, i, ind, name):
         while j < len(lines) and lines[j] != close:
             j += 1
         return j + 1
-    # многострочный текст — до строки, которая кончается закрывающим тегом
+
     j = i + 1
     while j < len(lines) and not lines[j - 1].endswith('</' + name + '>'):
         j += 1
@@ -3933,7 +3931,7 @@ def _sort_tag_blocks(lines, lo, hi, parent):
         return
     a, z = blocks[0][1], blocks[-1][2]
     if sum(e - s for _, s, e in blocks) != z - a:
-        return   # между детьми есть посторонние строки — не трогаем
+        return
     last = -1
     keyed = []
     for k, (name, s, e) in enumerate(blocks):
@@ -3953,14 +3951,14 @@ def _sort_tag_blocks(lines, lo, hi, parent):
 
 
 def emit_element(lines, el, indent, in_cmd_bar=False):
-    # Companion-панели (объект/массив-значение) → commandBar/contextMenu, до тип-синонимов.
+
     normalize_panel_synonyms(el)
 
-    # Синонимы типа (XML-имя, русское имя) → канонический ключ DSL
+
     normalize_element_type_synonyms(el)
 
-    # Синонимы ключей-свойств (русские имена 1С → канон. англ.). Case/space-insensitive.
-    # Канон побеждает: если задан и русский, и англ. ключ — англ. остаётся, русский отбрасываем.
+
+
     for p_name in list(el.keys()):
         norm = p_name.replace(' ', '').lower()
         canon = PROP_SYNONYMS.get(norm)
@@ -3979,9 +3977,9 @@ def emit_element(lines, el, indent, in_cmd_bar=False):
         print("WARNING: Unknown element type, skipping", file=sys.stderr)
         return
 
-    # Validate known keys (внутренние маркеры на _ пропускаем). Оформление (цвета/шрифты/граница)
-    # проверяем против самих структур appearance — канонические ключи + forgiving-синонимы, чтобы
-    # allowlist не дрейфовал при добавлении новых.
+
+
+
     for p_name in el.keys():
         if p_name.startswith('_'):
             continue
@@ -4037,7 +4035,7 @@ def emit_element(lines, el, indent, in_cmd_bar=False):
 
 
 def _warn_unrecognized(key, raw, valid, owner):
-    # drop-on-miss enum: значение не распознано → тег не эмитится. Громко, чтобы автор увидел потерю.
+
     print(f"[WARN] Unrecognized {key} '{raw}' on '{owner}'. Valid values: {', '.join(valid)}. Value ignored.")
 
 
@@ -4047,14 +4045,14 @@ def emit_group(lines, el, name, eid, indent):
 
     emit_title(lines, el, name, inner)
 
-    # Group orientation
-    # Group orientation (направление). Legacy: group:'collapsible' = Vertical + behavior collapsible.
+
+
     group_val = str(el.get('group', '')).lower()
     orientation_map = {
         'horizontal': 'Horizontal',
         'vertical': 'Vertical',
         'alwayshorizontal': 'AlwaysHorizontal',
-        'alwaysvertical': 'Vertical',  # старое написание; у группы такого значения нет
+        'alwaysvertical': 'Vertical',
         'horizontalifpossible': 'HorizontalIfPossible',
         'collapsible': 'Vertical',
     }
@@ -4064,18 +4062,18 @@ def emit_group(lines, el, name, eid, indent):
     elif group_val:
         _warn_unrecognized('group orientation', el.get('group'), ('vertical', 'horizontalIfPossible', 'alwaysHorizontal'), name)
 
-    # Behavior: ключ behavior (usual/collapsible/popup) → <Behavior>; отсутствие = Авто (не эмитим).
+
     behavior_val = str(el['behavior']).lower() if el.get('behavior') else ('collapsible' if group_val == 'collapsible' else None)
     bmap = {'usual': 'Usual', 'collapsible': 'Collapsible', 'popup': 'PopUp'}
     if behavior_val and behavior_val in bmap:
         lines.append(f'{inner}<Behavior>{bmap[behavior_val]}</Behavior>')
     elif el.get('behavior') and behavior_val not in bmap:
         _warn_unrecognized('behavior', el.get('behavior'), ('collapsible', 'popup'), name)
-    # Collapsed — у Collapsible и PopUp (не привязано к одному behavior)
+
     if el.get('collapsed') is True:
         lines.append(f'{inner}<Collapsed>true</Collapsed>')
 
-    # Representation
+
     if el.get('representation'):
         repr_map = {
             'none': 'None',
@@ -4086,23 +4084,23 @@ def emit_group(lines, el, name, eid, indent):
         repr_val = repr_map.get(str(el['representation']), str(el['representation']))
         lines.append(f'{inner}<Representation>{repr_val}</Representation>')
 
-    # Использование текущей строки группы (после Representation, порядок XSD)
+
     if el.get('currentRowUse'):
         lines.append(f'{inner}<CurrentRowUse>{el["currentRowUse"]}</CurrentRowUse>')
 
-    # ShowTitle
-    # ShowTitle=true — умолчание платформы (в корпусе только false): пишем лишь false
+
+
     if el.get('showTitle') is not None and not el['showTitle']:
         lines.append(f'{inner}<ShowTitle>false</ShowTitle>')
-    # Заголовок свёрнутого представления (collapsible/popup) — мультиязычный текст
+
     if el.get('collapsedTitle'):
         emit_mltext(lines, inner, 'CollapsedRepresentationTitle', el['collapsedTitle'])
 
-    # United
+
     if el.get('united') is False:
         lines.append(f'{inner}<United>false</United>')
 
-    # Формат значения пути к данным заголовка (<Format>; парный к titleDataPath группы)
+
     if el.get('format'):
         emit_mltext(lines, inner, 'Format', el['format'])
     if el.get('editFormat'):
@@ -4111,13 +4109,13 @@ def emit_group(lines, el, name, eid, indent):
     emit_common_flags(lines, el, inner)
     emit_layout(lines, el, inner)
 
-    # Оформление (цвета/шрифты/граница) — перед компаньоном
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companion: ExtendedTooltip
+
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
-    # Children
+
     if el.get('children') and len(el['children']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for child in el['children']:
@@ -4145,18 +4143,18 @@ def emit_column_group(lines, el, name, eid, indent):
     elif group_val:
         _warn_unrecognized('columnGroup orientation', el.get('columnGroup'), ('vertical', 'horizontal', 'inCell'), name)
 
-    # ShowTitle=true — умолчание платформы (в корпусе только false): пишем лишь false
+
     if el.get('showTitle') is not None and not el['showTitle']:
         lines.append(f'{inner}<ShowTitle>false</ShowTitle>')
-    # showInHeader эмитится общим emit_common_element_props (через emit_layout)
+
 
     emit_common_flags(lines, el, inner)
     emit_layout(lines, el, inner)
 
-    # Картинка заголовка колонки-группы (после ShowInHeader/Layout, перед оформлением — порядок XSD)
+
     emit_column_pics(lines, el, inner)
 
-    # Оформление (цвета/шрифты/граница) — перед компаньоном
+
     emit_appearance(lines, el, inner, 'field')
 
     emit_companion(lines, 'ExtendedTooltip', f'{name}РасширеннаяПодсказка', inner, el.get('extendedTooltip'))
@@ -4188,11 +4186,11 @@ def emit_input(lines, el, name, eid, indent):
         lines.append(f'{inner}<MultiLine>{"true" if el["multiLine"] else "false"}</MultiLine>')
     if el.get('passwordMode') is not None:
         lines.append(f'{inner}<PasswordMode>{"true" if el["passwordMode"] else "false"}</PasswordMode>')
-    # ChoiceButton — захват «как есть» (платформа эмитит явное значение; ref-поля выводят сама,
-    # декомпилятор фиксирует факт. значение). Нет ключа → не эмитим (не додумываем по событию).
+
+
     if el.get('choiceButton') is not None:
         lines.append(f'{inner}<ChoiceButton>{"true" if el["choiceButton"] else "false"}</ChoiceButton>')
-    # Кнопки поля ввода — захват «как есть» (платформа эмитит явное значение, в т.ч. false)
+
     if el.get('clearButton') is not None:
         lines.append(f'{inner}<ClearButton>{"true" if el["clearButton"] else "false"}</ClearButton>')
     if el.get('spinButton') is not None:
@@ -4208,24 +4206,24 @@ def emit_input(lines, el, name, eid, indent):
     emit_column_pics(lines, el, inner)
     if el.get('textEdit') is False:
         lines.append(f'{inner}<TextEdit>false</TextEdit>')
-    # InputField-специфичные скаляры (захват «как есть»: платформа эмитит явное не-дефолтное значение)
+
     for key, tag in (('wrap', 'Wrap'), ('openButton', 'OpenButton'), ('listChoiceMode', 'ListChoiceMode'),
                      ('extendedEditMultipleValues', 'ExtendedEditMultipleValues'), ('chooseType', 'ChooseType'),
                      ('quickChoice', 'QuickChoice'), ('autoChoiceIncomplete', 'AutoChoiceIncomplete')):
         if el.get(key) is not None:
             lines.append(f'{inner}<{tag}>{"true" if el[key] else "false"}</{tag}>')
-    # Ограничение доступных типов (поле на составном типе): домен типов + явный набор.
-    # availableTypes — формат типа реквизита (§type); emit_type сам разбирает мультитип "a | b".
+
+
     if el.get('typeDomainEnabled') is not None:
         lines.append(f'{inner}<TypeDomainEnabled>{"true" if el["typeDomainEnabled"] else "false"}</TypeDomainEnabled>')
     if el.get('availableTypes'):
         emit_type(lines, el['availableTypes'], inner, tag='AvailableTypes')
-    # InputField-специфичные value-скаляры
+
     for key, tag in (('choiceForm', 'ChoiceForm'), ('choiceHistoryOnInput', 'ChoiceHistoryOnInput'),
                      ('choiceFoldersAndItems', 'ChoiceFoldersAndItems'), ('footerDataPath', 'FooterDataPath')):
         if el.get(key):
             lines.append(f'{inner}<{tag}>{esc_xml_text(str(el[key]))}</{tag}>')
-    # MinValue/MaxValue — типизированное. JSON-число → xs:decimal, строка → xs:string (тип сохранён декомпилятором).
+
     for key, tag in (('minValue', 'MinValue'), ('maxValue', 'MaxValue')):
         if el.get(key) is not None:
             mvt = 'xs:string' if isinstance(el[key], str) else 'xs:decimal'
@@ -4242,7 +4240,7 @@ def emit_input(lines, el, name, eid, indent):
     if el.get('footerText') is not None:
         emit_mltext(lines, inner, 'FooterText', el['footerText'])
 
-    # Формат / формат редактирования (LocalStringType — строка или {ru,en})
+
     if el.get('format'):
         emit_mltext(lines, inner, 'Format', el['format'])
     if el.get('editFormat'):
@@ -4250,15 +4248,15 @@ def emit_input(lines, el, name, eid, indent):
 
     emit_choice_list(lines, el, inner)
 
-    # Связи по типу / связи параметров выбора / параметры выбора
+
     emit_type_link(lines, el, inner)
     emit_choice_parameter_links(lines, el, inner)
     emit_choice_parameters(lines, el, inner)
 
-    # Оформление (цвета/шрифты/граница) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4280,7 +4278,7 @@ def emit_check(lines, el, name, eid, indent):
     if el.get('editMode'):
         lines.append(f'{inner}<EditMode>{el["editMode"]}</EditMode>')
     emit_column_pics(lines, el, inner)
-    # CheckBoxType: нет ключа → умный дефолт Auto; "" → подавить; значение → маппинг
+
     _cbt_map = {'auto': 'Auto', 'checkbox': 'CheckBox', 'switcher': 'Switcher', 'tumbler': 'Tumbler'}
     if 'checkBoxType' in el:
         if el.get('checkBoxType'):
@@ -4294,22 +4292,22 @@ def emit_check(lines, el, name, eid, indent):
 
     if el.get('warningOnEdit') is not None:
         emit_mltext(lines, inner, 'WarningOnEdit', el['warningOnEdit'])
-    # FooterDataPath / FooterText — общие cell-свойства колонки (как у input/labelField)
+
     if el.get('footerDataPath'):
         lines.append(f'{inner}<FooterDataPath>{esc_xml_text(str(el["footerDataPath"]))}</FooterDataPath>')
     if el.get('footerText') is not None:
         emit_mltext(lines, inner, 'FooterText', el['footerText'])
 
-    # Формат / формат редактирования (LocalStringType — строка или {ru,en})
+
     if el.get('format'):
         emit_mltext(lines, inner, 'Format', el['format'])
     if el.get('editFormat'):
         emit_mltext(lines, inner, 'EditFormat', el['editFormat'])
 
-    # Оформление (цвета/шрифты/граница) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4345,7 +4343,7 @@ def emit_radio_button_field(lines, el, name, eid, indent):
     if el.get('warningOnEdit') is not None:
         emit_mltext(lines, inner, 'WarningOnEdit', el['warningOnEdit'])
 
-    # Оформление (цвета/шрифты/граница) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
     emit_companion_panel(lines, 'ContextMenu', f'{name}КонтекстноеМеню', inner, el.get('contextMenu'))
@@ -4356,8 +4354,8 @@ def emit_radio_button_field(lines, el, name, eid, indent):
     lines.append(f'{indent}</RadioButtonField>')
 
 
-# Заголовок декорации (Label/Picture): formatted-aware <Title> через единую ML-text форму
-# (reuse resolve_ml_formatted, как у extendedTooltip). Sibling-ключ formatted — back-compat override.
+
+
 
 
 def emit_decoration_title(lines, el, name, indent, auto=False):
@@ -4380,8 +4378,8 @@ def emit_label(lines, el, name, eid, indent):
     lines.append(f'{indent}<LabelDecoration name="{name}" id="{eid}"{di_attr(el)}>')
     inner = f'{indent}\t'
 
-    # Порядок как у платформы: own-content (флаги/hyperlink/layout/оформление) ПЕРЕД Title
-    # (корпус layout-first 16970 vs 44 — заодно убирает шум атрибуции харнесса на многострочном Title).
+
+
     emit_common_flags(lines, el, inner)
     if el.get('hyperlink') is True:
         lines.append(f'{inner}<Hyperlink>true</Hyperlink>')
@@ -4390,7 +4388,7 @@ def emit_label(lines, el, name, eid, indent):
 
     emit_decoration_title(lines, el, name, inner, auto=True)
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4413,14 +4411,14 @@ def emit_label_field(lines, el, name, eid, indent):
         lines.append(f'{inner}<TitleLocation>{map_title_loc(el["titleLocation"])}</TitleLocation>')
     if el.get('editMode'):
         lines.append(f'{inner}<EditMode>{el["editMode"]}</EditMode>')
-    # FooterDataPath — путь данных подвала колонки (общий cell-prop, как у input); после EditMode
+
     if el.get('footerDataPath'):
         lines.append(f'{inner}<FooterDataPath>{esc_xml_text(str(el["footerDataPath"]))}</FooterDataPath>')
-    # PasswordMode на LabelField — платформа эмитит явный false (редко); факт. значение
+
     if el.get('passwordMode') is not None:
         lines.append(f'{inner}<PasswordMode>{"true" if el["passwordMode"] else "false"}</PasswordMode>')
     emit_column_pics(lines, el, inner)
-    # ВНИМАНИЕ: у LabelField платформенный тег <Hiperlink> (опечатка 1С), не <Hyperlink>.
+
     if el.get('hyperlink') is True:
         lines.append(f'{inner}<Hiperlink>true</Hiperlink>')
     emit_layout(lines, el, inner)
@@ -4430,16 +4428,16 @@ def emit_label_field(lines, el, name, eid, indent):
     if el.get('footerText') is not None:
         emit_mltext(lines, inner, 'FooterText', el['footerText'])
 
-    # Формат / формат редактирования (LocalStringType — строка или {ru,en})
+
     if el.get('format'):
         emit_mltext(lines, inner, 'Format', el['format'])
     if el.get('editFormat'):
         emit_mltext(lines, inner, 'EditFormat', el['editFormat'])
 
-    # Оформление (цвета/шрифты/граница + header/footer) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4448,12 +4446,12 @@ def emit_label_field(lines, el, name, eid, indent):
     lines.append(f'{indent}</LabelField>')
 
 
-# Блок свойств таблицы, привязанной к динамическому списку (Group A defaults + B/C).
+
 
 
 def emit_dynlist_table_block(lines, el, indent):
-    # (useAlternationRowColor — общее свойство таблицы, эмитится в emit_table)
-    # Group A (гарант. блок): дефолт + override
+
+
     ar = 'true' if el.get('autoRefresh') is True else 'false'
     lines.append(f'{indent}<AutoRefresh>{ar}</AutoRefresh>')
     arp = el['autoRefreshPeriod'] if el.get('autoRefreshPeriod') is not None else 60
@@ -4481,7 +4479,7 @@ def emit_dynlist_table_block(lines, el, indent):
 
 
 def emit_table(lines, el, name, eid, indent):
-    _current_table_name['name'] = name   # дефолт source для кастомных дополнений в commandBar
+    _current_table_name['name'] = name
     lines.append(f'{indent}<Table name="{name}" id="{eid}"{di_attr(el)}>')
     inner = f'{indent}\t'
 
@@ -4495,18 +4493,18 @@ def emit_table(lines, el, name, eid, indent):
         lines.append(f'{inner}<Representation>{el["representation"]}</Representation>')
     if el.get('titleLocation'):
         lines.append(f'{inner}<TitleLocation>{map_title_loc(el["titleLocation"])}</TitleLocation>')
-    # ChangeRowSet/Order — явное значение (в т.ч. false: платформа пишет его на ValueTable)
+
     if 'changeRowSet' in el and el['changeRowSet'] is not None:
         lines.append(f'{inner}<ChangeRowSet>{"true" if el["changeRowSet"] is True else "false"}</ChangeRowSet>')
     if 'changeRowOrder' in el and el['changeRowOrder'] is not None:
         lines.append(f'{inner}<ChangeRowOrder>{"true" if el["changeRowOrder"] is True else "false"}</ChangeRowOrder>')
     if el.get('autoInsertNewRow') is True:
         lines.append(f'{inner}<AutoInsertNewRow>true</AutoInsertNewRow>')
-    # RowFilter — nil-плейсхолдер (ключ присутствует → эмитим)
+
     if 'rowFilter' in el:
         lines.append(f'{inner}<RowFilter xsi:nil="true"/>')
-    # Высота в строках (<HeightInTableRows>) — отдельное свойство от <Height> (высота элемента,
-    # эмитится generic-ом emit_layout ниже). Таблица может нести оба (237 в корпусе).
+
+
     if el.get('heightInTableRows'):
         lines.append(f'{inner}<HeightInTableRows>{el["heightInTableRows"]}</HeightInTableRows>')
     if el.get('header') is False:
@@ -4521,7 +4519,7 @@ def emit_table(lines, el, name, eid, indent):
 
     if el.get('choiceMode') is True:
         lines.append(f'{inner}<ChoiceMode>true</ChoiceMode>')
-    # Скаляры таблицы (захват «как есть»). Autofill — СВОЁ свойство таблицы (≠ AutoCommandBar autofill = tableAutofill).
+
     if el.get('autofill') is not None:
         lines.append(f'{inner}<Autofill>{"true" if el["autofill"] else "false"}</Autofill>')
     if el.get('multipleChoice') is True:
@@ -4530,7 +4528,7 @@ def emit_table(lines, el, name, eid, indent):
         lines.append(f'{inner}<SearchOnInput>{el["searchOnInput"]}</SearchOnInput>')
     if el.get('markIncomplete') is not None:
         lines.append(f'{inner}<AutoMarkIncomplete>{"true" if el["markIncomplete"] else "false"}</AutoMarkIncomplete>')
-    # Высота шапки/подвала в строках (pass-through; 1С толерантна к порядку детей Table)
+
     if el.get('headerHeight') is not None:
         lines.append(f'{inner}<HeaderHeight>{el["headerHeight"]}</HeaderHeight>')
     if el.get('footerHeight') is not None:
@@ -4551,15 +4549,15 @@ def emit_table(lines, el, name, eid, indent):
         lines.append(f'{inner}<EnableDrag>{"true" if el["enableDrag"] else "false"}</EnableDrag>')
     if el.get('rowPictureDataPath'):
         lines.append(f'{inner}<RowPictureDataPath>{el["rowPictureDataPath"]}</RowPictureDataPath>')
-    # RowsPicture — та же конвенция, что ValuesPicture (дефолт LoadTransparent=false; abs/TransparentPixel)
+
     emit_picture_ref(lines, el.get('rowsPicture'), 'RowsPicture', inner)
-    # Использование текущей строки таблицы (pass-through; в корпусе соседствует с блоком дин-списка)
+
     if el.get('currentRowUse'):
         lines.append(f'{inner}<CurrentRowUse>{el["currentRowUse"]}</CurrentRowUse>')
-    # Запрос обновления дин-списка (pass-through; в корпусе всегда PullFromTop)
+
     if el.get('refreshRequest'):
         lines.append(f'{inner}<RefreshRequest>{el["refreshRequest"]}</RefreshRequest>')
-    # Блок свойств дин-список-таблицы (помечена эвристикой)
+
     if el.get('_dynList'):
         emit_dynlist_table_block(lines, el, inner)
     if el.get('viewStatusLocation'):
@@ -4568,14 +4566,14 @@ def emit_table(lines, el, name, eid, indent):
         lines.append(f'{inner}<SearchControlLocation>{el["searchControlLocation"]}</SearchControlLocation>')
     emit_layout(lines, el, inner)
 
-    # CommandSet таблицы эмитится через emit_layout (общий механизм поля)
 
-    # Оформление (цвета/граница таблицы) — перед компаньонами
+
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
-    # AutoCommandBar — with optional Autofill control
+
     if el.get('commandBar') is not None:
         emit_companion_panel(lines, 'AutoCommandBar', f'{name}\u041a\u043e\u043c\u0430\u043d\u0434\u043d\u0430\u044f\u041f\u0430\u043d\u0435\u043b\u044c', inner, el.get('commandBar'))
     elif el.get('tableAutofill') is not None:
@@ -4593,7 +4591,7 @@ def emit_table(lines, el, name, eid, indent):
     emit_table_addition(lines, 'viewStatus',    name, inner, get_addition_override(adds, 'viewStatus'))
     emit_table_addition(lines, 'searchControl', name, inner, get_addition_override(adds, 'searchControl'))
 
-    # Columns
+
     if el.get('columns') and len(el['columns']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for col in el['columns']:
@@ -4613,22 +4611,22 @@ def emit_pages(lines, el, name, eid, indent):
 
     if el.get('pagesRepresentation'):
         lines.append(f'{inner}<PagesRepresentation>{el["pagesRepresentation"]}</PagesRepresentation>')
-    # \u0418\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u0435 \u0442\u0435\u043a\u0443\u0449\u0435\u0439 \u0441\u0442\u0440\u043e\u043a\u0438 (\u043f\u043e\u0441\u043b\u0435 PagesRepresentation, \u043f\u043e\u0440\u044f\u0434\u043e\u043a XSD)
+
     if el.get('currentRowUse'):
         lines.append(f'{inner}<CurrentRowUse>{el["currentRowUse"]}</CurrentRowUse>')
 
     emit_common_flags(lines, el, inner)
     emit_layout(lines, el, inner)
 
-    # \u041e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 (\u0446\u0432\u0435\u0442\u0430/\u0448\u0440\u0438\u0444\u0442\u044b/\u0433\u0440\u0430\u043d\u0438\u0446\u0430) \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0430 \u0433\u0440\u0443\u043f\u043f\u044b \u0441\u0442\u0440\u0430\u043d\u0438\u0446 \u2014 TitleFont/TitleTextColor/\u2026 (\u043a\u0430\u043a \u0443 Page)
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companion
+
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
     emit_events(lines, el, name, inner, 'pages')
 
-    # Children (pages)
+
     if el.get('children') and len(el['children']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for child in el['children']:
@@ -4645,8 +4643,8 @@ def emit_page(lines, el, name, eid, indent):
     emit_title(lines, el, name, inner, auto=True)
     emit_common_flags(lines, el, inner)
 
-    # Картинка страницы (иконка вкладки): после Title/флагов, перед Group (порядок XSD).
-    # Конвенция как у ValuesPicture (дефолт LoadTransparent=false): скаляр-Ref/'abs:X' или объект.
+
+
     emit_picture_ref(lines, el.get('picture'), 'Picture', inner)
 
     if el.get('group'):
@@ -4654,7 +4652,7 @@ def emit_page(lines, el, name, eid, indent):
             'horizontal': 'Horizontal',
             'vertical': 'Vertical',
             'alwayshorizontal': 'AlwaysHorizontal',
-            'alwaysvertical': 'Vertical',  # старое написание; у страницы такого значения нет
+            'alwaysvertical': 'Vertical',
             'horizontalifpossible': 'HorizontalIfPossible',
         }
         orientation = orientation_map.get(str(el['group']).lower())
@@ -4662,23 +4660,23 @@ def emit_page(lines, el, name, eid, indent):
             lines.append(f'{inner}<Group>{orientation}</Group>')
         else:
             _warn_unrecognized('page group orientation', el['group'], ('vertical', 'horizontalIfPossible', 'alwaysHorizontal'), name)
-    # ShowTitle=true — умолчание платформы (в корпусе только false): пишем лишь false
+
     if el.get('showTitle') is not None and not el['showTitle']:
         lines.append(f'{inner}<ShowTitle>false</ShowTitle>')
-    # Формат значения пути к данным заголовка (<Format>; парный к titleDataPath страницы)
+
     if el.get('format'):
         emit_mltext(lines, inner, 'Format', el['format'])
     if el.get('editFormat'):
         emit_mltext(lines, inner, 'EditFormat', el['editFormat'])
     emit_layout(lines, el, inner)
 
-    # \u041e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b (BackColor / TitleTextColor / TitleFont) \u2014 \u043f\u043e\u0441\u043b\u0435 ShowTitle, \u043f\u0435\u0440\u0435\u0434 \u043a\u043e\u043c\u043f\u0430\u043d\u044c\u043e\u043d\u043e\u043c
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companion
+
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
-    # Children
+
     if el.get('children') and len(el['children']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for child in el['children']:
@@ -4691,12 +4689,12 @@ def emit_page(lines, el, name, eid, indent):
 def emit_button(lines, el, name, eid, indent, in_cmd_bar=False):
     lines.append(f'{indent}<Button name="{name}" id="{eid}"{di_attr(el)}>')
     inner = f'{indent}\t'
-    # (общие свойства — через emit_layout ниже; отдельный вызов был бы двойной эмиссией)
 
-    # Type — context-aware. Inside command bars (cmdBar/autoCmdBar/popup) only
-    # CommandBarButton/CommandBarHyperlink are valid; UsualButton/Hyperlink would be ignored.
-    # Forgiving resolver: any "ordinary button" hint resolves to UsualButton/CommandBarButton,
-    # any "hyperlink" hint resolves to Hyperlink/CommandBarHyperlink — depending on context.
+
+
+
+
+
     btn_type = None
     if el.get('type'):
         raw = str(el['type'])
@@ -4727,10 +4725,10 @@ def emit_button(lines, el, name, eid, indent, in_cmd_bar=False):
     if btn_type:
         lines.append(f'{inner}<Type>{btn_type}</Type>')
 
-    # CommandName
+
     if el.get('command'):
         lines.append(f'{inner}<CommandName>Form.Command.{el["command"]}</CommandName>')
-    # commandName — глобальная команда «как есть» (CommonCommand.X, Catalog.X.Command.Y …), без обёртки Form.
+
     if el.get('commandName') and not el.get('command'):
         lines.append(f'{inner}<CommandName>{el["commandName"]}</CommandName>')
     if el.get('stdCommand'):
@@ -4740,8 +4738,8 @@ def emit_button(lines, el, name, eid, indent, in_cmd_bar=False):
             lines.append(f'{inner}<CommandName>Form.Item.{m.group(1)}.StandardCommand.{m.group(2)}</CommandName>')
         else:
             lines.append(f'{inner}<CommandName>Form.StandardCommand.{sc}</CommandName>')
-    # Parameter команды (после CommandName): строка → xr:MDObjectRef (объект метаданных);
-    # объект {type} → v8:TypeDescription (грамматика типа). Forgiving-синоним 'параметр'.
+
+
     btn_param = el.get('parameter')
     if btn_param is None:
         btn_param = el.get('параметр')
@@ -4750,7 +4748,7 @@ def emit_button(lines, el, name, eid, indent, in_cmd_bar=False):
             emit_type(lines, str(btn_param['type']), inner, tag='Parameter', tag_attrs=' xsi:type="v8:TypeDescription"')
         else:
             lines.append(f'{inner}<Parameter xsi:type="xr:MDObjectRef">{esc_xml_text(str(btn_param))}</Parameter>')
-    # DataPath — привязка команды кнопки к контексту (Объект.Ref, Items.X.CurrentData.Поле)
+
     if el.get('path'):
         lines.append(f'{inner}<DataPath>{el["path"]}</DataPath>')
 
@@ -4759,12 +4757,12 @@ def emit_button(lines, el, name, eid, indent, in_cmd_bar=False):
 
     if el.get('defaultButton') is True:
         lines.append(f'{inner}<DefaultButton>true</DefaultButton>')
-    # Check (пометка toggle-кнопки командной панели) — платформа эмитит только true.
-    # Ключ 'checked' (не 'check': 'check' — тип-ключ CheckBoxField, был бы конфликт диспетчера типов)
+
+
     if el.get('checked') is True:
         lines.append(f'{inner}<Check>true</Check>')
 
-    # Picture
+
     emit_command_picture(lines, el.get('picture'), el.get('loadTransparent'), inner)
 
     if el.get('representation'):
@@ -4774,10 +4772,10 @@ def emit_button(lines, el, name, eid, indent, in_cmd_bar=False):
         lines.append(f'{inner}<LocationInCommandBar>{el["locationInCommandBar"]}</LocationInCommandBar>')
     emit_layout(lines, el, inner)
 
-    # Оформление (цвета/шрифт/граница) — перед компаньоном (профиль кнопки)
+
     emit_appearance(lines, el, inner, 'button')
 
-    # Companion
+
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
     emit_events(lines, el, name, inner, 'button')
@@ -4790,13 +4788,13 @@ def emit_picture_decoration(lines, el, name, eid, indent):
     inner = f'{indent}\t'
 
     emit_decoration_title(lines, el, name, inner)
-    # Текст при невыбранной картинке (NonselectedPictureText) — после Title (порядок корпуса)
+
     if el.get('nonselectedPictureText') is not None:
         emit_mltext(lines, inner, 'NonselectedPictureText', el['nonselectedPictureText'])
     emit_common_flags(lines, el, inner)
 
-    # Источник картинки — ТОЛЬКО src (ключ 'picture' = тип/имя элемента, не источник).
-    # Префикс "abs:" → встроенная картинка <xr:Abs>; иначе именованная/стилевая <xr:Ref>.
+
+
     if el.get('src'):
         src_str = str(el['src'])
         lt = 'true' if el.get('loadTransparent') is True else 'false'
@@ -4814,14 +4812,14 @@ def emit_picture_decoration(lines, el, name, eid, indent):
     if el.get('hyperlink') is True:
         lines.append(f'{inner}<Hyperlink>true</Hyperlink>')
     emit_layout(lines, el, inner)
-    # EnableDrag — фактическое значение (декорация-картинка перетаскиваема; декомпилятор ловит generic-ом)
+
     if el.get('enableDrag') is not None:
         lines.append(f'{inner}<EnableDrag>{"true" if el["enableDrag"] else "false"}</EnableDrag>')
 
-    # Оформление (цвета/шрифт/граница) — профиль декорации (1С толерантна к порядку appearance)
+
     emit_appearance(lines, el, inner, 'decoration')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4849,27 +4847,27 @@ def emit_picture_field(lines, el, name, eid, indent):
         lines.append(f'{inner}<Hyperlink>true</Hyperlink>')
 
     emit_layout(lines, el, inner)
-    # EnableDrag — фактическое значение (поле картинки перетаскиваемо; декомпилятор ловит generic-ом)
+
     if el.get('enableDrag') is not None:
         lines.append(f'{inner}<EnableDrag>{"true" if el["enableDrag"] else "false"}</EnableDrag>')
 
-    # FooterDataPath / FooterText — общие cell-свойства колонки (как у input/labelField)
+
     if el.get('footerDataPath'):
         lines.append(f'{inner}<FooterDataPath>{esc_xml_text(str(el["footerDataPath"]))}</FooterDataPath>')
     if el.get('footerText') is not None:
         emit_mltext(lines, inner, 'FooterText', el['footerText'])
 
-    # ValuesPicture — picture (collection) used to render the field's value.
-    # Required for a Boolean-bound PictureField to actually show an icon.
-    # Скаляр (Ref) или объект {src, loadTransparent}; LoadTransparent эмитится всегда.
+
+
+
     emit_picture_ref(lines, el.get('valuesPicture'), 'ValuesPicture', inner)
     if el.get('nonselectedPictureText') is not None:
         emit_mltext(lines, inner, 'NonselectedPictureText', el['nonselectedPictureText'])
 
-    # Оформление (цвета/шрифты/граница) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4879,9 +4877,9 @@ def emit_picture_field(lines, el, name, eid, indent):
 
 
 def emit_simple_field(lines, el, name, eid, indent, xml_tag, type_key):
-    # Спец-поля "документ/датчик" (SpreadSheet/HTML/Text/Formatted/ProgressBar/TrackBar):
-    # единый скелет поля. Типоспец. enum/bool скаляры — через generic (emit_layout);
-    # числовые скаляры датчиков (min/max/шаги) — без xsi:type; enableDrag — фактическое значение.
+
+
+
     lines.append(f'{indent}<{xml_tag} name="{name}" id="{eid}"{di_attr(el)}>')
     inner = f'{indent}\t'
 
@@ -4896,19 +4894,19 @@ def emit_simple_field(lines, el, name, eid, indent, xml_tag, type_key):
 
     emit_layout(lines, el, inner)
 
-    # EnableDrag — фактическое значение (SpreadSheet; платформа эмитит явный false). enableStartDrag — через emit_layout.
+
     if el.get('enableDrag') is not None:
         lines.append(f'{inner}<EnableDrag>{"true" if el["enableDrag"] else "false"}</EnableDrag>')
 
-    # Датчики (ProgressBar/TrackBar) — числовые скаляры (без xsi:type)
+
     for key, tag in (('minValue', 'MinValue'), ('maxValue', 'MaxValue'), ('largeStep', 'LargeStep'), ('markingStep', 'MarkingStep'), ('step', 'Step')):
         if el.get(key) is not None:
             lines.append(f'{inner}<{tag}>{el[key]}</{tag}>')
 
-    # Оформление (цвета/шрифты/граница) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}КонтекстноеМеню', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}РасширеннаяПодсказка', inner, el.get('extendedTooltip'))
 
@@ -4918,7 +4916,7 @@ def emit_simple_field(lines, el, name, eid, indent, xml_tag, type_key):
 
 
 def emit_gantt_chart(lines, el, name, eid, indent):
-    # GanttChartField — скелет поля + вложенная <Table> (полноценная таблица, через emit_element).
+
     lines.append(f'{indent}<GanttChartField name="{name}" id="{eid}"{di_attr(el)}>')
     inner = f'{indent}\t'
     if el.get('path'):
@@ -4931,7 +4929,7 @@ def emit_gantt_chart(lines, el, name, eid, indent):
     emit_appearance(lines, el, inner, 'field')
     emit_companion_panel(lines, 'ContextMenu', f'{name}КонтекстноеМеню', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}РасширеннаяПодсказка', inner, el.get('extendedTooltip'))
-    # Вложенная таблица диаграммы Ганта (стандартный Table — переиспользуем emit_element)
+
     if el.get('ganttTable'):
         emit_element(lines, el['ganttTable'], inner)
     emit_events(lines, el, name, inner, 'ganttChart')
@@ -4954,7 +4952,7 @@ def emit_calendar(lines, el, name, eid, indent):
 
     emit_layout(lines, el, inner)
 
-    # Календарно-специфичные свойства (порядок схемы: после layout, до companions)
+
     if el.get('selectionMode'):
         lines.append(f'{inner}<SelectionMode>{el["selectionMode"]}</SelectionMode>')
     if el.get('showCurrentDate') is not None:
@@ -4966,10 +4964,10 @@ def emit_calendar(lines, el, name, eid, indent):
     if el.get('showMonthsPanel') is not None:
         lines.append(f'{inner}<ShowMonthsPanel>{"true" if el["showMonthsPanel"] else "false"}</ShowMonthsPanel>')
 
-    # Оформление (цвета/шрифты/граница) — перед компаньонами
+
     emit_appearance(lines, el, inner, 'field')
 
-    # Companions
+
     emit_companion_panel(lines, 'ContextMenu', f'{name}\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u043d\u043e\u0435\u041c\u0435\u043d\u044e', inner, el.get('contextMenu'))
     emit_companion(lines, 'ExtendedTooltip', f'{name}\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f\u041f\u043e\u0434\u0441\u043a\u0430\u0437\u043a\u0430', inner, el.get('extendedTooltip'))
 
@@ -4990,7 +4988,7 @@ def emit_command_bar(lines, el, name, eid, indent):
     if el.get('autofill') is True:
         lines.append(f'{inner}<Autofill>true</Autofill>')
 
-    # CommandBar хранит HorizontalLocation фактически (включая Auto); ≠ дополнениям (Auto=скип)
+
     if el.get('horizontalLocation'):
         _hlv = {'auto': 'Auto', 'left': 'Left', 'right': 'Right', 'center': 'Center'}.get(str(el['horizontalLocation']).lower(), str(el['horizontalLocation']))
         lines.append(f'{inner}<HorizontalLocation>{_hlv}</HorizontalLocation>')
@@ -4999,7 +4997,7 @@ def emit_command_bar(lines, el, name, eid, indent):
     emit_layout(lines, el, inner)
     emit_companion(lines, 'ExtendedTooltip', f'{name}РасширеннаяПодсказка', inner, el.get('extendedTooltip'))
 
-    # Children
+
     if el.get('children') and len(el['children']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for child in el['children']:
@@ -5016,7 +5014,7 @@ def emit_popup(lines, el, name, eid, indent):
     emit_title(lines, el, name, inner, auto=True)
     emit_common_flags(lines, el, inner)
 
-    # Источник команд попапа (после Title/ToolTip, перед компаньоном) — как у ButtonGroup/CommandBar
+
     if el.get('commandSource'):
         lines.append(f'{inner}<CommandSource>{el["commandSource"]}</CommandSource>')
 
@@ -5026,12 +5024,12 @@ def emit_popup(lines, el, name, eid, indent):
         lines.append(f'{inner}<Representation>{el["representation"]}</Representation>')
     emit_layout(lines, el, inner)
 
-    # Оформление попапа (TitleTextColor / TitleFont) — перед компаньоном
+
     emit_appearance(lines, el, inner, 'field')
 
     emit_companion(lines, 'ExtendedTooltip', f'{name}РасширеннаяПодсказка', inner, el.get('extendedTooltip'))
 
-    # Children
+
     if el.get('children') and len(el['children']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for child in el['children']:
@@ -5056,10 +5054,10 @@ def emit_button_group(lines, el, name, eid, indent):
     emit_common_flags(lines, el, inner)
     emit_layout(lines, el, inner)
 
-    # Companion: ExtendedTooltip
+
     emit_companion(lines, 'ExtendedTooltip', f'{name}РасширеннаяПодсказка', inner, el.get('extendedTooltip'))
 
-    # Children (кнопки в контексте командной панели)
+
     if el.get('children') and len(el['children']) > 0:
         lines.append(f'{inner}<ChildItems>')
         for child in el['children']:
@@ -5069,12 +5067,12 @@ def emit_button_group(lines, el, name, eid, indent):
     lines.append(f'{indent}</ButtonGroup>')
 
 
-# --- Attribute emitter ---
+
 
 
 def emit_functional_options(lines, fo, indent):
-    # <FunctionalOptions><Item>FunctionalOption.X</Item>…> — у Attribute/Command/Column.
-    # Forgiving: "X"/"FunctionalOption.X" → FunctionalOption.X; GUID (расширение) — как есть.
+
+
     if not fo:
         return
     lines.append(f'{indent}<FunctionalOptions>')
@@ -5091,20 +5089,20 @@ def emit_functional_options(lines, fo, indent):
 
 
 def emit_attr_column(lines, col, indent):
-    # Колонка реквизита (ValueTable/Tree или AdditionalColumns): name/Title/Type/FunctionalOptions.
+
     col_id = new_id()
     lines.append(f'{indent}<Column name="{col["name"]}" id="{col_id}">')
     if col.get('title'):
         emit_mltext(lines, f'{indent}\t', 'Title', col['title'])
     emit_type(lines, str(col.get('type', '')), f'{indent}\t')
-    # Проверка заполнения колонки → <FillCheck> (как у реквизита; bool true→ShowError / строка verbatim)
+
     cfc = col.get('fillCheck') if col.get('fillCheck') is not None else col.get('fillChecking')
     if cfc is not None:
         cfcv = ('ShowError' if cfc else None) if isinstance(cfc, bool) else str(cfc)
         if cfcv:
             lines.append(f'{indent}\t<FillCheck>{cfcv}</FillCheck>')
     emit_functional_options(lines, col.get('functionalOptions'), f'{indent}\t')
-    # Ролевой доступ колонки (View/Edit) — xr-флаг, как у самого реквизита
+
     if col.get('view') is not None:
         emit_xr_flag(lines, 'View', col['view'], f'{indent}\t')
     if col.get('edit') is not None:
@@ -5112,17 +5110,17 @@ def emit_attr_column(lines, col, indent):
     lines.append(f'{indent}</Column>')
 
 
-# --- Schema-параметры динамического списка (DataCompositionSchemaParameter) ---
-# Зеркало form-compile.ps1 (Emit-DLParameters). Та же сущность, что параметры СКД, но в
-# форме: обёртка <Parameter> + дети dcssch:. DSL переиспользует грамматику параметров СКД.
-# Контекстные дефолты: useRestriction эмитим ВСЕГДА, дефолт true (в СКД false); title — авто
-# из имени; пустое value — всегда xsi:nil (даже при известном типе). Канон. порядок детей
-# (по корпусу): name, title, valueType, value, useRestriction, expression, availableValue*,
-# valueListAllowed, availableAsField, inputParameters, denyIncompleteValues, use.
+
+
+
+
+
+
+
 
 
 def emit_dl_mltext(lines, indent, tag, text):
-    # ML-текст с xsi:type="v8:LocalStringType" (в dcssch:* обязателен; emit_mltext его не ставит).
+
     lines.append(f'{indent}<{tag} xsi:type="v8:LocalStringType">')
     emit_ml_items(lines, f'{indent}\t', text)
     lines.append(f'{indent}</{tag}>')
@@ -5170,7 +5168,7 @@ def parse_dl_param_shorthand(s):
     if m:
         result['title'] = m.group(1).strip()
         s = re.sub(r'\s*\[[^\]]*\]\s*', ' ', s).strip()
-    # Тип может быть СОСТАВНЫМ (A | B | C — с пробелами); значение — после '=' (тип '=' не содержит).
+
     m = re.match(r'^([^:]+):\s*([^=]+?)(\s*=\s*(.*))?$', s)
     if m:
         result['name'] = m.group(1).strip()
@@ -5203,7 +5201,7 @@ def is_dl_empty_value(v):
 
 def emit_dl_value(lines, type_str, val, indent, value_list_allowed=False):
     if is_dl_empty_value(val):
-        # Дин-список: пустое значение платформа ВСЕГДА пишет как xsi:nil (даже при известном типе).
+
         if value_list_allowed:
             return
         lines.append(f'{indent}<dcssch:value xsi:nil="true"/>')
@@ -5221,7 +5219,7 @@ def emit_dl_value(lines, type_str, val, indent, value_list_allowed=False):
         ns_attr = _value_type_ns_attr('v8:Type', val_str)
         lines.append(f'{indent}<dcssch:value{ns_attr} xsi:type="v8:Type">{esc_xml_text(val_str)}</dcssch:value>')
     elif re.match(r'^ent:', t):
-        # системное перечисление (ent:X) — value несёт тот же xsi:type
+
         lines.append(f'{indent}<dcssch:value xsi:type="{t}">{esc_xml_text(val_str)}</dcssch:value>')
     elif re.match(r'^decimal', t):
         lines.append(f'{indent}<dcssch:value xsi:type="xs:decimal">{esc_xml_text(val_str)}</dcssch:value>')
@@ -5304,7 +5302,7 @@ def emit_dl_input_parameters(lines, ip, indent):
                     lines.append(f'{indent}\t\t\t</dcscor:item>')
                 lines.append(f'{indent}\t\t</dcscor:value>')
         elif 'typeLink' in item:
-            # Связь по типу (dcscor:TypeLink) — field + linkItem (структурное значение параметра).
+
             tl = item.get('typeLink') or {}
             lines.append(f'{indent}\t\t<dcscor:value xsi:type="dcscor:TypeLink">')
             if tl.get('field') is not None:
@@ -5326,7 +5324,7 @@ def emit_dl_input_parameters(lines, ip, indent):
     lines.append(f'{indent}</dcssch:inputParameters>')
 
 
-# ── dataParameters (значения параметров запроса в настройках компоновки) — порт из skd ──
+
 
 
 def _test_empty_value(v):
@@ -5413,7 +5411,7 @@ def emit_data_parameters(lines, items, indent, block_view_mode=None):
         vtype = str(dp.get('valueType') or '')
         val = dp.get('value')
         if isinstance(val, list):
-            # Список значений параметра (valueListAllowed) — отдельный <dcscor:value> на каждое.
+
             avtype = str(dp.get('valueType', ''))
             for v in val:
                 v_str = ('true' if v else 'false') if isinstance(v, bool) else str(v)
@@ -5428,7 +5426,7 @@ def emit_data_parameters(lines, items, indent, block_view_mode=None):
         elif _test_empty_value(val) and vtype:
             emit_empty_value(lines, vtype, f'{indent}\t\t', tag_prefix='dcscor:', value_list_allowed=False)
         elif _test_empty_value(val):
-            pass  # нет значения → не эмитим value-узел (form дин-список: use=false плейсхолдер)
+            pass
         elif val is not None:
             if isinstance(val, dict) and val.get('variant'):
                 variant = str(val.get('variant'))
@@ -5484,7 +5482,7 @@ def emit_dl_parameter(lines, p, parsed, indent):
     lines.append(f'{indent}<Parameter>')
     ci = f'{indent}\t'
     lines.append(f'{ci}<dcssch:name>{esc_xml_text(parsed["name"])}</dcssch:name>')
-    # Title: явный override (shorthand [..] / объект title/presentation) или авто из имени.
+
     title = None
     if parsed.get('title'):
         title = parsed['title']
@@ -5495,43 +5493,43 @@ def emit_dl_parameter(lines, p, parsed, indent):
     if title is None or (isinstance(title, str) and title == ''):
         title = title_from_name(parsed['name'])
     emit_dl_mltext(lines, ci, 'dcssch:title', title)
-    # valueType
+
     if parsed.get('type'):
         emit_dl_value_type(lines, parsed['type'], ci)
-    # value (дефолт nil; при valueListAllowed пустое — опускаем)
+
     vla = bool(parsed.get('valueListAllowed'))
     pv = parsed.get('value')
     if isinstance(pv, list):
         for v in pv:
             emit_dl_value(lines, parsed.get('type', ''), v, ci, False)
     elif parsed.get('value_explicit') and pv is not None and str(pv) == '' and (str(parsed.get('type', '')) == '' or re.match(r'^string', str(parsed.get('type', '')))):
-        # Явный пустой СТРОКОВЫЙ параметр (value:"" от декомпилятора) → типизированный пустой
-        # <dcssch:value xsi:type="xs:string"/>, НЕ nil. Решается ФОРМОЙ value (""→typed-empty,
-        # null/отсутствие→nil), независимо от valueListAllowed; декомпилятор различает ""/null.
-        # Корпус: 26 xs:string typed-empty.
+
+
+
+
         lines.append(f'{ci}<dcssch:value xsi:type="xs:string"/>')
     elif vla and is_dl_empty_value(pv) and parsed.get('value_explicit'):
-        # valueListAllowed + явный пустой (value:null от декомпилятора) → платформа пишет nil
+
         lines.append(f'{ci}<dcssch:value xsi:nil="true"/>')
     else:
         emit_dl_value(lines, parsed.get('type', ''), pv, ci, vla)
-    # useRestriction — ВСЕГДА; дефолт true; false только при явном useRestriction:false.
+
     ur = True
     if is_obj and 'useRestriction' in p:
         ur = bool(p['useRestriction'])
     lines.append(f'{ci}<dcssch:useRestriction>{"true" if ur else "false"}</dcssch:useRestriction>')
-    # expression
+
     expr = str(p['expression']) if (is_obj and p.get('expression')) else None
     if expr:
         lines.append(f'{ci}<dcssch:expression>{esc_xml_text(expr)}</dcssch:expression>')
-    # availableValues
+
     if is_obj and p.get('availableValues'):
         for av in p['availableValues']:
             emit_dl_available_value(lines, av, parsed.get('type', ''), ci)
-    # valueListAllowed
+
     if vla:
         lines.append(f'{ci}<dcssch:valueListAllowed>true</dcssch:valueListAllowed>')
-    # availableAsField=false (hidden или явный)
+
     aaf = None
     if parsed.get('hidden') is True:
         aaf = False
@@ -5539,13 +5537,13 @@ def emit_dl_parameter(lines, p, parsed, indent):
         aaf = bool(p['availableAsField'])
     if aaf is False:
         lines.append(f'{ci}<dcssch:availableAsField>false</dcssch:availableAsField>')
-    # inputParameters
+
     if is_obj and p.get('inputParameters'):
         emit_dl_input_parameters(lines, p['inputParameters'], ci)
-    # denyIncompleteValues
+
     if is_obj and p.get('denyIncompleteValues') is True:
         lines.append(f'{ci}<dcssch:denyIncompleteValues>true</dcssch:denyIncompleteValues>')
-    # use
+
     if is_obj and p.get('use'):
         lines.append(f'{ci}<dcssch:use>{esc_xml_text(str(p["use"]))}</dcssch:use>')
     lines.append(f'{indent}</Parameter>')
@@ -5578,12 +5576,12 @@ def emit_dl_parameters(lines, params, indent):
 
 def emit_attributes(lines, attrs, indent, conditional_appearance=None):
     has_ca = bool(conditional_appearance) and len(conditional_appearance) > 0
-    # Платформа ВСЕГДА эмитит <Attributes> (100% корпуса; 162 формы — пустой <Attributes/>).
+
     if (not attrs or len(attrs) == 0) and not has_ca:
         lines.append(f'{indent}<Attributes/>')
         return
     if not attrs or len(attrs) == 0:
-        # Нет реквизитов, но есть условное оформление (последний child <Attributes>)
+
         lines.append(f'{indent}<Attributes>')
         emit_conditional_appearance(lines, conditional_appearance, f'{indent}\t', wrap_tag='ConditionalAppearance')
         lines.append(f'{indent}</Attributes>')
@@ -5599,22 +5597,22 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
         lines.append(f'{indent}\t<Attribute name="{attr_name}" id="{attr_id}">')
         inner = f'{indent}\t\t'
 
-        # Title атрибута (зеркало emit_title): нет ключа → авто-вывод из имени (кроме main);
-        # title "" → подавить; непустой → эмитить как есть.
+
+
         if 'title' in attr:
             if attr.get('title'):
                 emit_mltext(lines, inner, 'Title', attr['title'])
         elif attr.get('main') is not True:
             emit_mltext(lines, inner, 'Title', title_from_name(attr_name))
 
-        # Type
+
         if attr.get('type'):
             emit_type(lines, str(attr['type']), inner)
         else:
             lines.append(f'{inner}<Type/>')
-        # valueType: ОписаниеТипов значений ValueList → <Settings xsi:type="v8:TypeDescription">
-        # (та же грамматика типа, включая составной "A | B"). Forgiving-синонимы.
-        # Три состояния: нет ключа → нет Settings; "" → пустой <Settings…/>; тип → с типом.
+
+
+
         vt_spec = None
         has_vt = False
         for k in ('valueType', 'typeDescription', 'описаниеТипов', 'типЗначений'):
@@ -5624,17 +5622,17 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
                 break
         if has_vt:
             emit_type(lines, '' if vt_spec is None else str(vt_spec), inner, tag="Settings", tag_attrs=' xsi:type="v8:TypeDescription"')
-        # Planner design-time <Settings xsi:type="pl:Planner"> (встроенный конфиг планировщика).
+
         if attr.get('planner') is not None:
             emit_planner_settings(lines, attr['planner'], inner)
-        # Chart/GanttChart design-time <Settings> (тип выводится из типа реквизита).
+
         if attr.get('chart') is not None:
             ctype = 'd4p1:GanttChart' if 'GanttChart' in str(attr.get('type', '')) else 'd4p1:Chart'
             emit_chart_settings(lines, attr['chart'], inner, ctype)
 
         if attr.get('main') is True:
             lines.append(f'{inner}<MainAttribute>true</MainAttribute>')
-        # Доступ по ролям: просмотр/редактирование (порядок схемы: View → Edit, после MainAttribute)
+
         if attr.get('view') is not None:
             emit_xr_flag(lines, 'View', attr.get('view'), inner)
         if attr.get('edit') is not None:
@@ -5643,13 +5641,13 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
         if attr.get('main') is True and attr.get('type'):
             t = str(attr['type'])
             main_saved = bool(re.match(r'^(CatalogObject|DocumentObject|ChartOfAccountsObject|ChartOfCalculationTypesObject|ChartOfCharacteristicTypesObject|ExchangePlanObject|BusinessProcessObject|TaskObject)\.', t)) or ('RecordManager.' in t)
-        # Явный ключ savedData побеждает (в т.ч. False → суппресс авто-вывода main_saved); нет ключа → авто.
+
         emit_saved = (attr['savedData'] is True) if 'savedData' in attr else main_saved
         if emit_saved:
             lines.append(f'{inner}<SavedData>true</SavedData>')
-        # Save: сохранение значения реквизита в пользовательских настройках. true → <Field>имя</Field>;
-        # строка/массив → под-поля с авто-префиксом "имя." (путь с точкой / UUID / =имя — как есть).
-        # Нет ключа или false → не эмитим.
+
+
+
         if 'save' in attr and attr['save'] is not None:
             save_fields = []
             sv = attr['save']
@@ -5670,28 +5668,28 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
                 for f in save_fields:
                     lines.append(f'{inner}\t<Field>{esc_xml_text(f)}</Field>')
                 lines.append(f'{inner}</Save>')
-        # Проверка заполнения → <FillCheck> (реальный тег; <FillChecking> в схеме нет).
-        # bool true → ShowError; строка → verbatim. Синоним fillChecking.
+
+
         fc_raw = attr['fillCheck'] if 'fillCheck' in attr else attr.get('fillChecking')
         if fc_raw:
             fcv = 'ShowError' if isinstance(fc_raw, bool) else str(fc_raw)
             lines.append(f'{inner}<FillCheck>{fcv}</FillCheck>')
 
-        # UseAlways: поля, всегда читаемые. Две формы DSL сливаются:
-        #  attr.useAlways[] (короткие имена) + columns с useAlways:true → <Field>ИмяРеквизита.Поле</Field>.
+
+
         ua_fields = []
         for e in (attr.get('useAlways') or []):
             fld = str(e)
-            # Префикс "ИмяРеквизита." добавляем к коротким именам. Поля дин-списка с маркером "~"
-            # (query-поля, ~13% корпуса) — префикс ставится ПОСЛЕ "~": ~Остановлен → ~Список.Остановлен.
-            # Полная форма (~Список.Остановлен / Список.Остановлен) — verbatim (forgiving ввод).
+
+
+
             if fld.startswith('~'):
                 bare = fld[1:]
                 if not re.match(r'^' + re.escape(attr_name) + r'\.', bare):
                     bare = f'{attr_name}.{bare}'
                 fld = f'~{bare}'
             elif not re.match(r'^' + re.escape(attr_name) + r'\.', fld) and not re.match(r'^\d+/\d+', fld):
-                # UUID-ссылка (1/0:GUID) — НЕ префиксуем (платформа хранит её без "имя.")
+
                 fld = f'{attr_name}.{fld}'
             if fld not in ua_fields:
                 ua_fields.append(fld)
@@ -5708,23 +5706,23 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
 
         emit_functional_options(lines, attr.get('functionalOptions'), inner)
 
-        # Columns: прямые <Column> + <AdditionalColumns table="X"> (доп. колонки табличных частей объекта).
-        # Прямые сначала, затем AdditionalColumns-группы. Для дин-списка (settings) прямые НЕ эмитим.
+
+
         has_direct_cols = bool(attr.get('columns')) and len(attr['columns']) > 0 and not attr.get('settings')
         has_add_cols = bool(attr.get('additionalColumns')) and len(attr['additionalColumns']) > 0
         if has_direct_cols or has_add_cols:
             lines.append(f'{inner}<Columns>')
             if has_direct_cols:
-                seen_cols = set()  # колонки уникальны в пределах своего реквизита
+                seen_cols = set()
                 for col in attr['columns']:
                     _ensure_unique(str(col['name']), seen_cols, f"column of '{attr_name}'")
                     emit_attr_column(lines, col, f'{inner}\t')
             if has_add_cols:
                 for ac in attr['additionalColumns']:
-                    # Пустой список колонок задаётся ЯВНО (`"columns": []`) — это законная форма,
-                    # платформа так пишет таблицу, у которой доп. колонок нет. А вот отсутствие ключа
-                    # — недосказанность автора: «доп. колонки есть», а какие, не указано. PS-порт на
-                    # этом падал с «Не удается индексировать в массив NULL» (@($null).Count = 1).
+
+
+
+
                     if ac.get('columns') is None:
                         print(f"additionalColumns group for table '{ac['table']}': key 'columns' is missing "
                               "— list the columns, or pass an empty array for a table without extra columns",
@@ -5732,51 +5730,51 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
                         sys.exit(1)
                     ac_cols = ac['columns']
                     if not ac_cols:
-                        # Явно пустая группа → self-closing (как платформа)
+
                         lines.append(f'{inner}\t<AdditionalColumns table="{ac["table"]}"/>')
                         continue
                     lines.append(f'{inner}\t<AdditionalColumns table="{ac["table"]}">')
-                    seen_ac_cols = set()  # уникальность в пределах группы AdditionalColumns
+                    seen_ac_cols = set()
                     for col in ac_cols:
                         _ensure_unique(str(col['name']), seen_ac_cols, f"column of '{attr_name}'")
                         emit_attr_column(lines, col, f'{inner}\t\t')
                     lines.append(f'{inner}\t</AdditionalColumns>')
             lines.append(f'{inner}</Columns>')
 
-        # Settings (динамический список)
+
         if attr.get('settings'):
             s = attr['settings']
             lines.append(f'{inner}<Settings xsi:type="DynamicList">')
             si = f'{inner}\t'
-            # Порядок платформы: AutoFillAvailableFields, ManualQuery, DynamicDataRead, QueryText, Field*, MainTable, ListSettings
-            # AutoFillAvailableFields — дефолт true; эмитим только при заданном ключе (отклонение).
+
+
             if s.get('autoFillAvailableFields') is not None:
                 lines.append(f'{si}<AutoFillAvailableFields>{"true" if s["autoFillAvailableFields"] else "false"}</AutoFillAvailableFields>')
-            # Порядок платформы: ManualQuery, DynamicDataRead, QueryText, Field*, MainTable, ListSettings
+
             has_query = bool(s.get('query') and str(s['query']).strip())
-            # Явный ключ manualQuery (в т.ч. False) ПОБЕЖДАЕТ эвристику has_query (платформа изредка
-            # хранит QueryText при ManualQuery=false — декомпилятор фиксирует отклонение).
+
+
             if s.get('manualQuery') is not None:
                 mq = 'true' if s['manualQuery'] else 'false'
             else:
                 mq = 'true' if has_query else 'false'
             lines.append(f'{si}<ManualQuery>{mq}</ManualQuery>')
-            # DynamicDataRead: дефолт true; false только при явном отключении
+
             ddr = 'false' if s.get('dynamicDataRead') is False else 'true'
             lines.append(f'{si}<DynamicDataRead>{ddr}</DynamicDataRead>')
             if has_query:
                 qtext = resolve_text_from_file(str(s['query']), QUERY_BASE_DIR)
                 lines.append(f'{si}<QueryText>{esc_xml_text(qtext)}</QueryText>')
-            # Явные поля набора (редко): override title/dataPath
+
             if s.get('fields'):
                 for fld in s['fields']:
-                    # Тип поля набора: DataSetFieldField (дефолт) vs DataSetFieldNestedDataSet
-                    # (поле-вложенный набор = реквизит табличной части; маркер nested).
-                    # folder = папка-группировка полей (DataSetFieldFolder, без <field>); nested = вложенный набор.
+
+
+
                     is_folder = bool(fld.get('folder'))
                     ftype = 'DataSetFieldNestedDataSet' if fld.get('nested') else ('DataSetFieldFolder' if is_folder else 'DataSetFieldField')
                     lines.append(f'{si}<Field xsi:type="dcssch:{ftype}">')
-                    # dataPath: явный (включая "" → self-closing) побеждает; иначе fallback на field.
+
                     if fld.get('dataPath') is not None:
                         dp = str(fld.get('dataPath'))
                     elif is_folder:
@@ -5793,31 +5791,31 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
                         lines.append(f'{si}\t<dcssch:title xsi:type="v8:LocalStringType">')
                         emit_ml_items(lines, f'{si}\t\t', fld['title'])
                         lines.append(f'{si}\t</dcssch:title>')
-                    # Ограничения использования поля — после title, перед presentationExpression
+
                     emit_restrict_block(lines, 'useRestriction', fld.get('useRestriction'), f'{si}\t')
                     emit_restrict_block(lines, 'attributeUseRestriction', fld.get('attributeUseRestriction'), f'{si}\t')
-                    # presentationExpression поля — перед valueType (порядок исходника)
+
                     if fld.get('presentationExpression'):
                         lines.append(f'{si}\t<dcssch:presentationExpression>{esc_xml_text(str(fld["presentationExpression"]))}</dcssch:presentationExpression>')
-                    # valueType поля набора (тип значения; вычисляемые/кастомные поля)
+
                     if fld.get('valueType'):
                         emit_dl_value_type(lines, fld['valueType'], f'{si}\t')
-                    # appearance поля (формат/оформление) — после valueType (порядок исходника)
+
                     if fld.get('appearance'):
                         lines.append(f'{si}\t<dcssch:appearance>')
                         for ak, av in fld['appearance'].items():
                             emit_appearance_value(lines, ak, av, f'{si}\t\t')
                         lines.append(f'{si}\t</dcssch:appearance>')
-                    # inputParameters поля (связь по параметрам выбора) — в конце
+
                     if fld.get('inputParameters'):
                         emit_dl_input_parameters(lines, fld['inputParameters'], f'{si}\t')
                     lines.append(f'{si}</Field>')
-            # Вычисляемые поля DataSet (<CalculatedField>) — после Field*, до Parameter*.
+
             emit_calc_fields(lines, s.get('calculatedFields'), si)
-            # Schema-параметры дин-списка (DataCompositionSchemaParameter) — после Field*, до MainTable.
+
             emit_dl_parameters(lines, s.get('parameters'), si)
-            # Ключ набора (query-based список без MainTable): KeyType (RowNumber/FieldValue/RowKey)
-            # + KeyField* — после Parameter*, до MainTable. Захват/эмит факт. значений.
+
+
             if s.get('keyType'):
                 lines.append(f'{si}<KeyType>{esc_xml_text(str(s["keyType"]))}</KeyType>')
             if s.get('keyFields'):
@@ -5825,23 +5823,23 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
                     lines.append(f'{si}<KeyField>{esc_xml_text(str(kf))}</KeyField>')
             if s.get('mainTable'):
                 lines.append(f'{si}<MainTable>{normalize_meta_type_ref(str(s["mainTable"]))}</MainTable>')
-            # GetInvisibleFieldPresentations — после MainTable (дефолт true; эмитим только при заданном ключе = отклонении false).
+
             if s.get('getInvisibleFieldPresentations') is not None:
                 lines.append(f'{si}<GetInvisibleFieldPresentations>{"true" if s["getInvisibleFieldPresentations"] else "false"}</GetInvisibleFieldPresentations>')
-            # AutoSaveUserSettings — после MainTable (дефолт true; эмитим только при заданном ключе = отклонении).
+
             if s.get('autoSaveUserSettings') is not None:
                 lines.append(f'{si}<AutoSaveUserSettings>{"true" if s["autoSaveUserSettings"] else "false"}</AutoSaveUserSettings>')
-            # ListSettings: filter/order/conditionalAppearance (skd-грамматика) + каноничные блок-GUID.
-            # Нет items → контейнеры всё равно эмитятся (blockMeta) = каноничный пустой скелет платформы.
+
+
             lsi = f'{si}\t'
             lines.append(f'{si}<ListSettings>')
-            ls_open_idx = len(lines) - 1  # для self-closing, если внутри ничего не эмитнётся
+            ls_open_idx = len(lines) - 1
             ls_shape = s.get('listSettings')
             if ls_shape is not None:
-                # Частичная/минимальная форма скелета — эмитим ТОЛЬКО указанные части с их блок-метой.
+
                 for tag, pv in ls_shape.items():
-                    # Значение дескриптора: строка-код "vu" ИЛИ объект {meta, presentation}
-                    # (контейнер несёт собственный userSettingPresentation — подпись настройки).
+
+
                     if isinstance(pv, dict):
                         meta = str(pv.get('meta', '')); bpres = pv.get('presentation')
                     else:
@@ -5867,31 +5865,31 @@ def emit_attributes(lines, attrs, indent, conditional_appearance=None):
                     elif tag == 'structure':
                         emit_list_grouping(lines, get_list_grouping_value(s), lsi)
             else:
-                # Полный каноничный скелет (умолчание, ~93% форм) — без изменений.
+
                 emit_filter(lines, s.get('filter'), lsi, block_view_mode='Normal', block_user_setting_id=CANON_FILTER_ID)
-                # dataParameters — после filter, до order (XSD-порядок ListSettings)
+
                 if 'dataParameters' in s:
                     emit_data_parameters(lines, s.get('dataParameters'), lsi)
                 emit_order(lines, s.get('order'), lsi, block_view_mode='Normal', block_user_setting_id=CANON_ORDER_ID)
                 emit_conditional_appearance(lines, s.get('conditionalAppearance'), lsi, block_view_mode='Normal', block_user_setting_id=CANON_CA_ID)
-                # Группировка строк списка (авторинг без round-trip дескриптора) — после CA, до itemsViewMode
+
                 emit_list_grouping(lines, get_list_grouping_value(s), lsi)
                 lines.append(f'{lsi}<dcsset:itemsViewMode>Normal</dcsset:itemsViewMode>')
                 lines.append(f'{lsi}<dcsset:itemsUserSettingID>{CANON_ITEMS_ID}</dcsset:itemsUserSettingID>')
             if len(lines) - 1 == ls_open_idx:
-                # Пустой дескриптор listSettings:{} (оригинал = <ListSettings/>) → зеркалим self-closing.
+
                 lines[ls_open_idx] = f'{si}<ListSettings/>'
             else:
                 lines.append(f'{si}</ListSettings>')
             lines.append(f'{inner}</Settings>')
 
         lines.append(f'{indent}\t</Attribute>')
-    # Условное оформление формы — последний child <Attributes> (та же DCS-грамматика, что settings CA)
+
     emit_conditional_appearance(lines, conditional_appearance, f'{indent}\t', wrap_tag='ConditionalAppearance')
     lines.append(f'{indent}</Attributes>')
 
 
-# --- Parameter emitter ---
+
 
 
 def emit_parameters(lines, params, indent):
@@ -5914,7 +5912,7 @@ def emit_parameters(lines, params, indent):
     lines.append(f'{indent}</Parameters>')
 
 
-# --- Command emitter ---
+
 
 
 def emit_commands(lines, cmds, indent):
@@ -5929,8 +5927,8 @@ def emit_commands(lines, cmds, indent):
         lines.append(f'{indent}\t<Command name="{cmd["name"]}" id="{cmd_id}">')
         inner = f'{indent}\t\t'
 
-        # Заголовок команды (зеркало emit_title): ключ есть+непустой → эмитим; ключ есть+"" → суппресс
-        # (в оригинале <Title> нет — не додумывать); ключ отсутствует → авто-вывод из имени.
+
+
         if 'title' in cmd:
             if cmd['title']:
                 emit_mltext(lines, inner, 'Title', cmd['title'])
@@ -5942,11 +5940,11 @@ def emit_commands(lines, cmds, indent):
         if cmd.get('tooltip'):
             emit_mltext(lines, inner, 'ToolTip', cmd['tooltip'])
 
-        # Доступность команды по ролям (после ToolTip, до Action)
+
         if cmd.get('use') is not None:
             emit_xr_flag(lines, 'Use', cmd.get('use'), inner)
 
-        # Обработчик; в расширении — с видом вызова (callType), или несколько: actions [{handler, callType}]
+
         if cmd.get('actions'):
             acts = cmd['actions'] if isinstance(cmd['actions'], list) else [cmd['actions']]
             for act in acts:
@@ -5966,8 +5964,8 @@ def emit_commands(lines, cmds, indent):
         if cmd.get('currentRowUse'):
             lines.append(f'{inner}<CurrentRowUse>{cmd["currentRowUse"]}</CurrentRowUse>')
 
-        # Используемая таблица — имя элемента-таблицы (xsi:type обязателен).
-        # Forgiving-ключи: table / associatedTableElementId (XML-тег) / ИспользуемаяТаблица (рус., регистр-незав.)
+
+
         _cmd_norm = {k.replace(' ', '').lower(): v for k, v in cmd.items()}
         cmd_table = (_cmd_norm.get('table') or _cmd_norm.get('associatedtableelementid')
                      or _cmd_norm.get('используемаятаблица'))
@@ -5986,9 +5984,9 @@ def emit_commands(lines, cmds, indent):
     lines.append(f'{indent}</Commands>')
 
 
-# Командный интерфейс формы (<CommandInterface>): панели CommandBar + NavigationPanel.
-# Элемент: строка (голый command, Type=Auto) или dict. Порядок тегов:
-# Command, Type(деф. Auto), Attribute, CommandGroup, Index, DefaultVisible, Visible(xr-flag).
+
+
+
 
 
 def _resolve_command_group_key(key, panel_tag):
@@ -6009,7 +6007,7 @@ def emit_command_interface(lines, ci, indent):
         return
     inner = f'{indent}\t'
     panels = [
-        # Порядок панелей — как в выгрузке: панель навигации раньше командной (607 из 607 форм корпуса)
+
         ('NavigationPanel', ('navigationPanel', 'панельНавигации', 'ПанельНавигации')),
         ('CommandBar', ('commandBar', 'команднаяПанель', 'КоманднаяПанель')),
     ]
@@ -6027,7 +6025,7 @@ def emit_command_interface(lines, ci, indent):
     lines.append(f'{indent}<CommandInterface>')
     for tag, items in present:
         lines.append(f'{inner}<{tag}>')
-        # Нормализация: плоский список пар (элемент, group-из-дерева). dict → древовидная форма.
+
         flat = []
         if isinstance(items, dict):
             for gkey, gitems in items.items():
@@ -6048,7 +6046,7 @@ def emit_command_interface(lines, ci, indent):
                 idx = get_el_prop(item, ('index', 'индекс'))
                 dv = get_el_prop(item, ('defaultVisible', 'видимость', 'видимостьПоУмолчанию'))
                 vis = get_el_prop(item, ('visible', 'видимостьПоРолям', 'настройкаВидимости'))
-            # group из дерева побеждает (если задан и непустой); явный group элемента — фолбэк
+
             if tree_group:
                 grp = tree_group
             lines.append(f'{inner}\t<Item>')
@@ -6069,7 +6067,7 @@ def emit_command_interface(lines, ci, indent):
     lines.append(f'{indent}</CommandInterface>')
 
 
-# --- Properties emitter ---
+
 
 
 def get_form_root_rank(tag):
@@ -6079,7 +6077,7 @@ def get_form_root_rank(tag):
     return order.index(tag)
 
 
-# Незнакомое событие формы — предупреждение (опечатка в имени события не даёт ошибки платформы).
+
 
 
 def warn_unknown_form_event(name):
@@ -6094,13 +6092,13 @@ def emit_properties(lines, props, indent):
     for p_name, p_value in props.items():
         xml_name = PROP_MAP.get(p_name)
         if not xml_name:
-            # Auto PascalCase
+
             xml_name = p_name[0].upper() + p_name[1:]
 
-        # Пустая строка = суппресс-маркер (напр. autoTitle:"" — не эмитить и не додумывать)
+
         if isinstance(p_value, str) and p_value == '':
             continue
-        # Convert boolean to lowercase
+
         if isinstance(p_value, bool):
             val = 'true' if p_value else 'false'
         else:
@@ -6111,16 +6109,16 @@ def emit_properties(lines, props, indent):
 def _normalize_synonyms(el):
     if not isinstance(el, dict):
         return
-    # Companion-панели (объект/массив-значение) → commandBar/contextMenu
+
     normalize_panel_synonyms(el)
-    # Тип-синонимы: commandBar/autoCommandBar → элемент-тип ТОЛЬКО при строковом значении
+
     synonyms = {'commandBar': 'cmdBar', 'autoCommandBar': 'autoCmdBar', 'extTooltip': 'extendedTooltip'}
     for src, dst in synonyms.items():
         if src in el and dst not in el:
             if src in STR_ONLY_TYPE_SYNONYMS and not isinstance(el[src], str):
                 continue
             el[dst] = el.pop(src)
-    # Рекурсия в детей панелей (commandBar/contextMenu)
+
     for pk in ('commandBar', 'contextMenu'):
         pv = el.get(pk)
         kids = pv if isinstance(pv, list) else (pv.get('children') if isinstance(pv, dict) else None)
@@ -6139,15 +6137,15 @@ def _apply_dlist_table_heuristic(el, list_name, has_main_table):
     if not isinstance(el, dict):
         return
     if el.get('table') is not None and str(el.get('path', '')).lower() == list_name.lower():
-        # Маркер дин-список-таблицы → emit_table эмитит блок свойств
+
         el['_dynList'] = True
         if 'tableAutofill' not in el:
             el['tableAutofill'] = False
         if 'commandBarLocation' not in el:
             el['commandBarLocation'] = 'None'
-        # RowPictureDataPath: умный дефолт <Список>.DefaultPicture, если ключ ОТСУТСТВУЕТ.
-        # Декомпилятор опускает при rpdp == smart-default; реальное отсутствие → ""-маркер (не
-        # перезатирается). Гейт has_main_table снят: дин-список без mainTable тоже несёт RowPictureDataPath.
+
+
+
         if 'rowPictureDataPath' not in el:
             el['rowPictureDataPath'] = f'{list_name}.DefaultPicture'
     if isinstance(el.get('children'), list):
@@ -6155,11 +6153,11 @@ def _apply_dlist_table_heuristic(el, list_name, has_main_table):
             _apply_dlist_table_heuristic(child, list_name, has_main_table)
 
 
-# Ключи типов — в порядке form-compile (ключ-свойство проверяется после типа, у которого он свойство)
+
 ELEMENT_KEYS = list(TYPE_KEYS)
 
 
-# ── 6. Find element by name recursively ─────────────────────
+
 
 def find_element(start_node, target_name):
     for child in start_node:
@@ -6176,16 +6174,16 @@ def find_element(start_node, target_name):
     return None
 
 
-# ── 7. Detect indent level of a container's children ────────
+
 
 def get_child_indent(container):
     for child_node in container:
         if not isinstance(child_node.tag, str):
-            # text nodes - check preceding/following text
+
             pass
-    # Check text content of container (tail/text)
+
     for i, child in enumerate(container):
-        # Check text before this child
+
         if i == 0:
             txt = container.text
         else:
@@ -6195,7 +6193,7 @@ def get_child_indent(container):
             if m:
                 return m.group(1)
 
-    # Fallback: count depth from root
+
     depth = 0
     current = container
     while current is not None:
@@ -6207,13 +6205,13 @@ def get_child_indent(container):
     return "\t" * (depth + 1)
 
 
-# ── 8. Insert node into container ───────────────────────────
+
 
 def insert_into_container(container, new_node, after_name, child_indent):
     ref_idx = None
 
     if after_name:
-        # Find the after-element
+
         after_elem = None
         for i, child in enumerate(container):
             if isinstance(child.tag, str) and child.get("name") == after_name:
@@ -6225,35 +6223,35 @@ def insert_into_container(container, new_node, after_name, child_indent):
 
     children = list(container)
     if ref_idx is not None:
-        # Insert after the after-element
+
         if ref_idx < len(children):
             children[ref_idx - 1].tail = "\n" + child_indent
             children[ref_idx - 1].addnext(new_node)
             new_node.tail = "\n" + child_indent
         else:
-            # Append at end
+
             if len(children) > 0:
                 children[-1].tail = "\n" + child_indent
             container.append(new_node)
             parent_indent = child_indent[:-1] if len(child_indent) > 1 else ""
             new_node.tail = "\n" + parent_indent
     else:
-        # Append at end
+
         if len(children) > 0:
-            # Insert before trailing whitespace (append after last child)
+
             children[-1].tail = "\n" + child_indent
             container.append(new_node)
             parent_indent = child_indent[:-1] if len(child_indent) > 1 else ""
             new_node.tail = "\n" + parent_indent
         else:
-            # Container is empty
+
             container.text = "\n" + child_indent
             container.append(new_node)
             parent_indent = child_indent[:-1] if len(child_indent) > 1 else ""
             new_node.tail = "\n" + parent_indent
 
 
-# ── 9. Generate fragment, parse, import nodes ────────────────
+
 
 def parse_fragment(xml_text):
     frag_parser = etree.XMLParser(remove_blank_text=False)
@@ -6269,7 +6267,7 @@ def import_element_nodes(frag_root):
     return nodes
 
 
-# ── 9c. Помощники операций над деревом элементов ────────────
+
 
 def fail(msg):
     print(f"[ERROR] {msg}")
@@ -6318,8 +6316,8 @@ def _is_ws(s):
     return s is not None and s.strip() == "" and "\n" in s
 
 
-# Вставка узла в контейнер: перед ref или в конец. Перевод строки с отступом идёт перед каждым
-# дочерним узлом, у пустого контейнера — ещё и закрывающий с отступом родителя.
+
+
 def insert_node_at(container, node, ref, indent):
     if ref is not None:
         node.tail = "\n" + indent
@@ -6345,7 +6343,7 @@ def insert_node_at(container, node, ref, indent):
         node.tail = "\n" + parent_indent
 
 
-# Дочерний узел элемента — на его каноническое место (см. 9b). Неизвестный тег — в конец.
+
 def insert_child_canonical(parent, child):
     rank = get_child_rank(local_name(parent), local_name(child))
     ref = None
@@ -6359,7 +6357,7 @@ def insert_child_canonical(parent, child):
     insert_node_at(parent, child, ref, get_child_indent(parent))
 
 
-# Узел вместе с переводом строки перед ним (как в PS: остаётся перевод строки после узла).
+
 def remove_node_with_ws(node):
     parent = node.getparent()
     _set_ws_before(node, node.tail)
@@ -6367,7 +6365,7 @@ def remove_node_with_ws(node):
     parent.remove(node)
 
 
-# Пустой ChildItems платформа не пишет никогда: у группы без элементов тега просто нет.
+
 def remove_if_empty_child_items(ci):
     global root_ci
     if get_first_element_child(ci) is not None:
@@ -6387,7 +6385,7 @@ def get_or_create_child_items(container):
         return ci
     ci = etree.Element(f"{{{FORM_NS}}}ChildItems")
     if container is root:
-        # ChildItems формы — после Events или AutoCommandBar, иначе перед первой из следующих секций
+
         insert_after = root.find("f:Events", NS)
         if insert_after is None:
             insert_after = root.find("f:AutoCommandBar", NS)
@@ -6415,8 +6413,8 @@ def get_node_indent(node):
     return ""
 
 
-# Сдвиг отступов поддерева при смене глубины: каждый перевод строки внутри узла начинается с отступа
-# старого места — меняем этот префикс на новый.
+
+
 def set_subtree_indent(node, old_indent, new_indent):
     if old_indent == new_indent:
         return
@@ -6436,8 +6434,8 @@ def set_subtree_indent(node, old_indent, new_indent):
             d.text = fix(d.text)
 
 
-# Элемент формы по имени: дерево ChildItems и командная панель формы (с кнопками). BaseForm,
-# реквизиты и команды не просматриваются. Имена в 1С регистронезависимы.
+
+
 def find_form_element(name):
     target = name.lower()
     scopes = []
@@ -6448,8 +6446,8 @@ def find_form_element(name):
         if (acb_node.get("name") or "").lower() == target:
             return acb_node
         scopes.append(acb_node)
-    # Элементы — узлы ChildItems и служебные узлы элемента (для внятного отказа); <Event name=…> и
-    # прочие именованные свойства — не элементы.
+
+
     for s in scopes:
         for n in s.iterdescendants():
             if not _is_el(n) or n.get("name") is None:
@@ -6479,8 +6477,8 @@ def is_inside(node, anc):
     return False
 
 
-# Позиция операции: контейнер + узел, перед которым вставлять (None — в конец).
-# after/before — контейнер якоря; into — в конец (first — в начало); first без into — начало формы.
+
+
 def resolve_position(op, ctx, required):
     after = op.get("after")
     before = op.get("before")
@@ -6548,7 +6546,7 @@ DSL_TAG_MAP = {
 DSL_TAG_MAP_LC = {k.lower(): v for k, v in DSL_TAG_MAP.items()}
 
 
-# Может ли элемент типа nt лечь в container. node — переносимый узел (у добавления None).
+
 def assert_placement(nt, name, node, container, ctx):
     is_root = container is root
     ct = "Form" if is_root else local_name(container)
@@ -6563,18 +6561,18 @@ def assert_placement(nt, name, node, container, ctx):
         fail(f"{ctx}: в группе страниц '{cl}' лежат только страницы (Page), а '{name}' — {nt}")
     if ct in BAR_TAGS and nt not in BAR_ITEM_TAGS and nt not in ADDITION_TAGS:
         fail(f"{ctx}: в командной панели '{cl}' лежат только кнопки, группы кнопок, подменю и дополнения таблицы, а '{name}' — {nt}")
-    # Группа кнопок и подменю — только внутри командной панели, меню, подменю или группы кнопок (по корпусу)
+
     if nt in ('ButtonGroup', 'Popup') and ct not in BAR_TAGS:
         fail(f"{ctx}: '{name}' ({nt}) лежит только в командной панели, контекстном меню, подменю или группе кнопок, а '{cl}' — {ct}")
     if nt == 'ColumnGroup' and get_nearest_table(container, True) is None:
         fail(f"{ctx}: группа колонок '{name}' может лежать только внутри таблицы")
-    # Колонки таблицы — только поля и группы колонок (по корпусу других типов там нет);
-    # командная панель и контекстное меню таблицы — свои правила выше.
+
+
     in_table = None if is_root else get_nearest_table(container, True)
     if in_table is not None and ct not in BAR_TAGS and nt not in TABLE_ITEM_TAGS:
         fail(f"{ctx}: в таблице '{in_table.get('name')}' лежат только колонки (поля и группы колонок), а '{name}' — {nt}")
-    # Граница таблицы: колонки и поля табличной части привязаны к своей таблице. Кнопки — нет
-    # (стандартная команда таблицы законно стоит и в командной панели формы).
+
+
     if node is not None and nt not in BAR_ITEM_TAGS:
         frm = get_nearest_table(node, False)
         to = None if is_root else get_nearest_table(container, True)
@@ -6596,7 +6594,7 @@ def _names_of(v):
     return [str(x) for x in items if x is not None and str(x) != ""]
 
 
-# --- Добавление ---
+
 
 chain_node = None
 default_pos = None
@@ -6610,14 +6608,14 @@ def invoke_add(op, type_key, idx):
     global chain_node, default_pos, added_count
     name = get_element_name(op, type_key)
     ctx = f"elements[{idx}] {type_key} '{name}'"
-    # Имя уже есть в форме — на момент этой операции (удалённое раньше в списке — свободно)
+
     existing = find_form_element(name)
     if existing is not None:
         print(f"[ERROR] Element '{name}' already exists in form (id={existing.get('id')}) — element names must be unique")
         sys.exit(1)
     pos = resolve_position(op, ctx, False)
     if pos is None:
-        # Без своей позиции — как раньше: верхние into/after, следующие встают за предыдущим.
+
         if chain_node is not None:
             c = chain_node.getparent().getparent()
             pos = {"Container": c, "Ref": get_next_element_sibling(chain_node), "Anchor": None,
@@ -6633,15 +6631,15 @@ def invoke_add(op, type_key, idx):
         chained = False
     assert_placement(DSL_TAG_MAP[type_key], name, None, pos["Container"], ctx)
 
-    # Эмиттеру — копия элемента без ключей позиции (это не свойства элемента)
+
     el = ci_json({k: v for k, v in op.items() if k.lower() not in ('into', 'after', 'before', 'first')})
     _normalize_synonyms(el)
-    # Таблица динамического списка получает поведение списка, как в form-compile
+
     for a in root.findall("f:Attributes/f:Attribute", NS):
         t = a.find("f:Type/v8:Type", NS)
         if t is not None and (t.text or "").strip() == 'cfg:DynamicList':
             _apply_dlist_table_heuristic(el, a.get('name'), True)
-    # Пул имён эмиттера — имена элементов формы на момент операции (без узлов событий)
+
     _seen_element_names.clear()
     for sc in get_element_scopes():
         for n in sc.iterdescendants():
@@ -6649,7 +6647,7 @@ def invoke_add(op, type_key, idx):
                     (local_name(n.getparent()) == 'ChildItems' or local_name(n) in COMPANION_TAGS):
                 _seen_element_names.add(n.get("name").lower())
     _current_table_name['name'] = None
-    # Дополнение таблицы: источник — source или таблица, внутри которой оно лежит
+
     if DSL_TAG_MAP[type_key] in ADDITION_TAGS:
         if el.get('source'):
             src = find_form_element(str(el['source']))
@@ -6664,7 +6662,7 @@ def invoke_add(op, type_key, idx):
 
     ci = get_or_create_child_items(pos["Container"])
     indent = get_child_indent(ci)
-    # Внутри командной панели, меню, подменю или группы кнопок кнопка — кнопка панели
+
     in_bar = False
     cur = pos["Container"]
     while cur is not None:
@@ -6688,9 +6686,9 @@ def invoke_add(op, type_key, idx):
     added_count += 1
 
 
-# --- Командная панель формы (autoCmdBar, как в form-compile) ---
 
-# Кнопки из children — в командную панель формы (в конец, по порядку); autofill и horizontalAlign — её свойства.
+
+
 def invoke_auto_cmd_bar(op, idx):
     global changed_count
     ctx = f"elements[{idx}] autoCmdBar"
@@ -6726,7 +6724,7 @@ def invoke_auto_cmd_bar(op, idx):
         invoke_add(c, tk, idx)
 
 
-# --- Перенос ---
+
 
 def invoke_move(op, idx):
     global moved_count
@@ -6768,8 +6766,8 @@ def invoke_move(op, idx):
             prev = node
             continue
         from_label = get_container_label(from_ci.getparent())
-        # Отступ цели — до отцепления: если узел был в ней единственным, после отцепления
-        # первым пробельным узлом окажется закрывающий с отступом родителя.
+
+
         new_indent = get_child_indent(target_ci) if target_ci is not None else None
         old_indent = get_node_indent(node)
         remove_node_with_ws(node)
@@ -6785,16 +6783,16 @@ def invoke_move(op, idx):
         prev = node
 
 
-# --- Изменение свойств ---
 
-# Умолчания платформы: в корпусе эти теги встречаются только с противоположным значением —
-# значение по умолчанию платформа не пишет, и set его не пишет, а убирает тег.
+
+
+
 TAG_DEFAULTS = {
     'Visible': 'true', 'Enabled': 'true', 'ReadOnly': 'false', 'ShowTitle': 'true', 'United': 'true', 'Collapsed': 'false',
     'AutoMaxWidth': 'true', 'AutoMaxHeight': 'true', 'Hyperlink': 'false', 'Hiperlink': 'false',
 }
-# Умолчания перечислений зависят от типа элемента: значение из области, которого в корпусе нет ни
-# разу у этого типа (у таблицы TitleLocation=Auto пишется явно — там правило не действует).
+
+
 ENUM_DEFAULTS = {
     'UsualGroup/Group': 'HorizontalIfPossible', 'Page/Group': 'Vertical', 'ColumnGroup/Group': 'Vertical',
     'UsualGroup/Representation': 'WeakSeparation', 'Button/Representation': 'Auto', 'Popup/Representation': 'Auto',
@@ -6815,7 +6813,7 @@ def get_tag_default(nt, tag):
 
 
 TITLE_LOC_MAP = {'none': 'None', 'left': 'Left', 'right': 'Right', 'top': 'Top', 'bottom': 'Bottom', 'auto': 'Auto'}
-# Ключи — словарь form-compile; Tags — кандидаты по типу элемента (у LabelField платформа пишет Hiperlink).
+
 SET_PROPS = {
     'title': {'Tags': ['Title'], 'Kind': 'ml'},
     'tooltip': {'Tags': ['ToolTip'], 'Kind': 'ml'},
@@ -6851,7 +6849,7 @@ SET_PROPS = {
     'united': {'Tags': ['United'], 'Kind': 'bool'},
 }
 SET_PROPS_LC = {k.lower(): v for k, v in SET_PROPS.items()}
-# Значения Representation — свои у каждого типа (по корпусу); ключи — как в form-compile.
+
 REPR_MAPS = {
     'UsualGroup': {'none': 'None', 'normal': 'NormalSeparation', 'weak': 'WeakSeparation', 'strong': 'StrongSeparation'},
     'Table': {'list': 'List', 'tree': 'Tree', 'hierarchicallist': 'HierarchicalList'},
@@ -6881,7 +6879,7 @@ def get_applicable_set_keys(nt):
     return keys
 
 
-# Значение перечисления — к виду платформы (как эмиттер: normalize_enum_value по типу элемента)
+
 def get_normalized_enum_value(node, tag, text):
     global obj_type
     if not text or local_name(node) not in CHILD_TAG_ORDER:
@@ -6901,7 +6899,7 @@ def set_simple_tag(node, tag, text):
     insert_child_canonical(node, el)
 
 
-# Значение по умолчанию платформа не пишет — и set его не пишет, а убирает тег.
+
 def set_value_tag(node, tag, text):
     text = get_normalized_enum_value(node, tag, text)
     if get_tag_default(local_name(node), tag) == text:
@@ -6918,7 +6916,7 @@ def set_ml_tag(node, tag, value):
     X(f"<_F {ALL_NS_DECL}>")
     X(f"{indent}<{tag}>")
     if isinstance(value, str):
-        # Строка меняет только русский текст: переводы на другие языки остаются как были
+
         items = []
         prev_el = node.find(f"f:{tag}", NS)
         has_ru = False
@@ -6946,7 +6944,7 @@ def set_ml_tag(node, tag, value):
     new_el = import_element_nodes(parse_fragment("\n".join(xml_lines)))[0]
     existing = node.find(f"f:{tag}", NS)
     if existing is not None:
-        # Атрибуты узла (formatted у заголовка надписи) переживают замену текста
+
         for k, v in existing.attrib.items():
             new_el.set(k, v)
         new_el.tail = existing.tail
@@ -6980,7 +6978,7 @@ def add_element_events(node, on, handlers, ctx):
                 handler = str(handlers.get(evt_name))
             else:
                 handler = get_handler_name(name, evt_name)
-        # В форме расширения обработчик без callType платформа читает как Before и так и пишет
+
         if not call_type and is_extension:
             call_type = 'Before'
         if allowed and evt_name not in allowed:
@@ -7051,7 +7049,7 @@ def invoke_set(op, idx):
             if kl in ('into', 'after', 'before', 'first'):
                 fail(f"{c}: '{key}' — место элемента меняет move, не set")
             if kl not in SET_PROPS_LC:
-                # Остальные ключи элемента — как в form-compile, через общий эмиттер
+
                 probe_props[key] = v
                 continue
             spec = SET_PROPS_LC[kl]
@@ -7104,16 +7102,16 @@ def invoke_set(op, idx):
                 op_log.append(f"  * {n}: {key}={v} → {tag}={text}")
             changed_count += 1
         if probe_props:
-            # Контекст пробы — все свойства операции: от них зависит, как эмиттер пишет остальные
+
             pp_lc = {k.lower() for k in probe_props}
             context = {k: v for k, v in props
                        if k.lower() not in ('on', 'handlers', 'events') and v is not None and k.lower() not in pp_lc}
             invoke_set_by_emitter(node, probe_props, context, op, c)
 
 
-# --- set: ключи элемента вне таблицы выше — через общий эмиттер form-compile ---
-# Элемент эмитится без свойства и с ним; что различается, то свойство и пишет в XML. Так set знает
-# все ключи form-compile и пишет их ровно так же, как при создании формы.
+
+
+
 
 PROBE_TYPE_VALUES = {'group': 'vertical', 'columnGroup': 'vertical'}
 
@@ -7163,8 +7161,8 @@ def _probe_text(ch):
     return re.sub(r'\s+', ' ', re.sub(r' id="-?\d+"', '', t))
 
 
-# Свойства узла: дочерние теги (без состава и событий) и атрибуты; спутники (меню, подсказка,
-# панель) — отдельно, их свойства сравниваются так же.
+
+
 def get_probe_parts(e):
     tags, comps, attrs = {}, {}, {}
     for ch in e:
@@ -7201,7 +7199,7 @@ def get_probe_diff(b, p):
         if pb['Comps'].get(cn) is None:
             continue
         sub = get_probe_diff(pb['Comps'][cn], pp['Comps'][cn])
-        # Состав спутника (кнопки меню, панели) — тоже состав
+
         if sub['Items']:
             d['Items'] = True
         if test_probe_diff(sub):
@@ -7213,7 +7211,7 @@ def test_probe_diff(d):
     return (len(d['Tags']) + len(d['Attrs']) + len(d['Comps'])) > 0 or d['Items']
 
 
-# Есть ли в узле хоть что-то из того, что описывает разница (для сброса к умолчанию).
+
 def test_probe_diff_present(target, d):
     for t in d['Tags']:
         if target.find(f"f:{t}", NS) is not None:
@@ -7235,7 +7233,7 @@ def get_probe_diff_label(d):
     return parts
 
 
-# Перенести в узел то, что различается: теги пробы заменяют свои (нет в пробе — тег убирается).
+
 def apply_probe_diff(target, probe_el, d, remove_only):
     for t in d['Tags']:
         for x in target.findall(f"f:{t}", NS):
@@ -7248,7 +7246,7 @@ def apply_probe_diff(target, probe_el, d, remove_only):
             if get_child_rank(local_name(target), t) >= 0:
                 insert_child_canonical(target, imp)
                 continue
-            # Тега нет в корпусном порядке — встаёт перед первым следующим за ним в пробе тегом узла
+
             ref = None
             sib = pn.getnext()
             while sib is not None and ref is None:
@@ -7280,9 +7278,9 @@ def get_probe_owner_tags(key):
     return []
 
 
-# Теги, которые set через эмиттер не трогает: привязка и тип. Теги ручной таблицы (Title, ToolTip…)
-# проба переписывает, только если их ключ задан в той же операции, — иначе эмиттер, не зная их
-# значения, затёр бы его своим.
+
+
+
 PROBE_LOCKED_TAGS = ['DataPath', 'CommandName', 'Type']
 
 
@@ -7315,7 +7313,7 @@ def invoke_set_by_emitter(node, props, context, op, c):
         rest = {k2: v2 for k2, v2 in st.items() if k2 != k}
         without = invoke_set_probe(node, rest)
         if v is None:
-            # Сброс: убрать то, что ключ пишет при любом значении
+
             owned = get_probe_owner_tags(k)
             d = {'Tags': owned, 'Attrs': [], 'Comps': [], 'Items': False}
             if not owned:
@@ -7354,7 +7352,7 @@ def invoke_set_by_emitter(node, props, context, op, c):
             op_log.append(f"  * {n}: {k}{shown} → {', '.join(get_probe_diff_label(d))}")
             changed_count += 1
             continue
-        # Разницы нет: ключ неизвестен, значение не распознано или совпадает с умолчанием платформы
+
         msgs = full['Messages']
         if any(re.search(r"unknown key '" + re.escape(k) + "'", m, re.I) for m in msgs):
             fail(f"{c}: неизвестное свойство '{k}' — ключи те же, что у элемента в form-compile")
@@ -7380,7 +7378,7 @@ def invoke_set_by_emitter(node, props, context, op, c):
         apply_probe_diff(node, None, r, True)
     for a in applies:
         apply_probe_diff(node, full['El'], a, False)
-    # Значение-умолчание платформа не пишет — перенесённый тег с ним убирается
+
     for c in list(node):
         if not _is_el(c) or any(_is_el(x) for x in c):
             continue
@@ -7388,7 +7386,7 @@ def invoke_set_by_emitter(node, props, context, op, c):
             remove_node_with_ws(c)
 
 
-# --- Удаление ---
+
 
 DCSSET_NS = "http://v8.1c.ru/8.1/data-composition-system/settings"
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
@@ -7399,8 +7397,8 @@ left_handlers = []
 _module_scan = None
 
 
-# Модуль формы — рядом с Form.xml: <...>/Ext/Form/Module.bsl. Сканер BSL: строковые литералы (с "" и
-# многострочными продолжениями «|») и комментарии // отделяются от кода, номера строк сохраняются.
+
+
 def get_module_scan():
     global _module_scan
     if _module_scan is not None:
@@ -7422,7 +7420,7 @@ def get_module_scan():
             sb = []
             j = 0
             if in_str:
-                # продолжение многострочного литерала: пробелы, затем «|»
+
                 while j < len(line) and line[j] in (' ', '\t'):
                     j += 1
                 if j < len(line) and line[j] == '|':
@@ -7463,14 +7461,14 @@ def get_module_scan():
     return scan
 
 
-# Где имя элемента/команды передают строкой: Найти("X"), ПолеКомпоновкиДанных("X"), ПутьКДанным = "X",
-# УстановитьСвойствоЭлементаФормы(Элементы, "X", …); реквизита — ещё РеквизитФормыВЗначение("X") и
-# ЗначениеВРеквизитФормы(…, "X").
+
+
+
 ITEM_LITERAL_CONTEXT = r'((?<!\w)(Найти|Find|ПолеКомпоновкиДанных|DataCompositionField)\s*\(\s*|(?<!\w)(ПутьКДанным|DataPath)\s*=\s*|(?<!\w)(Элементы|Items)\s*,\s*)$'
 ATTR_LITERAL_CONTEXT = r'((?<!\w)(ПолеКомпоновкиДанных|DataCompositionField|РеквизитФормыВЗначение|FormAttributeToValue)\s*\(\s*|(?<!\w)(ЗначениеВРеквизитФормы|ValueToFormAttribute)\s*\(.*,\s*|(?<!\w)(ПутьКДанным|DataPath)\s*=\s*)$'
 
 
-# Номера строк модуля, где есть ссылка на имя. kind: element | command | attribute.
+
 def find_module_refs(name, kind):
     scan = get_module_scan()
     hits = set()
@@ -7488,7 +7486,7 @@ def find_module_refs(name, kind):
             if re.search(rf"(?<!\w)(Параметры|Parameters)\s*\.\s*{n}(?!\w)", code, re.I):
                 hits.add(i + 1)
         else:
-            # Реквизит формы: имя целым словом не после точки; после точки — только ЭтаФорма./ЭтотОбъект.
+
             for m in re.finditer(rf"(?<!\w){n}(?!\w)", code, re.I):
                 before = code[:m.start()]
                 if re.search(r'\.\s*$', before):
@@ -7496,8 +7494,8 @@ def find_module_refs(name, kind):
                         hits.add(i + 1)
                 else:
                     hits.add(i + 1)
-    # Строкой имя передают только в узком наборе вызовов (по корпусу) — остальные литералы
-    # (параметры запроса, ключи структур) с именем совпадают случайно и ссылкой не считаются.
+
+
     ctx_pat = ATTR_LITERAL_CONTEXT if kind == 'attribute' else ITEM_LITERAL_CONTEXT
     for lit in scan["Literals"]:
         t = lit["Text"]
@@ -7517,7 +7515,7 @@ def format_module_refs(lines):
     return "\n".join(out)
 
 
-# Обработчики удаляемого, которые есть процедурами в модуле, — в отчёт: мёртвый код, решает автор.
+
 def add_left_handlers(handlers):
     scan = get_module_scan()
     if not scan["Exists"]:
@@ -7548,7 +7546,7 @@ def test_borrowed(name, kind):
     return False
 
 
-# Ближайший именованный элемент формы, которому принадлежит узел.
+
 def get_owner_element(node):
     cur = node
     while cur is not None:
@@ -7594,11 +7592,11 @@ def _form_ca():
     return root.find("f:Attributes/f:ConditionalAppearance", NS)
 
 
-# Общий удалитель элементов: каскад зависимых кнопок и дополнений поиска, отказ при ссылках из
-# модуля и из привязанных полей, чистка условного оформления.
+
+
 def remove_form_elements(roots, ctx, reason):
     global removed_count
-    # Вложенные в другие удаляемые — поглощаются
+
     items = []
     for r in roots:
         if not any(o is not r and is_inside(r, o) for o in roots):
@@ -7608,7 +7606,7 @@ def remove_form_elements(roots, ctx, reason):
             if test_borrowed(nm, 'element'):
                 fail(f"{ctx}: '{nm}' — заимствованный элемент, платформа не даёт удалять его в расширении; чтобы скрыть — {{\"set\": \"{nm}\", \"visible\": false}}")
 
-    # Каскад: кнопки, дополнения поиска; отказ: прочие привязки Items.X…
+
     changed = True
     blockers = []
     while changed:
@@ -7654,7 +7652,7 @@ def remove_form_elements(roots, ctx, reason):
     if blockers:
         fail(f"{ctx}: на удаляемое ссылаются элементы, которые остаются: {'; '.join(_uniq(blockers))} — удали их в том же remove или перепривяжи")
 
-    # Заимствованное и ссылки из модуля — по всем удаляемым именам
+
     all_names = []
     for it in items:
         all_names += get_named_in_subtree(it["Node"])
@@ -7667,7 +7665,7 @@ def remove_form_elements(roots, ctx, reason):
         if refs:
             fail(f"{ctx}: на элемент '{nm}' ссылается модуль формы — сначала убери обращения из кода:\n{format_module_refs(refs)}")
 
-    # Командный интерфейс формы: пункт с параметром из текущей строки удаляемого — каскадом
+
     cif = root.find("f:CommandInterface", NS)
     if cif is not None:
         lower_names = {nm.lower() for nm in all_names}
@@ -7683,15 +7681,15 @@ def remove_form_elements(roots, ctx, reason):
                     parent = up
                 remove_log.append(f"  - командный интерфейс: пункт с параметром {_text(a)}")
 
-    # Обработчики событий удаляемого
+
     handlers = []
     for it in items:
         for ev in it["Node"].iter(f"{{{FORM_NS}}}Event"):
             handlers.append(_text(ev))
     add_left_handlers(handlers)
 
-    # Условное оформление: поле удаляемого элемента — из списка оформляемых; пустой список
-    # означал бы «вся форма», поэтому такое правило уходит целиком.
+
+
     ca = _form_ca()
     if ca is not None:
         lower = {nm.lower() for nm in all_names}
@@ -7715,7 +7713,7 @@ def remove_form_elements(roots, ctx, reason):
     for it in items:
         node = it["Node"]
         name = node.get("name")
-        # вложенные элементы для отчёта — без служебных узлов
+
         shown = [d.get("name") for d in node.iterdescendants()
                  if _is_el(d) and d.get("name") is not None and etree.QName(d.tag).namespace == FORM_NS and local_name(d.getparent()) == 'ChildItems']
         tail = ""
@@ -7729,7 +7727,7 @@ def remove_form_elements(roots, ctx, reason):
         holder = ci.getparent()
         remove_node_with_ws(node)
         remove_if_empty_child_items(ci)
-        # Опустевшая командная панель или меню — пустым тегом, как пишет платформа
+
         if holder is not None and local_name(holder) in COMPANION_TAGS and get_first_element_child(holder) is None:
             for c in list(holder):
                 holder.remove(c)
@@ -7780,7 +7778,7 @@ def remove_form_command(op, idx):
     if refs:
         fail(f"{ctx}: на команду '{name}' ссылается модуль формы — сначала убери обращения из кода:\n{format_module_refs(refs)}")
 
-    # Кнопки команды — через общий удалитель (их имена тоже проверяются по модулю)
+
     buttons = []
     for s in get_element_scopes():
         for cn in s.iter(f"{{{FORM_NS}}}CommandName"):
@@ -7791,7 +7789,7 @@ def remove_form_command(op, idx):
     if buttons:
         remove_form_elements(buttons, ctx, f"кнопка удалённой команды {name}")
 
-    # Пункты командного интерфейса формы
+
     ci = root.find("f:CommandInterface", NS)
     if ci is not None:
         for c in list(ci.findall(".//f:Item/f:Command", NS)):
@@ -7838,7 +7836,7 @@ def remove_form_attribute(op, idx):
     if refs:
         fail(f"{ctx}: к реквизиту '{name}' обращается модуль формы — сначала убери обращения из кода:\n{format_module_refs(refs)}")
 
-    # Привязки в форме: пути данных элементов и поля условного оформления
+
     def is_path(t):
         return t.lower() == name.lower() or t.lower().startswith(name.lower() + ".")
 
@@ -7876,9 +7874,9 @@ def remove_form_attribute(op, idx):
     removed_count += 1
 
 
-# ── 9e. Секции формы ──
 
-# Узел-секция корня формы; нет — создаётся на своём месте (порядок корня — по корпусу).
+
+
 def get_or_create_root_section(tag):
     sec = root.find(f"f:{tag}", NS)
     if sec is not None:
@@ -7900,7 +7898,7 @@ def insert_root_child(node):
     insert_node_at(root, node, ref, get_child_indent(root))
 
 
-# Вывод эмиттера form-compile во фрагмент: функция пишет в lines; результат — узлы верхнего уровня.
+
 def invoke_section_emit(emit, root_type=''):
     global next_elem_id
     save_id = next_elem_id
@@ -7915,7 +7913,7 @@ def invoke_section_emit(emit, root_type=''):
     return import_element_nodes(parse_fragment(text))
 
 
-# Свойство формы: значение — как в form-compile; null — убрать.
+
 def set_form_property(key, value):
     global form_changed
     if value is not None and not isinstance(value, (str, bool, int, float)):
@@ -7940,7 +7938,7 @@ def set_form_property(key, value):
     form_changed += 1
 
 
-# События формы: { Событие: обработчик | { handler, callType } | [ … ] } — как events элемента.
+
 def add_form_events_dsl(events):
     global form_changed
     if not isinstance(events, dict):
@@ -7985,7 +7983,7 @@ def add_form_events_dsl(events):
             form_changed += 1
 
 
-# Исключённые команды: список имён — исключить; { remove: [...] } — вернуть.
+
 def update_excluded_commands(spec):
     global form_changed
     if isinstance(spec, dict):
@@ -8020,7 +8018,7 @@ def update_excluded_commands(spec):
         form_changed += 1
 
 
-# Параметры формы: определения — как в form-compile; { remove: имя | [...] } — удалить.
+
 def update_form_parameters(lst):
     global form_changed
     adds = []
@@ -8065,7 +8063,7 @@ def update_form_parameters(lst):
         form_changed += 1
 
 
-# Условное оформление: правила — как в form-compile; добавляются в конец оформления формы.
+
 def add_form_conditional_appearance(items):
     global form_changed
     items = items if isinstance(items, list) else [items]
@@ -8089,7 +8087,7 @@ def add_form_conditional_appearance(items):
     form_changed += n
 
 
-# Командный интерфейс: пункты панелей — как в form-compile; добавляются в конец своей панели.
+
 def add_form_command_interface(ci):
     global form_changed
     nodes = invoke_section_emit(lambda lines: emit_command_interface(lines, ci, '\t'))
@@ -8109,7 +8107,7 @@ def add_form_command_interface(ci):
         if target is None:
             wrap.remove(pn)
             pn.tail = None
-            # Как в выгрузке: панель навигации раньше командной панели
+
             ref = sec.find("f:CommandBar", NS) if local_name(pn) == 'NavigationPanel' else None
             insert_node_at(sec, pn, ref, get_child_indent(sec))
             cnt = len(pn.findall('f:Item', NS))
@@ -8124,10 +8122,10 @@ def add_form_command_interface(ci):
         form_changed += 1
 
 
-# Обработчики, которые были в форме до правки: callType по умолчанию ставится только новым
+
 _preexisting_handlers = set(n for n in root.iter(f"{{{FORM_NS}}}Event", f"{{{FORM_NS}}}Action"))
 
-# ── 10. Elements: добавление, перенос, изменение, удаление — по порядку ──
+
 
 companion_count = 0
 
@@ -8137,7 +8135,7 @@ if not isinstance(elements_list, list):
 if elements_list:
     ops = elements_list
 
-    # Вид каждой операции: ключ типа — добавление, move/set — над существующим элементом.
+
     op_kinds = []
     for i, op in enumerate(ops):
         kinds = []
@@ -8145,10 +8143,10 @@ if elements_list:
             for k in ('move', 'set', 'remove'):
                 if k in op:
                     kinds.append(k)
-            # Тип элемента XML-именем или по-русски (InputField, ПолеВвода) → канонический ключ
+
             if not kinds:
                 normalize_element_type_synonyms(op)
-            # У set ключ типа — свойство (group — ориентация); остальные ключи типа set отвергнет сам.
+
             if 'set' not in kinds:
                 if 'autoCmdBar' in op:
                     kinds.append('autoCmdBar')
@@ -8163,8 +8161,8 @@ if elements_list:
             fail(f"elements[{i}]: одна запись — одно действие, а здесь {' и '.join(kinds)}")
         op_kinds.append(kinds[0])
 
-    # Имена добавляемых элементов уникальны (требование 1С): внутри JSON (рекурсивно по
-    # children/columns) и против уже существующих элементов формы.
+
+
     def _walk_elem_names(el, seen):
         tk = None
         for key in ELEMENT_KEYS:
@@ -8198,11 +8196,11 @@ if elements_list:
             invoke_add(op, op_kinds[i], i)
     companion_count = (next_elem_id - start_elem_id) - added_count
 
-# ── 11. Add attributes ──────────────────────────────────────
+
 
 added_attrs = []
 
-# Удаления (запись с ключом remove) — по порядку, до добавлений
+
 attrs_list = []
 _attr_ops = defn.get("attributes") or []
 if not isinstance(_attr_ops, list):
@@ -8218,8 +8216,8 @@ if attrs_list:
     attrs_section = get_or_create_root_section('Attributes')
     attr_child_indent = get_child_indent(attrs_section)
 
-    # Уникальность имён реквизитов: внутри JSON-определения (+ колонки в пределах реквизита) и
-    # против уже существующих реквизитов формы.
+
+
     dsl_attr_names = set()
     for attr in attrs_list:
         _assert_edit_unique(str(attr["name"]), dsl_attr_names, "attribute name")
@@ -8236,7 +8234,7 @@ if attrs_list:
                 if (m.text or '').strip() == 'true':
                     fail(f"attributes: '{attr['name']}' — у формы уже есть основной реквизит '{m.getparent().get('name')}'")
 
-    # Реквизиты пишет эмиттер form-compile (все его ключи); id — из пулов формы
+
     wrap = invoke_section_emit(lambda lines: emit_attributes(lines, attrs_list, '\t'))[0]
     for node in list(wrap.findall("f:Attribute", NS)):
         attr_id = new_attr_id()
@@ -8247,7 +8245,7 @@ if attrs_list:
             col_id += 1
         wrap.remove(node)
         node.tail = None
-        # Условное оформление — последнее в Attributes: реквизит встаёт перед ним
+
         ca_node = attrs_section.find("f:ConditionalAppearance", NS)
         if ca_node is not None:
             insert_node_at(attrs_section, node, ca_node, attr_child_indent)
@@ -8257,11 +8255,11 @@ if attrs_list:
         type_str = t.text if t is not None else "(no type)"
         added_attrs.append(f"  + {node.get('name')}: {type_str} (id={attr_id})")
 
-# ── 12. Add commands ────────────────────────────────────────
+
 
 added_cmds = []
 
-# Удаления (запись с ключом remove) — по порядку, до добавлений
+
 cmds_list = []
 _cmd_ops = defn.get("commands") or []
 if not isinstance(_cmd_ops, list):
@@ -8277,7 +8275,7 @@ if cmds_list:
     cmds_section = get_or_create_root_section('Commands')
     cmd_child_indent = get_child_indent(cmds_section)
 
-    # Уникальность имён команд: внутри JSON-определения и против существующих команд формы.
+
     dsl_cmd_names = set()
     for cmd in cmds_list:
         _assert_edit_unique(str(cmd["name"]), dsl_cmd_names, "command name")
@@ -8286,7 +8284,7 @@ if cmds_list:
                 print(f"[ERROR] Command '{cmd['name']}' already exists in form — command names must be unique")
                 sys.exit(1)
 
-    # Команды пишет эмиттер form-compile (все его ключи); id — из пула формы
+
     wrap = invoke_section_emit(lambda lines: emit_commands(lines, cmds_list, '\t'))[0]
     for node in list(wrap.findall("f:Command", NS)):
         cmd_id = new_cmd_id()
@@ -8303,7 +8301,7 @@ if cmds_list:
             action_str = ""
         added_cmds.append(f"  + {node.get('name')}{action_str} (id={cmd_id})")
 
-# ── 12b. Add form-level events ──────────────────────────────
+
 
 added_form_events = []
 
@@ -8312,7 +8310,7 @@ if form_events_list:
     events_section = root.find("f:Events", NS)
     if events_section is None:
         events_section = etree.Element(f"{{{FORM_NS}}}Events")
-        # Insert after AutoCommandBar (Events come after AutoCommandBar in 1C)
+
         acb_node = root.find("f:AutoCommandBar", NS)
         if acb_node is not None:
             acb_idx = list(root).index(acb_node)
@@ -8343,7 +8341,7 @@ if form_events_list:
     for node in imported_events:
         insert_into_container(events_section, node, None, evt_child_indent)
 
-# ── 12c. Add element-level events ───────────────────────────
+
 
 added_elem_events = []
 
@@ -8359,7 +8357,7 @@ if elem_events_list:
             print(f"[WARN] Element '{target_name}' not found -- skipping elementEvent")
             continue
 
-        # Find or create Events element within the target
+
         target_events = target_el.find("f:Events", NS)
         if target_events is None:
             target_events = etree.SubElement(target_el, f"{{{FORM_NS}}}Events")
@@ -8388,13 +8386,13 @@ if elem_events_list:
         ct_str = f"[{ee['callType']}]" if ee.get("callType") else ""
         added_elem_events.append(f"  + {target_name}.{ee_name}{ct_str} -> {ee_handler}")
 
-# ── 12d. Форма: заголовок, свойства, события, исключённые команды, параметры, оформление, интерфейс ──
+
 
 form_log = []
 form_changed = 0
 
-# Заголовок формы. Новый заголовок без AutoTitle в форме — AutoTitle=false (как в form-compile:
-# иначе платформа допишет к нему синоним объекта).
+
+
 _props = defn.get('properties')
 _form_title_val, _has_form_title = None, False
 _props_title = isinstance(_props, dict) and 'title' in _props
@@ -8412,7 +8410,7 @@ if _has_form_title:
             remove_node_with_ws(_t_node)
             form_log.append("  * заголовок убран")
             form_changed += 1
-        # Без своего заголовка форма берёт синоним объекта — AutoTitle=false оставил бы её без заголовка
+
         _at = root.find("f:AutoTitle", NS)
         if not _auto_given and _at is not None and (_at.text or '').strip() == 'false':
             set_form_property('autoTitle', None)
@@ -8449,8 +8447,8 @@ if 'conditionalAppearance' in defn:
 if 'commandInterface' in defn:
     add_form_command_interface(defn.get('commandInterface'))
 
-# В форме расширения обработчик без callType платформа читает как Before и так и пишет (замер на стенде) —
-# новым обработчикам вне BaseForm ставим его сразу, чтобы выгрузка не переписывала файл
+
+
 if is_extension:
     for _n in list(root.iter(f"{{{FORM_NS}}}Event", f"{{{FORM_NS}}}Action")):
         if _n in _preexisting_handlers or _n.get('callType') is not None:
@@ -8459,15 +8457,15 @@ if is_extension:
             continue
         _n.set('callType', 'Before')
 
-# Вид вызова обработчика (callType) бывает только в форме расширения
+
 if not is_extension:
     _ct_node = next((n for n in root.iter() if isinstance(n.tag, str) and n.get('callType') is not None), None)
     if _ct_node is not None:
         fail(f"callType '{_ct_node.get('callType')}' у '{_ct_node.text or ''}' — вид вызова обработчика задаётся только в форме расширения")
 
-# ── 13. Save ────────────────────────────────────────────────
 
-# Round-trip: определить стиль исходного файла (на диске он ещё не перезаписан).
+
+
 try:
     _fe_raw = open(resolved_form_path, "rb").read()
 except OSError:
@@ -8483,27 +8481,27 @@ else:
     _fe_bom, _fe_crlf, _fe_enc, _fe_final_nl = True, False, "utf-8", True
 
 xml_bytes = etree.tostring(tree, xml_declaration=True, encoding="UTF-8")
-# Восстановить регистр encoding как в оригинале.
+
 xml_bytes = xml_bytes.replace(
     b"<?xml version='1.0' encoding='UTF-8'?>",
     b'<?xml version="1.0" encoding="' + _fe_enc.encode("ascii") + b'"?>')
-# Канонизировать переносы к LF (убирает &#13; от \r в tail'ах).
+
 xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
              .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-# Финальный перенос — как в оригинале.
+
 xml_bytes = xml_bytes.rstrip(b"\n")
 if _fe_final_nl:
     xml_bytes += b"\n"
-# EOL — как в оригинале.
+
 if _fe_crlf:
     xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
-# Write preserving BOM as in original.
+
 with open(resolved_form_path, "wb") as f:
     if _fe_bom:
         f.write(b'\xef\xbb\xbf')
     f.write(xml_bytes)
 
-# ── 14. Summary ─────────────────────────────────────────────
+
 
 if is_extension:
     print("[EXTENSION] BaseForm detected — IDs start at 1000000+")

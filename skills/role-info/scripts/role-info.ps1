@@ -1,6 +1,4 @@
-﻿# role-info v1.6 — Analyze 1C role rights
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)][Alias('Path')][string]$RightsPath,
 	[switch]$ShowDenied,
@@ -8,7 +6,7 @@ param(
 	[int]$Offset = 0,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -19,11 +17,11 @@ try {
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Output helper (always collect, paginate at the end) ---
+
 $script:lines = @()
 function Out([string]$text) { $script:lines += $text }
 
-# --- Resolve paths ---
+
 if (-not [System.IO.Path]::IsPathRooted($RightsPath)) {
 	$RightsPath = Join-Path (Get-Location).Path $RightsPath
 }
@@ -33,12 +31,12 @@ if (-not (Test-Path $RightsPath)) {
 	exit 1
 }
 
-# --- Try to find metadata file for role name/synonym ---
+
 $roleName = ""
 $roleSynonym = ""
-$extDir = Split-Path $RightsPath          # .../Ext
-$roleDir = Split-Path $extDir             # .../RoleName
-$rolesDir = Split-Path $roleDir           # .../Roles
+$extDir = Split-Path $RightsPath
+$roleDir = Split-Path $extDir
+$rolesDir = Split-Path $roleDir
 $roleFolderName = Split-Path $roleDir -Leaf
 $metaPath = Join-Path $rolesDir "$roleFolderName.xml"
 
@@ -53,26 +51,26 @@ if (Test-Path $metaPath) {
 		$synNode = $metaXml.SelectSingleNode("//md:Role/md:Properties/md:Synonym/v8:item[v8:lang='ru']/v8:content", $ns)
 		if ($synNode) { $roleSynonym = $synNode.InnerText }
 	} catch {
-		# Ignore metadata parsing errors
+
 	}
 }
 
 if (-not $roleName) { $roleName = $roleFolderName }
 
-# --- Parse Rights.xml ---
+
 [xml]$xml = Get-Content -Path $RightsPath -Encoding UTF8
 $root = $xml.DocumentElement
 $rightsNs = "http://v8.1c.ru/8.2/roles"
 
-# Global flags
+
 $setForNew = $root.setForNewObjects
 $setForAttrs = $root.setForAttributesByDefault
 $independentChild = $root.independentRightsOfChildObjects
 
-# --- Collect objects ---
-# Structure: grouped by type prefix, then by object short name
-$allowed = [ordered]@{}     # type -> [ordered]@{ shortName -> [list of rights] }
-$denied = [ordered]@{}      # type -> [ordered]@{ shortName -> [list of rights] }
+
+
+$allowed = [ordered]@{}
+$denied = [ordered]@{}
 $rlsObjects = @()
 $totalAllowed = 0
 $totalDenied = 0
@@ -103,7 +101,7 @@ foreach ($obj in $objects) {
 
 	if (-not $objName -or $rights.Count -eq 0) { continue }
 
-	# Split into type prefix and short name
+
 	$dotIdx = $objName.IndexOf(".")
 	if ($dotIdx -lt 0) { continue }
 	$typePrefix = $objName.Substring(0, $dotIdx)
@@ -138,14 +136,14 @@ foreach ($obj in $objects) {
 	}
 }
 
-# --- Restriction templates ---
+
 $templates = @()
 $tplNodes = $root.GetElementsByTagName("restrictionTemplate", $rightsNs)
 foreach ($tpl in $tplNodes) {
 	foreach ($child in $tpl.ChildNodes) {
 		if ($child.LocalName -eq "name") {
 			$tName = $child.InnerText
-			# Extract just the name part before parentheses
+
 			$parenIdx = $tName.IndexOf("(")
 			if ($parenIdx -gt 0) { $tName = $tName.Substring(0, $parenIdx) }
 			$templates += $tName
@@ -168,7 +166,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 		$rp = (Resolve-Path $targetPath).Path
 		$elemUuid = $null
 		$binPath = $null
-		# Reads the uuid of the first metadata element in an .xml file (or $null).
+
 		function Get-RootUuid([string]$xmlPath) {
 			if (-not (Test-Path $xmlPath)) { return $null }
 			try {
@@ -179,7 +177,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 			} catch {}
 			return $null
 		}
-		# The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
 		$elemUuid = Get-RootUuid $rp
 		if (Test-ExternalObjectRoot $rp) { return $null }
 		$d = [System.IO.Path]::GetDirectoryName($rp)
@@ -224,7 +222,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 	} catch { return "не на поддержке" }
 }
 
-# --- Output ---
+
 $header = "=== Role: $roleName"
 if ($roleSynonym) { $header += " --- `"$roleSynonym`"" }
 $header += " ==="
@@ -236,7 +234,7 @@ Out ""
 Out "Properties: setForNewObjects=$setForNew, setForAttributesByDefault=$setForAttrs, independentRightsOfChildObjects=$independentChild"
 Out ""
 
-# Helper: output group
+
 function OutGroup($objMap, [string]$prefix, [switch]$isDenied) {
 	foreach ($shortName in @($objMap.Keys)) {
 		if ($isDenied) {
@@ -248,7 +246,7 @@ function OutGroup($objMap, [string]$prefix, [switch]$isDenied) {
 	}
 }
 
-# Allowed rights grouped by type
+
 if ($allowed.Count -gt 0) {
 	Out "Allowed rights:"
 	Out ""
@@ -264,7 +262,7 @@ else {
 	Out ""
 }
 
-# Denied rights
+
 if ($ShowDenied -and $denied.Count -gt 0) {
 	Out "Denied rights:"
 	Out ""
@@ -280,12 +278,12 @@ elseif ($totalDenied -gt 0) {
 	Out ""
 }
 
-# RLS summary
+
 if ($rlsObjects.Count -gt 0) {
 	Out "RLS: $($rlsObjects.Count) restrictions"
 }
 
-# Templates
+
 if ($templates.Count -gt 0) {
 	Out "Templates: $($templates -join ', ')"
 }
@@ -294,7 +292,7 @@ Out ""
 Out "---"
 Out "Total: $totalAllowed allowed, $totalDenied denied"
 
-# --- Pagination and output ---
+
 $totalLines = $script:lines.Count
 $lines = $script:lines
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# cfe-borrow v1.47 — Borrow objects from configuration into extension (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import html
@@ -12,8 +12,8 @@ import sys
 import uuid
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +21,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -39,26 +39,26 @@ XR_NS = "http://v8.1c.ru/8.3/xcf/readable"
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 V8_NS = "http://v8.1c.ru/8.1/data/core"
 
-# Form data-binding tags (value = attribute path). A binding survives only if its root
-# attribute is borrowed into the form's <Attributes>; otherwise it must be stripped or the
-# platform rejects the form with "Неверный путь к данным" on load.
-# RowPictureDataPath тоже путь к данным («Объект.Товары.РасхождениеЗаказ», «Список.DefaultPicture»),
-# а не индекс картинки: эталон Конфигуратора сохраняет его с заимствованным основным реквизитом
-# и выбрасывает без него — то же правило, что у остальных путей.
+
+
+
+
+
+
 FORM_BINDING_DATA_TAGS = ["DataPath", "TitleDataPath", "FooterDataPath", "HeaderDataPath", "MultipleValueDataPath", "MultipleValuePresentDataPath", "RowPictureDataPath"]
-# Picture-path binding tags (value = picture index path, never a data attribute) — always stripped in the skeleton.
+
 FORM_BINDING_PICTURE_TAGS = ["MultipleValuePictureDataPath"]
 
-# id основного реквизита в заимствованной форме — как у Конфигуратора
+
 MAIN_ATTR_ID = "1000001"
 
-# Виды дочерних объектов, которые заимствуются в оболочку поимённо (табличные части — отдельно)
+
 CHILD_OBJECT_KINDS = ("Attribute", "Dimension", "Resource", "AddressingAttribute")
 
-# Прямые дети <Form>, которые в заимствованную форму не переносятся.
-# Структурные секции: AutoCommandBar и ChildItems забираются отдельно, остальные выбрасываются целиком.
+
+
 FORM_STRUCTURAL_SECTIONS = ("Events", "Attributes", "Commands", "Parameters", "CommandInterface")
-# Свойства формы, значение которых — имя реквизита формы (реквизиты не заимствуются, ссылка повиснет).
+
 FORM_ATTRIBUTE_REF_PROPS = ("ReportResult", "DetailsData", "VariantAppearance", "GroupList")
 
 
@@ -68,7 +68,7 @@ def strip_form_bindings(xml, main_attr_name):
     Пусто (скелет без основного реквизита): снять все. Картиночные пути снимаются всегда."""
     for tag in FORM_BINDING_DATA_TAGS:
         if main_attr_name:
-            # Оставить и «Список.Поле», и путь ровно на сам реквизит («Список» у таблицы формы)
+
             root = re.escape(main_attr_name)
             xml = re.sub(rf'\s*<{tag}>(?!{root}(\.|<))[^<]*</{tag}>', '', xml)
         else:
@@ -100,29 +100,29 @@ def indent_for_base_form(xml, first_indent):
 
 DROPPED_LINKS = []
 
-# Связи формы — параметров выбора (<ChoiceParameterLinks>/<xr:Link>) и по типу (<TypeLink>) —
-# хранят путь в <xr:DataPath>, обычным стриппингом он не снимается. Путь — внутренняя ссылка
-# платформы: в выгрузке она пишет имя, а если имя в контексте формы не разрешается — код.
-# Текстовое имя в расширении разрешается, только если его корень объявлен в <Attributes> самой
-# заимствованной формы; иначе платформа отвергает загрузку — «Неверный путь к полю - X».
-# Конфигуратор поэтому пишет текст там, где он разрешается, и код — где нет.
-# Грамматика кода (оракул «код в форму конфигурации → загрузка → выгрузка → имя», 8.3.27; эталоны
-# Конфигуратора УТ и Issue66Example4-7, JR2433, JR2976, JR49904):
-#   первый сегмент  <id>                — реквизит ИСХОДНОЙ формы (в расширении реквизиты
-#                                         перенумерованы в 1000000+, ссылка остаётся в нумерации базы);
-#                   <id>:<CurrentData>  — элемент-таблица исходной формы, её текущая строка;
-#   дальше          0:<uuid>            — реквизит/ТЧ/измерение/ресурс метаданных источника;
-#                   <id>                — колонка реквизита формы;
-#                   <id>:<AddColumn>    — колонка AdditionalColumns;
-#                   -<k>                — стандартный реквизит, код по виду объекта (STD_FIELD_CODES).
-# В расширении платформа код обратно в имя не переводит, а висячий код грузит молча — ошибка
-# кодирования не упадёт, а тихо не сработает. Поэтому кодируется только измеренное; прочее
-# вырезается с предупреждением: связь — удобство подбора, без неё форма работает, с неверной
-# текстовой — не грузится вовсе.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 LINK_CURRENT_DATA = '02023637-7868-4a5f-8576-835a76e0c9ba'
 LINK_ADD_COLUMN = '5bdad865-f2c5-434b-8041-ba4aad3b6687'
-# Коды стандартных реквизитов — свой порядок у каждого вида (оракул 8.3.27; в XML объекта
-# полного списка нет). Незамеренное (-1, скрытые поля, колонки ExtDimensionTypes) — не кодируем.
+
+
 STD_FIELD_CODES = {
     'Catalog': {'Code': -2, 'Description': -3, 'Parent': -4, 'Owner': -5, 'IsFolder': -6, 'DeletionMark': -7, 'Ref': -8, 'DataVersion': -9, 'Predefined': -10, 'PredefinedDataName': -13},
     'Document': {'Number': -2, 'Date': -3, 'DeletionMark': -4, 'Ref': -5, 'DataVersion': -6, 'Posted': -7, 'RegisterRecords': -8},
@@ -136,8 +136,8 @@ STD_FIELD_CODES = {
     'AccumulationRegisterRow': {'Period': -2, 'Recorder': -3, 'LineNumber': -4, 'Active': -5, 'RecordType': -9, 'SecondPeriod': -10, 'MinutePeriod': -11, 'HourPeriod': -12, 'DayPeriod': -13, 'WeekPeriod': -14, 'TenDaysPeriod': -15},
     'TabularSectionRow': {'LineNumber': -2},
 }
-# Тип основного реквизита → вид для таблицы стандартных кодов (запись РС — сам реквизит,
-# набор записей РН — строка таблицы на нём)
+
+
 MAIN_ATTR_KINDS = {
     'CatalogObject': 'Catalog', 'DocumentObject': 'Document', 'ChartOfCharacteristicTypesObject': 'ChartOfCharacteristicTypes',
     'ChartOfAccountsObject': 'ChartOfAccounts', 'ChartOfCalculationTypesObject': 'ChartOfCalculationTypes',
@@ -153,13 +153,13 @@ def resolve_link_data_path(path, ctx):
     None — все), AttrUuids (имя/«ТЧ.Реквизит» → uuid),
     FormAttrIds, FormAttrCols («Реквизит.Колонка» → id), AddCols («<путь таблицы>.Колонка» → id),
     Tables (имя элемента-таблицы → {Id, Path})."""
-    # Уже код (форма-источник сама из расширения, или висячая ссылка в типовой) — как есть
+
     if re.match(r'^-?\d', path):
         return path
     main = ctx['MainName']
     attr_uuids = ctx['AttrUuids']
 
-    # Текущая строка элемента-таблицы
+
     cd = re.match(r'^Items\.([^.]+)\.CurrentData\.([^.]+)$', path)
     if cd:
         tbl = ctx['Tables'].get(cd.group(1))
@@ -169,11 +169,11 @@ def resolve_link_data_path(path, ctx):
         tp = tbl['Path']
         prefix = f"{tbl['Id']}:{LINK_CURRENT_DATA}"
         if main and (tp == main or tp.startswith(main + '.')):
-            # Таблица на основном реквизите: с заимствованным — текст разрешается (эталоны 7_1, УТ)
+
             if ctx['MainBorrowed']:
                 return path
             if tp == main:
-                # Строки самого основного реквизита — набор записей регистра накопления
+
                 if ctx['MainKind'] != 'AccumulationRegisterRow':
                     return None
                 if field in attr_uuids:
@@ -189,26 +189,26 @@ def resolve_link_data_path(path, ctx):
                 return f"{prefix}/{ctx['AddCols'][tp + '.' + field]}:{LINK_ADD_COLUMN}"
             code = STD_FIELD_CODES['TabularSectionRow'].get(field)
             return f"{prefix}/{code}" if code else None
-        # Таблица на реквизите формы: реквизиты формы не заимствуются никогда — только код
-        # (текст платформа отвергает и с заимствованным основным реквизитом, оракул 8.3.27)
+
+
         if tp in ctx['FormAttrIds'] and f"{tp}.{field}" in ctx['FormAttrCols']:
             return f"{prefix}/{ctx['FormAttrCols'][tp + '.' + field]}"
         return None
 
-    # Путь от основного реквизита формы
+
     if main and path.startswith(main + '.'):
         rest = path[len(main) + 1:]
         if ctx['MainBorrowed']:
-            # Заимствованный реквизит объекта разрешается текстом и остаётся читаемым. Стандартное
-            # поле («Объект.Owner», «Объект.Date») и реквизит, который в расширение не попал (в режиме
-            # Form заимствуется только используемое формой) — нет: платформа отвергает «Неверный путь
-            # к полю». Конфигуратор в обоих случаях ставит ссылку на сам основной реквизит (эталоны
-            # Issue66Example7_1 и УТ Претензии.ФормаЭлементаСамообслуживание).
+
+
+
+
+
             borrowed = ctx['BorrowedNames'] is None or rest.split('.')[0] in ctx['BorrowedNames']
             if borrowed and rest in attr_uuids:
                 return path
             return ctx['MainId']
-        # Код пути на константу набора не измерен — такую связь вырезаем, а не кодируем наугад
+
         if ctx['MainKind'] == 'ConstantsSet':
             return None
         segs = rest.split('.')
@@ -223,7 +223,7 @@ def resolve_link_data_path(path, ctx):
             return f"{ctx['MainId']}/0:{attr_uuids[segs[0]]}/0:{attr_uuids[rest]}"
         return None
 
-    # Путь от реквизита формы — только по id исходной формы, в обоих режимах
+
     segs = path.split('.')
     if segs[0] in ctx['FormAttrIds']:
         attr_id = ctx['FormAttrIds'][segs[0]]
@@ -233,7 +233,7 @@ def resolve_link_data_path(path, ctx):
             return f"{attr_id}/{ctx['FormAttrCols'][path]}"
         return None
 
-    # Прочее: с заимствованным основным реквизитом текст может разрешиться, без него — нет
+
     if ctx['MainBorrowed']:
         return path
     return None
@@ -262,7 +262,7 @@ def rewrite_choice_parameter_links(xml, ctx):
     if '<ChoiceParameterLinks>' not in xml:
         return xml
     xml = rewrite_link_blocks(xml, r'\s*<xr:Link>.*?</xr:Link>', ctx)
-    # Опустевший контейнер платформе не нужен
+
     xml = re.sub(r'\s*<ChoiceParameterLinks>\s*</ChoiceParameterLinks>', '', xml, flags=re.DOTALL)
     return xml
 
@@ -311,7 +311,7 @@ def insert_into_own_child_objects(text, content):
     close_idx = text.rfind("</ChildObjects>")
     if close_idx >= 0:
         return text[:close_idx] + content + "\r\n\t\t" + text[close_idx:]
-    # Своего закрывающего тега нет — значит контейнер самозакрытый (детей у него нет, вложенных тоже)
+
     self_matches = list(re.finditer(r'<ChildObjects\s*/>', text))
     if not self_matches:
         return text
@@ -431,7 +431,7 @@ def warn(msg):
     print(f"[WARN] {msg}")
 
 
-# --- Type mappings ---
+
 CHILD_TYPE_DIR_MAP = {
     "Catalog": "Catalogs", "Document": "Documents", "Enum": "Enums",
     "CommonModule": "CommonModules", "CommonPicture": "CommonPictures",
@@ -457,9 +457,9 @@ CHILD_TYPE_DIR_MAP = {
     "Bot": "Bots", "PaletteColor": "PaletteColors", "PaletteColor": "PaletteColors", "Language": "Languages",
 }
 
-# --- Модули заимствованных объектов ---
-# Порядок внутри значения — порядок выгрузки Конфигуратора: сначала «объектный» модуль
-# (ObjectModule / RecordSetModule / ValueManagerModule), затем ManagerModule.
+
+
+
 MODULE_KINDS_BY_TYPE = {
     "CommonModule": ["Module"], "HTTPService": ["Module"], "WebService": ["Module"],
     "Catalog": ["ObjectModule", "ManagerModule"], "Document": ["ObjectModule", "ManagerModule"],
@@ -478,8 +478,8 @@ MODULE_KINDS_BY_TYPE = {
     "Enum": ["ManagerModule"], "DocumentJournal": ["ManagerModule"],
     "FilterCriterion": ["ManagerModule"],
 }
-# Типы с ЕДИНСТВЕННЫМ модулем: ради него объект и заимствуют, поэтому файл создаётся молча.
-# Отказ — `-Module None`.
+
+
 AUTO_MODULE_TYPES = ["CommonModule", "HTTPService", "WebService"]
 MODULE_KIND_NAMES = ["Module", "ObjectModule", "ManagerModule", "RecordSetModule", "ValueManagerModule"]
 
@@ -488,7 +488,7 @@ def query_key(s):
     return s.upper().replace('Ё', 'Е')
 
 
-# Виды таблиц языка запросов (рус. и англ.) → вид метаданных. Ключи — через query_key.
+
 QUERY_TABLE_KINDS = {}
 for _ru, _en in (
     ("Справочник", "Catalog"), ("Документ", "Document"), ("Перечисление", "Enum"),
@@ -505,7 +505,7 @@ for _ru, _en in (
     QUERY_TABLE_KINDS[query_key(_en)] = _en
 
 
-# Ключевые слова языка запросов, которые могут стоять сразу за таблицей вместо псевдонима.
+
 QUERY_ALIAS_STOP_WORDS = {query_key(_kw) for _kw in (
     "ГДЕ", "WHERE", "ЛЕВОЕ", "LEFT", "ПРАВОЕ", "RIGHT", "ПОЛНОЕ", "FULL", "ВНУТРЕННЕЕ", "INNER",
     "ВНЕШНЕЕ", "OUTER", "СОЕДИНЕНИЕ", "JOIN", "ПО", "ON", "СГРУППИРОВАТЬ", "GROUP", "УПОРЯДОЧИТЬ", "ORDER",
@@ -515,10 +515,10 @@ QUERY_ALIAS_STOP_WORDS = {query_key(_kw) for _kw in (
     "ПОДОБНО", "LIKE", "ЕСТЬ", "IS", "ИЕРАРХИИ", "HIERARCHY", "ВОЗР", "ASC", "УБЫВ", "DESC", "АВТОУПОРЯДОЧИВАНИЕ",
     "AUTOORDER", "ИЗМЕНЕНИЯ", "UPDATE", "ВСЕ", "ALL")}
 
-# Стандартные поля по видам объектов (рус. и англ.) — есть у таблицы без заимствования реквизитов.
-# У каждого вида свои: Номер/Дата — стандартные у документа, а у справочника это обычные реквизиты,
-# которых в оболочке нет. Неизвестный вид — только общие поля. Поля, которые включаются свойством
-# объекта (Родитель, Владелец, Период регистра сведений…), — в QUERY_GATED_STD. Ключи — query_key.
+
+
+
+
 _QS_COMMON = ("Ссылка", "Ref", "ПометкаУдаления", "DeletionMark", "Предопределенный", "Predefined",
               "ИмяПредопределенныхДанных", "PredefinedDataName", "ВерсияДанных", "DataVersion", "Представление",
               "Presentation", "DefaultPicture")
@@ -542,9 +542,9 @@ QUERY_STD_COMMON = {query_key(_sf) for _sf in _QS_COMMON}
 QUERY_STD_BY_KIND = {_k: {query_key(_sf) for _sf in _QS_COMMON + _v} for _k, _v in _QS_BY_KIND.items()}
 
 
-# Стандартные поля, которые есть, только если это включено свойством объекта: у заимствованного
-# объекта в расширении их нет, пока свойства нет в его копии (замер 8.3.24: Родитель у иерархического
-# справочника на оболочке без <Hierarchical> — «Неверный путь к данным»; Код, Наименование — есть).
+
+
+
 QUERY_GATED_STD = {}
 for _kind, _gate, _fields in (
     ("Catalog", "Hierarchical", ("Родитель", "Parent", "ЭтоГруппа", "IsFolder")),
@@ -566,15 +566,15 @@ def test_query_std_field(info_, field_key):
     return field_key in QUERY_STD_COMMON
 
 
-# Поля таблицы — только данные: команды, формы, макеты и т.п. полями не бывают
+
 QUERY_FIELD_KINDS = ('Attribute', 'Dimension', 'Resource', 'TabularSection', 'AddressingAttribute',
                      'AccountingFlag', 'ExtDimensionAccountingFlag', 'Column', 'EnumValue')
 
 
-# Зарезервированные слова языка запросов — полем быть не могут: стоп-слова псевдонима плюс
-# литералы и модификаторы. Имена типов (СТРОКА, ДАТА…) и периодов (МЕСЯЦ, ГОД…) сюда не входят:
-# это бывают и имена полей. Тип пропускается по позиции — после КАК, как всякое определение
-# псевдонима; период — аргументом после запятой внутри скобок (НАЧАЛОПЕРИОДА(Д.Дата, МЕСЯЦ)).
+
+
+
+
 QUERY_RESERVED_WORDS = set(QUERY_ALIAS_STOP_WORDS) | {query_key(_kw) for _kw in (
     "КАК", "AS", "РАЗРЕШЕННЫЕ", "ALLOWED", "РАЗЛИЧНЫЕ", "DISTINCT", "ПЕРВЫЕ", "TOP", "NULL", "ИСТИНА",
     "TRUE", "ЛОЖЬ", "FALSE", "НЕОПРЕДЕЛЕНО", "UNDEFINED", "ВЫБОР", "CASE", "СПЕЦСИМВОЛ", "ESCAPE", "BY",
@@ -585,7 +585,7 @@ QUERY_PERIOD_NAMES = {query_key(_kw) for _kw in (
     "МЕСЯЦ", "MONTH", "КВАРТАЛ", "QUARTER", "ГОД", "YEAR", "ДЕКАДА", "TENDAYS", "ПОЛУГОДИЕ", "HALFYEAR", "АВТО", "AUTO")}
 RE_TABLE_ALIAS = re.compile(r'(?:(КАК|AS)\s+)?([^\W\d]\w*)', re.IGNORECASE)
 RE_FUNC_PAREN = re.compile(r'\s*\(')
-# Слова, после которых в запросе стоит таблица-источник
+
 QUERY_SOURCE_KEYWORDS = {query_key(_kw) for _kw in ("ИЗ", "FROM", "СОЕДИНЕНИЕ", "JOIN")}
 
 
@@ -805,9 +805,9 @@ GENERATED_TYPES = {
     ],
 }
 
-# Types that need ChildObjects element — fallback when the source object cannot be probed.
-# The platform emits <ChildObjects> for every container type even when empty, and rejects
-# the file without it ("expected ChildObjects"); primary signal is the source object itself.
+
+
+
 TYPES_WITH_CHILD_OBJECTS = [
     "Catalog", "Document", "ExchangePlan", "ChartOfAccounts",
     "ChartOfCharacteristicTypes", "ChartOfCalculationTypes",
@@ -819,20 +819,20 @@ TYPES_WITH_CHILD_OBJECTS = [
 
 COMMON_MODULE_PROPS = ["Global", "ClientManagedApplication", "Server", "ExternalConnection", "ClientOrdinaryApplication", "ServerCall"]
 
-# Свойства объекта, от которых зависит существование стандартного поля: без них платформа
-# отвергает загрузку — «Неверный путь к данным». Конфигуратор переносит ровно их (эталоны
-# Issue66Example7_1 и Issue66Example2). Проверено сплошным прогоном по типам: у регистра
-# сведений без InformationRegisterPeriodicity не разрешается «Запись.Period».
-# Тем же путём переносится код языка: платформа принимает заимствованный язык и без него, но
-# конфигуратор пишет LanguageCode у любого заимствованного языка, основного и неосновного (замер 8.3.24).
+
+
+
+
+
+
 TYPE_GATE_PROPS = {
     "InformationRegister": ["InformationRegisterPeriodicity", "WriteMode"],
     "Language": ["LanguageCode"],
 }
-# Владельцы справочника — список <xr:Item>, а не скаляр: переносится фрагментом, как __TypeXml
+
 TYPES_WITH_OWNERS = ("Catalog", "ChartOfCharacteristicTypes")
 
-# Standard system fields to skip when collecting DataPath references
+
 STANDARD_FIELDS = [
     "Code", "Description", "Ref", "Parent", "DeletionMark",
     "Predefined", "IsFolder", "LineNumber", "RowsCount", "PredefinedDataName",
@@ -853,8 +853,8 @@ XMLNS_DECL = (
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -883,11 +883,11 @@ def format_rank(ver):
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
 
-# --- Пометка расширенного свойства (<xr:PropertyState>) ---
-# Свойство появилось в формате 2.19 (8.3.26): на 2.18 и ниже платформа молча выбрасывает элемент
-# при загрузке. С 2.19 Конфигуратор ставит его сам при выгрузке. Правило: флаг ставит тот, кто
-# создал файл модуля, — здесь это мы. Имя свойства = базовое имя файла модуля.
-# Копии этих функций есть в cfe-patch-method (навыки автономны); держать их одинаковыми — сознательно.
+
+
+
+
+
 def build_property_state_xml(property_name, indent):
     return "\n".join([
         f"{indent}<xr:PropertyState>",
@@ -907,8 +907,8 @@ def set_property_state_flag(obj_file, property_name, format_version):
         text = fh.read()
     nl = "\r\n" if "\r\n" in text else "\n"
 
-    # ПЕРВЫЙ <InternalInfo> в файле — собственный у объекта: у реквизитов и подобъектов свои,
-    # но они лежат ниже, внутри <ChildObjects>.
+
+
     empty = re.search(r"([ \t]*)<InternalInfo\s*/>", text)
     opened = re.search(r"([ \t]*)<InternalInfo>(.*?)</InternalInfo>", text, re.S)
 
@@ -922,7 +922,7 @@ def set_property_state_flag(obj_file, property_name, format_version):
             return
         ind = opened.group(1)
         block = build_property_state_xml(property_name, ind + "\t")
-        # Дописываем в КОНЕЦ InternalInfo: у Конфигуратора PropertyState идёт после GeneratedType.
+
         close_at = opened.end() - len("</InternalInfo>") - len(ind)
         text = text[:close_at] + block + nl + text[close_at:]
     else:
@@ -1015,15 +1015,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -1040,8 +1040,8 @@ def save_xml_bom(tree, path):
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -1074,7 +1074,7 @@ def main():
     parser.add_argument("-Module", default=None)
     args = ci_parse_args(parser)
 
-    # --- 1. Resolve paths ---
+
     ext_path = args.ExtensionPath
     if not os.path.isabs(ext_path):
         ext_path = os.path.join(os.getcwd(), ext_path)
@@ -1110,7 +1110,7 @@ def main():
     format_version = detect_format_version(ext_dir)
     apply_pal_ns(format_version)
 
-    # --- 2. Load extension Configuration.xml ---
+
     xml_parser = etree.XMLParser(remove_blank_text=False)
     tree = etree.parse(ext_resolved, xml_parser)
     xml_root = tree.getroot()
@@ -1141,7 +1141,7 @@ def main():
         print("No <ChildObjects> element found in extension", file=sys.stderr)
         sys.exit(1)
 
-    # --- 3. Extract NamePrefix ---
+
     name_prefix = ""
     for child in props_el:
         if isinstance(child.tag, str) and localname(child) == "NamePrefix":
@@ -1149,12 +1149,12 @@ def main():
             break
     info(f"Extension NamePrefix: {name_prefix}")
 
-    # Module-level list for borrowed files (used by both main loop and borrow_main_attribute)
+
     borrowed_files = []
-    # Формы с динамическим списком — основная таблица и тильда решаются в конце запуска (шаги 14a, 14c)
+
     dyn_list_forms = []
 
-    # --- Helper functions ---
+
     def get_source_attribute_uuids(type_name, obj_name):
         """Имена реквизитов исходного объекта → uuid: реквизиты, ТЧ, измерения и ресурсы регистра,
         реквизиты ТЧ — ключом «ТЧ.Реквизит». Нужны для кода пути в связях формы (см. resolve_link_data_path)."""
@@ -1245,33 +1245,33 @@ def main():
                 prop_node = props_node.find(f"{{{MD_NS}}}{prop_name}")
                 if prop_node is not None:
                     src_props[prop_name] = (prop_node.text or "").strip()
-            # DefinedType: carry the <Type> definition. A type alias is meaningless as a bare shell —
-            # the platform needs its underlying type (e.g. to know a column is a summable Number for totals).
+
+
             if type_name == "DefinedType":
                 type_node = props_node.find(f"{{{MD_NS}}}Type")
                 if type_node is not None:
                     type_xml = etree.tostring(type_node, encoding="unicode")
                     src_props["__TypeXml"] = re.sub(r'\s+xmlns(?::\w+)?="[^"]*"', '', type_xml)
-            # Владельцы: стандартное поле «Owner» появляется у справочника, только если задан Owners
+
             if type_name in TYPES_WITH_OWNERS:
                 owners_node = props_node.find(f"{{{MD_NS}}}Owners")
                 if owners_node is not None and len(owners_node):
                     owners_xml = etree.tostring(owners_node, encoding="unicode")
                     src_props["__OwnersXml"] = re.sub(r'\s+xmlns(?::\w+)?="[^"]*"', '', owners_xml)
-            # Скалярные свойства, включающие стандартные поля своего типа
+
             for gp in TYPE_GATE_PROPS.get(type_name, []):
                 gp_node = props_node.find(f"{{{MD_NS}}}{gp}")
                 if gp_node is not None:
                     src_props[gp] = (gp_node.text or "").strip()
 
-        # Whether the platform emits <ChildObjects> for this type — the source object is the ground truth
+
         src_props["__HasChildObjects"] = src_el.find(f"{{{MD_NS}}}ChildObjects") is not None
 
         return {"Uuid": src_uuid, "Properties": src_props, "Element": src_el}
 
     def read_source_form_uuid(type_name, obj_name, form_name):
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
-        # Общая форма — сама объект конфигурации: её описание лежит рядом с другими, а не в Forms владельца
+
         if type_name == "CommonForm":
             src_file = os.path.join(cfg_dir, dir_name, f"{obj_name}.xml")
         else:
@@ -1298,14 +1298,14 @@ def main():
             sys.exit(1)
         return src_uuid
 
-    # --- Пустой модуль заимствованного объекта ---
+
     def new_borrowed_module_file(type_name, obj_name, module_kind):
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
         module_dir = os.path.join(ext_dir, dir_name, obj_name, "Ext")
         os.makedirs(module_dir, exist_ok=True)
 
-        # NEVER overwrite an existing one: повторное заимствование не должно затирать дописанный
-        # код (то же правило, что у модуля формы).
+
+
         module_file = os.path.join(module_dir, f"{module_kind}.bsl")
         if os.path.isfile(module_file):
             info(f"  Preserved existing {module_kind}.bsl")
@@ -1313,7 +1313,7 @@ def main():
             write_utf8_bom(module_file, "")
             info(f"  Created: {module_file}")
 
-        # Флаг ставим и для уже существовавшего файла: состояние объекта должно отражать факт модуля.
+
         set_property_state_flag(os.path.join(ext_dir, dir_name, f"{obj_name}.xml"), module_kind, format_version)
         return module_file
 
@@ -1360,11 +1360,11 @@ def main():
                 prop_val = source_props.get(prop_name, "false")
                 lines.append(f"\t\t\t<{prop_name}>{prop_val}</{prop_name}>")
 
-        # DefinedType: emit the carried <Type> definition (needed for the alias to resolve, e.g. totals)
+
         if type_name == "DefinedType" and "__TypeXml" in source_props:
             lines.append(f"\t\t\t{source_props['__TypeXml']}")
 
-        # Свойства, от которых зависят стандартные поля (см. TYPE_GATE_PROPS / TYPES_WITH_OWNERS)
+
         for gp in TYPE_GATE_PROPS.get(type_name, []):
             if gp in source_props:
                 lines.append(f"\t\t\t<{gp}>{source_props[gp]}</{gp}>")
@@ -1391,17 +1391,17 @@ def main():
             sys.exit(1)
         type_idx = TYPE_ORDER.index(type_name)
 
-        # Dedup
+
         for child in child_objs_el:
             if isinstance(child.tag, str) and localname(child) == type_name and (child.text or "") == obj_name:
                 warn(f"Already in ChildObjects: {type_name}.{obj_name}")
                 return
 
-        # Место вставки. Вид — по TYPE_ORDER; внутри вида — по newObjectPosition:
-        # end (по умолчанию) кладёт после последнего объекта того же вида, byName — по имени.
-        # Так же, как заимствует Конфигуратор: в боевых выгрузках расширений ChildObjects
-        # не отсортирован. Subsystem по имени не упорядочиваем никогда: порядок подсистем
-        # в дереве задаёт порядок разделов в панели.
+
+
+
+
+
         by_name = (not is_order_sensitive_type(type_name)
                    and get_new_object_position(ext_dir) == "byName")
         insert_before = None
@@ -1458,7 +1458,7 @@ def main():
         child_objs = obj_el.find(f"{{{MD_NS}}}ChildObjects")
         if child_objs is None:
             child_objs = etree.SubElement(obj_el, f"{{{MD_NS}}}ChildObjects")
-            # Set proper whitespace
+
             prev = child_objs.getprevious()
             if prev is not None:
                 child_objs.tail = "\r\n\t"
@@ -1466,7 +1466,7 @@ def main():
                 if not prev_tail.endswith("\t\t"):
                     prev.tail = "\r\n\t\t"
 
-        # Dedup
+
         for c in child_objs:
             if isinstance(c.tag, str) and localname(c) == "Form" and (c.text or "") == form_name:
                 warn(f"Form '{form_name}' already in ChildObjects of {type_name}.{obj_name}")
@@ -1482,12 +1482,12 @@ def main():
         save_xml_bom(obj_tree, obj_file)
         info(f"  Registered form in: {obj_file}")
 
-    # --- 11b1. Основной реквизит исходной формы ---
-    # Переносится ЦЕЛИКОМ, а не собирается из констант: имя, тип и состав детей зависят от вида формы.
-    # У формы объекта это «Объект»/<Тип>Object + SavedData/UseAlways/Columns, у формы списка —
-    # «Список»/DynamicList + Settings, у формы записи регистра — «Запись»/RecordManager + SavedData.
-    # Синтез фиксированного набора давал для необъектных форм «Исключение XDTO» при загрузке.
-    # Конфигуратор меняет у скопированного реквизита только id (эталоны Issue64UtB, Issue66Example2).
+
+
+
+
+
+
     def get_form_attribute_ids(form_el):
         """Имена реквизитов ИСХОДНОЙ формы → их id. Ссылки параметров выбора адресуют реквизит формы
         именно по id базовой формы (см. rewrite_choice_parameter_links)."""
@@ -1534,7 +1534,7 @@ def main():
                         elif localname(sub) == "Type" and main_name and nm == main_name and kind is None:
                             for tn in sub:
                                 if isinstance(tn.tag, str) and localname(tn) == "Type":
-                                    # Тип без имени объекта (cfg:ConstantsSet) — тоже вид
+
                                     tm = re.match(r'^(?:\w+:)?(\w+)(?:\.|$)', (tn.text or "").strip())
                                     if tm and tm.group(1) in MAIN_ATTR_KINDS:
                                         kind = MAIN_ATTR_KINDS[tm.group(1)]
@@ -1553,10 +1553,10 @@ def main():
                 "AttrUuids": attr_uuids, "FormAttrIds": form_attr_ids, "FormAttrCols": cols,
                 "AddCols": add_cols, "Tables": tables}
 
-    # Псевдоним таблицы, ссылка на которую кончается в позиции pos: «КАК имя» / «AS имя», имя без
-    # КАК (если это не ключевое слово); параметры виртуальной таблицы в скобках пропускаются.
-    # None — псевдонима нет, тогда псевдоним — последний сегмент имени таблицы. Иначе — имя и позиция:
-    # имя без КАК — тоже определение псевдонима, а не поле.
+
+
+
+
     def get_query_table_alias(q, pos):
         i = pos
         while i < len(q) and q[i].isspace():
@@ -1581,10 +1581,10 @@ def main():
             return None
         return m.group(2), m.start(2)
 
-    # Что объект предоставляет запросу в контексте расширения — по итоговому составу расширения.
-    # None — объекта в расширении нет. Fields: имена заимствованных подобъектов (реквизиты, измерения,
-    # ресурсы, ТЧ, признаки учёта…); TSCols: колонки заимствованных ТЧ; EnumValues: значения
-    # перечисления; Types: поле → ссылочный тип (одиночный) для разыменования. Ключи — query_key.
+
+
+
+
     ext_table_info_cache = {}
 
     def get_ext_table_info(kind, name_key):
@@ -1595,7 +1595,7 @@ def main():
         dir_ = CHILD_TYPE_DIR_MAP.get(kind)
         actual = None
         if dir_:
-            # Имя — каноническое, из состава расширения: в запросе регистр и Ё/Е произвольны
+
             for c in child_objs_el:
                 if isinstance(c.tag, str) and etree.QName(c.tag).localname == kind \
                         and query_key((c.text or '').strip()) == name_key:
@@ -1644,17 +1644,17 @@ def main():
         ext_table_info_cache[cache_key] = info_
         return info_
 
-    # Что в ручном запросе динамического списка не разрешится в контексте расширения — список причин;
-    # пустой — запрос разрешим, тильда не нужна. Проверяется по ИТОГОВОМУ составу расширения, а не по
-    # прогнозу заимствования: каждая таблица запроса (её объект) должна быть в расширении, её ТЧ,
-    # значения перечисления — тоже; каждое поле — заимствованным подобъектом или стандартным полем,
-    # разыменование — по одиночному ссылочному типу до объекта, который тоже есть в расширении.
-    # Предопределённые, виртуальные таблицы, «*», обращения через скобку и неизвестные слова — не
-    # разрешаются. Правило консервативное: лишняя тильда — лишь шум, пропущенная — отказ загрузки.
-    # Сверено с платформой 8.3.24 (оракул — загрузка без тильды).
+
+
+
+
+
+
+
+
     def get_dyn_list_query_unresolved(query_text):
         reasons = []
-        # Строковые литералы и комментарии — не код запроса; пробелы вокруг точки — часть пути
+
         q = re.sub(r'"(?:[^"]|"")*"|//[^\r\n]*', ' ', query_text)
         q = re.sub(r'(?<=[\w)])\s*\.\s*(?=[^\W\d]|\*)', '.', q)
         empty_ref_keys = (query_key("ПустаяСсылка"), query_key("EmptyRef"))
@@ -1662,10 +1662,10 @@ def main():
         same_obj_std = (query_key("Ссылка"), query_key("Ref"), query_key("Родитель"), query_key("Parent"))
         ref_keys = (query_key("Ссылка"), query_key("Ref"))
 
-        # «*» (кроме КОЛИЧЕСТВО(*)) и обращение через скобку — состав полей не виден
+
         if re.search(r'(?i)\.\*|(?:(?<![\w.])(?:ВЫБРАТЬ|SELECT|РАЗЛИЧНЫЕ|DISTINCT|РАЗРЕШЕННЫЕ|ALLOWED)|,|\{|(?<![\w.])(?:ПЕРВЫЕ|TOP)\s+\d+)\s*\*', q):
             reasons.append("*")
-        # Области запроса не разбираются: части ОБЪЕДИНИТЬ и вложенные запросы — со своими таблицами
+
         if re.search(r'(?i)(?<![\w.])(?:ОБЪЕДИНИТЬ|UNION)(?![\w.])', q):
             reasons.append("ОБЪЕДИНИТЬ")
         if len(re.findall(r'(?i)(?<![\w.])(?:ВЫБРАТЬ|SELECT)(?![\w.])', q)) > 1:
@@ -1675,7 +1675,7 @@ def main():
 
         path_matches = list(re.finditer(r'(?<![\w.&])[^\W\d]\w*(?:\.[^\W\d]\w*)+', q))
         alias_pos = set()
-        # Таблицы и их псевдонимы: псевдоним → {Info, TS ('' — сам объект)}
+
         alias_map = {}
         for pm in path_matches:
             segs = pm.group(0).split('.')
@@ -1697,9 +1697,9 @@ def main():
                 else:
                     reasons.append(pm.group(0))
                     continue
-            # Псевдоним — только у таблицы-источника (после ИЗ/СОЕДИНЕНИЕ или запятой в их списке). У
-            # ссылок в ЗНАЧЕНИЕ(), ТИП(), ВЫРАЗИТЬ(... КАК …), ССЫЛКА … псевдонима нет: фантомный псевдоним
-            # закрыл бы от проверки одноимённое поле.
+
+
+
             bi = pm.start() - 1
             while bi >= 0 and q[bi].isspace():
                 bi -= 1
@@ -1720,7 +1720,7 @@ def main():
                 alias_pos.add(al[1])
             alias_map[query_key(alias)] = {'Info': tinfo, 'TS': ts_key}
 
-        # Поле Источник.Поле[.Подполе…]: каждое звено — заимствованный подобъект или стандартное поле
+
         for pm in path_matches:
             segs = pm.group(0).split('.')
             k0 = query_key(segs[0])
@@ -1736,7 +1736,7 @@ def main():
                 fk = query_key(segs[i])
                 last = (i == len(segs) - 1)
                 if cur_ts:
-                    # Поле строки ТЧ: колонка (без разыменования) или Ссылка/НомерСтроки
+
                     if last and (fk in cur_info['TSCols'][cur_ts] or fk in ts_std_keys):
                         break
                     if not last and fk in ref_keys:
@@ -1748,7 +1748,7 @@ def main():
                     if not (fk in cur_info['Fields'] or test_query_std_field(cur_info, fk)):
                         ok = False
                     break
-                # Разыменование: Ссылка/Родитель — тот же объект; реквизит — по его ссылочному типу
+
                 if fk in same_obj_std and test_query_std_field(cur_info, fk):
                     continue
                 if fk in cur_info['Types']:
@@ -1763,9 +1763,9 @@ def main():
             if not ok:
                 reasons.append(pm.group(0))
 
-        # Слова без точки. Пропускаются: определение псевдонима (после КАК/AS — в т.ч. имя типа в
-        # ВЫРАЗИТЬ), имя функции (перед «(»), зарезервированное слово, период аргументом после запятой
-        # внутри скобок. Остальное — поле одной из таблиц запроса: Месяц, Документ, Сумма — и имена полей.
+
+
+
         alias_defs = {mm.start(1) for mm in re.finditer(r'(?i)(?<![\w.])(?:КАК|AS)\s+([^\W\d]\w*)', q)}
         comma_args = {mm.start(1) for mm in re.finditer(r',\s*([^\W\d]\w*)', q)}
         depth_at = [0] * (len(q) + 1)
@@ -1818,19 +1818,19 @@ def main():
             break
         if main_attr is None:
             return None
-        # with_tail=False: хвостовой пробельный узел — часть родителя, а не секции; иначе в
-        # вывод попадают пустые строки, которых нет у PS (OuterXml хвост не включает).
+
+
         xml = decode_numeric_entities(etree.tostring(main_attr, encoding="unicode", with_tail=False))
         xml = ns_strip_pattern.sub("", xml)
-        # id заменяется только в открывающем теге самого реквизита — у вложенных элементов свои
+
         xml = re.sub(r'^(<Attribute\s[^>]*?)id="[^"]*"', lambda m: m.group(1) + f'id="{MAIN_ATTR_ID}"', xml)
         return {"Name": main_attr.get("name"), "Xml": xml}
 
-    # --- 11b. Collect DataPath references from source Form.xml ---
+
     def collect_form_data_paths(form_xml_path, main_attr_name):
-        # Корень путей — имя основного реквизита формы: «Объект» у формы объекта, «Список» у формы
-        # списка, «Запись» у формы записи регистра. Зашитый «Объект» не находил ничего у необъектных
-        # форм, и в оболочку не заимствовалось ни одного дочернего объекта.
+
+
+
         root = re.escape(main_attr_name)
         with open(form_xml_path, "r", encoding="utf-8-sig") as fh:
             content = fh.read()
@@ -1838,8 +1838,8 @@ def main():
         first_level = {}
         deep_paths = []
 
-        # Scan every data-binding tag (DataPath/TitleDataPath/FooterDataPath/HeaderDataPath/MultipleValue*)
-        # for Объект.* references — picture-path tags carry picture indices, not data attributes.
+
+
         for tag in FORM_BINDING_DATA_TAGS:
             for m in re.finditer(r'<' + tag + r'>[^<]*\b' + root + r'\.(\w+(?:\.\w+)*)</' + tag + r'>', content):
                 path = m.group(1)
@@ -1855,8 +1855,8 @@ def main():
                     seg2 = segments[2] if len(segments) >= 3 else None
                     deep_paths.append({"ObjectAttr": seg0, "SubAttr": seg1, "SubSubAttr": seg2})
 
-        # Also scan <Field>Объект.X</Field> — object attributes referenced by filter/conditional-appearance
-        # fields (and dynamic lists), not via a *DataPath binding (e.g. УдалитьЮрФизЛицо). Designer borrows these too.
+
+
         for m in re.finditer(r'<Field>[^<]*\b' + root + r'\.(\w+(?:\.\w+)*)</Field>', content):
             path = m.group(1)
             segments = path.split(".")
@@ -1871,28 +1871,28 @@ def main():
                 seg2 = segments[2] if len(segments) >= 3 else None
                 deep_paths.append({"ObjectAttr": seg0, "SubAttr": seg1, "SubSubAttr": seg2})
 
-        # Also scan <AdditionalColumns table="Объект.X"> — доп. колонки табличной части, объявленные в
-        # самой форме (напр. Объект.Товары.Артикул). Такая ТЧ может больше нигде на форме не встречаться,
-        # и без её заимствования платформа отвергает форму: «Неверный путь к данным».
+
+
+
         for m in re.finditer(r'<AdditionalColumns table="' + root + r'\.(\w+)"', content):
             seg0 = m.group(1)
             if seg0 in STANDARD_FIELDS:
                 continue
             first_level[seg0] = True
 
-        # Текст запроса динамического списка — такое же место ссылки на реквизиты объекта, как DataPath.
-        # Конфигуратор заимствует всё, что упомянуто в запросе: на эталоне Issue66Example2 это 21 из 27
-        # дочерних объектов, совпадение с ним точное в обе стороны. У списка без ручного запроса
-        # (<QueryText> нет) заимствуется только видимое на форме — эталон Issue66Example3.
-        # Разбирать язык запросов не нужно: имена-кандидаты отфильтрует resolve_source_attributes по
-        # реальному составу объекта, поэтому лишние слова из запроса безвредны.
+
+
+
+
+
+
         for qm in re.finditer(r'(?s)<QueryText>(.*?)</QueryText>', content):
             for w in re.finditer(r'\w+', qm.group(1)):
                 if w.group(0) in STANDARD_FIELDS:
                     continue
                 first_level[w.group(0)] = True
 
-        # Deduplicate deep paths
+
         seen = set()
         unique_deep = []
         for dp in deep_paths:
@@ -1903,11 +1903,11 @@ def main():
 
         return {"FirstLevel": first_level, "DeepPaths": unique_deep}
 
-    # --- 11c. Resolve source attributes and tabular sections ---
+
     def resolve_source_attributes(type_name, obj_name, first_level_names):
-        # first_level_names: dict of names, or None for "all"
-        # Имена сверяются ключом запроса (регистр, Ё/Е): слова приходят и из текста запроса списка,
-        # а правило тильды (get_dyn_list_query_unresolved) считает их найденными по тому же ключу.
+
+
+
         fl_keys = None if first_level_names is None else {query_key(k) for k in first_level_names}
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
         src_file = os.path.join(cfg_dir, dir_name, f"{obj_name}.xml")
@@ -1942,10 +1942,10 @@ def main():
                 continue
             ln = localname(child)
 
-            # Реквизит объекта, измерение и ресурс регистра — один и тот же вид дочернего объекта с
-            # точки зрения заимствования, различается только имя элемента. Конфигуратор переносит их
-            # своим видом (эталон Issue66Example2: у регистра <Dimension> x3 и <Resource>), поэтому вид
-            # запоминается и выпускается как есть — иначе измерение уехало бы в файл как <Attribute>.
+
+
+
+
             if ln in CHILD_OBJECT_KINDS:
                 name_node = child.find(f"{{{MD_NS}}}Properties/{{{MD_NS}}}Name")
                 if name_node is None:
@@ -1973,7 +1973,7 @@ def main():
 
                 ts_uuid = child.get("uuid", "")
 
-                # Extract GeneratedTypes from InternalInfo
+
                 ts_gen_types = []
                 ii_node = child.find(f"{{{MD_NS}}}InternalInfo")
                 if ii_node is not None:
@@ -1990,7 +1990,7 @@ def main():
                                 "ValueId": (vid_el.text or "") if vid_el is not None else "",
                             })
 
-                # Extract ALL child attributes of TabularSection
+
                 ts_attrs = []
                 ts_child_objs = child.find(f"{{{MD_NS}}}ChildObjects")
                 if ts_child_objs is not None:
@@ -2017,18 +2017,18 @@ def main():
                     "GeneratedTypes": ts_gen_types, "Attributes": ts_attrs,
                 })
 
-        # Extract extra Properties for main object enrichment
+
         extra_props = {}
         props_node = src_el.find(f"{{{MD_NS}}}Properties")
         if props_node is not None:
-            # NumberPeriodicity сюда НЕ входит: платформа считает его модификацией настроек нумерации и
-            # тогда требует объявить ещё и <Numerator/>, иначе /UpdateDBCfg падает — «отключать
-            # контролируемость свойства "Нумератор" недопустимо». Конфигуратор его не переносит
-            # (эталон заимствования документа: NumberType/NumberLength/NumberAllowedLength и всё).
-            # Загрузку это не ломает, ошибка вылезает только на обновлении конфигурации БД.
-            # FoldersOnTop сюда НЕ входит: платформа его у заимствованной оболочки не хранит — при
-            # загрузке молча выбрасывает (проверено раундтрипом: записали, выгрузили обратно, свойства
-            # нет). Конфигуратор его тоже не переносит. Остальные из списка сохраняются.
+
+
+
+
+
+
+
+
             props_to_extract = [
                 "Hierarchical", "CodeLength", "DescriptionLength",
                 "CodeType", "CodeAllowedLength", "NumberType", "NumberLength",
@@ -2041,7 +2041,7 @@ def main():
 
         return {"Attributes": attrs, "TabularSections": tab_sections, "ExtraProps": extra_props}
 
-    # --- 11d. Build adopted attribute XML ---
+
     def build_adopted_attribute_xml(name, source_uuid, type_xml, indent, kind="Attribute"):
         new_uuid_val = new_guid()
         lines = [
@@ -2058,12 +2058,12 @@ def main():
         ]
         return "\n".join(lines)
 
-    # --- 11e. Build adopted tabular section XML ---
+
     def build_adopted_tabular_section_xml(ts_name, source_uuid, generated_types, child_attrs, indent):
         new_uuid_val = new_guid()
         lines = [f'{indent}<TabularSection uuid="{new_uuid_val}">']
 
-        # InternalInfo with GeneratedTypes (new UUIDs, referencing source names)
+
         if generated_types:
             lines.append(f'{indent}\t<InternalInfo>')
             for gt in generated_types:
@@ -2084,7 +2084,7 @@ def main():
         lines.append(f'{indent}\t\t<ExtendedConfigurationObject>{source_uuid}</ExtendedConfigurationObject>')
         lines.append(f'{indent}\t</Properties>')
 
-        # ChildObjects with all attributes
+
         if child_attrs:
             lines.append(f'{indent}\t<ChildObjects>')
             for ca in child_attrs:
@@ -2097,18 +2097,18 @@ def main():
         lines.append(f'{indent}</TabularSection>')
         return "\n".join(lines)
 
-    # --- 11f. Collect reference types from attribute Type XML strings ---
+
     def collect_reference_types(type_xmls):
         result = {}
         for type_xml in type_xmls:
-            # cfg:CatalogRef.XXX, cfg:EnumRef.XXX, cfg:DocumentRef.XXX, etc.
+
             for m in re.finditer(r'cfg:(\w+)Ref\.(\w+)', type_xml):
                 ref_prefix = m.group(1)
                 obj_n = m.group(2)
                 key = f"{ref_prefix}.{obj_n}"
                 if key not in result:
                     result[key] = {"TypeName": ref_prefix, "ObjName": obj_n}
-            # cfg:DefinedType.XXX
+
             for m in re.finditer(r'cfg:DefinedType\.(\w+)', type_xml):
                 dt_name = m.group(1)
                 key = f"DefinedType.{dt_name}"
@@ -2116,7 +2116,7 @@ def main():
                     result[key] = {"TypeName": "DefinedType", "ObjName": dt_name}
         return list(result.values())
 
-    # --- 11g. Merge adopted attributes into existing extension object XML ---
+
     def merge_attributes_into_object(type_name, obj_name, attrs_to_add):
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
         obj_file = os.path.join(ext_dir, dir_name, f"{obj_name}.xml")
@@ -2124,12 +2124,12 @@ def main():
             warn(f"Cannot merge attributes: {obj_file} not found")
             return
 
-        # newline="" => без трансляции: иначе CRLF молча схлопнется в LF при чтении
-        # и файл будет переписан в LF.
+
+
         with open(obj_file, "r", encoding="utf-8-sig", newline="") as fh:
             obj_content = fh.read()
 
-        # Collect existing names for dedup — только прямые дети своего ChildObjects
+
         existing_names = get_own_child_object_names(obj_file)
 
         all_attr_xml = ""
@@ -2145,8 +2145,8 @@ def main():
             write_utf8_bom(obj_file, obj_content)
             info(f"  Merged {added} attribute(s) into: {obj_file}")
 
-    # --- 11h. Borrow main attribute orchestrator ---
-    # Объект-оболочка в расширении: кто уже заимствован — пропускается, без источника — предупреждение.
+
+
     def borrow_object_shell(type_name, obj_name):
         if type_name not in CHILD_TYPE_DIR_MAP:
             warn(f"  Unknown object type: {type_name}.{obj_name}")
@@ -2176,10 +2176,10 @@ def main():
         for rt in ref_types:
             borrow_object_shell(rt["TypeName"], rt["ObjName"])
 
-    # Владелец общей формы — из ТИПА её основного реквизита (эталон УТ CommonMain):
-    # <Вид>Object.Имя / <Вид>RecordManager.Имя → объект; DynamicList → объект из <MainTable>;
-    # ConstantsSet → константы по путям формы. Примитив, тип без имени (ReportObject — любой отчёт),
-    # список без MainTable → владельца нет: в расширение идёт только сам реквизит формы.
+
+
+
+
     common_form_owner_kinds = {
         'CatalogObject': 'Catalog', 'DocumentObject': 'Document', 'DataProcessorObject': 'DataProcessor', 'ReportObject': 'Report',
         'ChartOfCharacteristicTypesObject': 'ChartOfCharacteristicTypes', 'ChartOfAccountsObject': 'ChartOfAccounts',
@@ -2237,18 +2237,18 @@ def main():
                 continue
             with open(c_src_file, "r", encoding="utf-8-sig") as fh:
                 c_text = fh.read()
-            # С пробелами: вложенные отступы типа в источнике — ровно та же глубина, что в расширении
+
             tm = re.search(r'<Constant uuid="[^"]+">[\s\S]*?<Properties>[\s\S]*?(<Type>[\s\S]*?</Type>)', c_text)
             c_type_xml = re.sub(r'\s+xmlns(?::\w+)?="[^"]*"', '', tm.group(1)).replace("\r\n", "\n") if tm else ""
             if c_type_xml:
                 type_xmls.append(c_type_xml)
             def add_type(xml):
-                # Тип — последним свойством, после ExtendedConfigurationObject (как у Конфигуратора)
+
                 return re.sub(r'(?P<ind>[ \t]*)<ExtendedConfigurationObject>[^<]*</ExtendedConfigurationObject>',
                               lambda mm: mm.group(0) + "\n" + mm.group('ind') + c_type_xml, xml, count=1)
             if test_object_borrowed("Constant", c_name):
-                # Заимствованная раньше оболочкой (-Object Constant.X) — без типа: дописываем, как при
-                # слиянии реквизитов в уже заимствованный объект
+
+
                 ext_c_file = os.path.join(ext_dir, "Constants", f"{c_name}.xml")
                 with open(ext_c_file, "r", encoding="utf-8-sig", newline="") as fh:
                     ext_c_text = fh.read()
@@ -2274,18 +2274,18 @@ def main():
     def borrow_main_attribute(type_name, obj_name, form_name, mode, src_form_xml_path=""):
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
         info(f"Borrowing main attribute for {type_name}.{obj_name} (mode: {mode})...")
-        # Путь к исходной форме: у общей формы его передают явно (владелец выведен из типа реквизита)
+
         if not src_form_xml_path:
             src_form_xml_path = os.path.join(cfg_dir, dir_name, obj_name, "Forms", form_name, "Ext", "Form.xml")
 
-        # Step 1: Collect DataPaths (Form mode) or take all (All mode)
+
         first_level_names = None
         deep_paths = []
         if mode == "Form":
             if not os.path.isfile(src_form_xml_path):
                 print(f"Source Form.xml not found: {src_form_xml_path}", file=sys.stderr)
                 sys.exit(1)
-            # Имя основного реквизита исходной формы — корень путей, которые надо собрать
+
             dp_ns_strip = re.compile(r'\s+xmlns(?::\w+)?="[^"]*"')
             dp_info = get_main_attribute_info(etree.parse(src_form_xml_path).getroot(), dp_ns_strip)
             if dp_info is None:
@@ -2298,31 +2298,31 @@ def main():
         else:
             info("  Mode All: borrowing all attributes and tabular sections")
 
-        # Step 2: Resolve source attributes
+
         resolved = resolve_source_attributes(type_name, obj_name, first_level_names)
         src_attrs = resolved["Attributes"]
         src_ts = resolved["TabularSections"]
         extra_props = resolved["ExtraProps"]
         info(f"  Resolved: {len(src_attrs)} attributes, {len(src_ts)} tabular section(s)")
 
-        # Identify which FirstLevel names are TabularSections (for deep path filtering)
+
         ts_names = {ts["Name"]: True for ts in src_ts}
 
-        # Step 3: Build the adopted content and insert into main object XML
+
         obj_file = os.path.join(ext_dir, dir_name, f"{obj_name}.xml")
 
-        # Read existing object XML (needed for dedup + enrichment)
-        # newline="" => без трансляции: иначе CRLF молча схлопнется в LF при чтении
-        # и файл будет переписан в LF.
+
+
+
         with open(obj_file, "r", encoding="utf-8-sig", newline="") as fh:
             obj_content = fh.read()
 
-        # Dedup: skip attributes/TS already present in object's ChildObjects (idempotent re-borrow)
+
         existing_child_names = get_own_child_object_names(obj_file)
         insert_attrs = [a for a in src_attrs if a["Name"] not in existing_child_names]
         insert_ts = [t for t in src_ts if t["Name"] not in existing_child_names]
 
-        # Generate full object XML with attributes and TS
+
         content_parts = []
         for attr in insert_attrs:
             content_parts.append(build_adopted_attribute_xml(attr["Name"], attr["Uuid"], attr["TypeXml"], "\t\t\t", attr.get("Kind", "Attribute")))
@@ -2330,9 +2330,9 @@ def main():
             content_parts.append(build_adopted_tabular_section_xml(ts["Name"], ts["Uuid"], ts["GeneratedTypes"], ts["Attributes"], "\t\t\t"))
         adopted_content = "\n".join(content_parts).rstrip()
 
-        # Inject extra properties into the object's OWN Properties only — idempotent and anchored to the
-        # first ExtendedConfigurationObject (the object's). On re-borrow, adopted attributes each have their
-        # own ExtendedConfigurationObject; a global replace would push object props inside every <Attribute>.
+
+
+
         if extra_props:
             m_props = re.search(r'(?s)<Properties>(.*?)</Properties>', obj_content)
             obj_props_block = m_props.group(1) if m_props else ""
@@ -2344,24 +2344,24 @@ def main():
             if props_xml:
                 obj_content = obj_content.replace("</ExtendedConfigurationObject>", f"</ExtendedConfigurationObject>{props_xml}", 1)
 
-        # Добавить заимствованное содержимое в ChildObjects объекта (там уже может лежать <Form>)
+
         if adopted_content:
             obj_content = insert_into_own_child_objects(obj_content, f"\r\n{adopted_content}")
 
         write_utf8_bom(obj_file, obj_content)
         info(f"  Enriched object: {obj_file}")
 
-        # Step 4: Collect all reference types and borrow as shells
+
         all_type_xmls = []
         for a in src_attrs:
             all_type_xmls.append(a["TypeXml"])
         for ts in src_ts:
             for tsa in ts["Attributes"]:
                 all_type_xmls.append(tsa["TypeXml"])
-        # Типы из <Columns> основного реквизита формы: колонку мы переносим (borrow_form), значит и её
-        # тип должен быть заимствован — иначе колонка ссылается на DefinedType/справочник, которого в
-        # расширении нет. Конфигуратор поступает так же (эталон: DefinedTypes/Артикул при заимствовании
-        # формы заказа поставщику).
+
+
+
+
         src_form_for_cols = src_form_xml_path
         if os.path.isfile(src_form_for_cols):
             cols_tree = etree.parse(src_form_for_cols)
@@ -2372,9 +2372,9 @@ def main():
 
         borrow_reference_type_shells(all_type_xmls)
 
-        # Step 5: Handle deep paths (Form mode only)
+
         if mode == "Form" and deep_paths:
-            # Top-level ref deep paths: Объект.<Ref>.<Sub> — borrow the ref attribute's catalog with the sub-attribute
+
             deep_by_attr = {}
             for dp in deep_paths:
                 if dp["ObjectAttr"] in ts_names:
@@ -2393,7 +2393,7 @@ def main():
                         continue
                     borrow_deep_target_attrs(cat_match.group(1), cat_match.group(2), sub_attr_names)
 
-            # Tabular-section deep paths: Объект.<ТЧ>.<Колонка>.<Sub> — borrow the column's catalog with the sub-attribute
+
             ts_deep_by_col = {}
             for dp in deep_paths:
                 if dp["ObjectAttr"] not in ts_names:
@@ -2423,9 +2423,9 @@ def main():
         info("  Main attribute borrowing complete")
 
     def borrow_deep_target_attrs(target_type_name, target_obj_name, sub_attr_names):
-        # Borrow a deep-path target catalog together with the referenced sub-attributes, for both
-        # Объект.<Ref>.<Sub> and Объект.<ТЧ>.<Колонка>.<Sub>. Mirrors Designer: the referenced catalog
-        # is adopted WITH the sub-attributes the form shows, else the platform rejects the deep DataPath.
+
+
+
         if not test_object_borrowed(target_type_name, target_obj_name):
             t_src = read_source_object(target_type_name, target_obj_name)
             t_borrowed_xml = build_borrowed_object_xml(target_type_name, target_obj_name, t_src["Uuid"], t_src["Properties"])
@@ -2464,12 +2464,12 @@ def main():
     def borrow_form(type_name, obj_name, form_name, borrow_main_attr=False):
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
 
-        # Общая форма — сама объект конфигурации: описание CommonForms/<Имя>.xml с корнем <CommonForm>,
-        # тело CommonForms/<Имя>/Ext/Form.xml, регистрация в Configuration.xml. Форма объекта — в Forms
-        # владельца. Остальное (скелет, BaseForm, связи, оформление, картинки) одинаково (эталон УТ link).
+
+
+
         is_common_form = type_name == "CommonForm"
-        # Уже заимствованная общая форма (в т.ч. оболочкой от прежних версий навыка) в Configuration.xml
-        # уже есть — повторно не регистрируем
+
+
         common_form_registered = is_common_form and test_object_borrowed(type_name, obj_name)
         if is_common_form:
             src_form_dir = os.path.join(cfg_dir, dir_name, obj_name)
@@ -2482,11 +2482,11 @@ def main():
             ext_form_dir = os.path.join(ext_dir, dir_name, obj_name, "Forms", form_name)
             form_meta_tag = "Form"
 
-        # 1. Read source form UUID
+
         form_uuid = read_source_form_uuid(type_name, obj_name, form_name)
         info(f"  Source form UUID: {form_uuid}")
 
-        # 2. Read source Form.xml
+
         src_form_xml_path = os.path.join(src_form_dir, "Ext", "Form.xml")
         if not os.path.isfile(src_form_xml_path):
             print(f"Source Form.xml not found: {src_form_xml_path}", file=sys.stderr)
@@ -2494,9 +2494,9 @@ def main():
         with open(src_form_xml_path, "r", encoding="utf-8-sig") as fh:
             src_form_content = fh.read()
 
-        # 3. Generate form metadata XML.
-        # If the wrapper was already borrowed, reuse its uuid so re-borrow is idempotent
-        # (regenerating it would churn the form's identity on every rerun).
+
+
+
         new_form_uuid = ""
         if os.path.isfile(form_meta_file):
             try:
@@ -2525,27 +2525,27 @@ def main():
             '</MetaDataObject>',
         ]
 
-        # 4. Create directories
+
         form_meta_dir = os.path.dirname(form_meta_file)
         os.makedirs(form_meta_dir, exist_ok=True)
 
         write_xml_file(form_meta_file, "\n".join(form_meta_lines))
         info(f"  Created: {form_meta_file}")
 
-        # 5. Generate Form.xml with BaseForm
+
         src_form_parser = etree.XMLParser(remove_blank_text=False)
         src_form_tree = etree.parse(src_form_xml_path, src_form_parser)
         src_form_el = src_form_tree.getroot()
 
-        # Borrowed form uses the extension's format version (not the source form's) — keeps the
-        # extension uniform; otherwise the platform rejects the import on a version mismatch
-        # (e.g. a 2.13 form inside a 2.17 extension). The platform upgrades the form to the root version.
+
+
+
         form_version = format_version
 
-        # Секции формы отбираются по имени, а не по позиции: свойства лежат и до, и после
-        # <CommandSet> (корпусная проверка: у всех 794 форм документов ERP с CommandSet он стоит
-        # раньше AutoCommandBar, а AutoTime/UsePostingMode/RepostOnWrite — после него). Позиционная
-        # отсечка теряла весь хвост, и платформа молча подставляла дефолты вместо потерянных свойств.
+
+
+
+
         src_auto_cmd = None
         form_props = []
         for fc in src_form_el:
@@ -2555,35 +2555,35 @@ def main():
             if ln == "AutoCommandBar" and src_auto_cmd is None:
                 src_auto_cmd = fc
                 continue
-            # ChildItems забирается отдельным поиском ниже
+
             if ln == "ChildItems":
                 continue
-            # Структурные секции: в расширении их содержимое недействительно (обработчики, команды и
-            # параметры базовой формы, ссылки командного интерфейса на команды базовой конфигурации).
+
+
             if ln in FORM_STRUCTURAL_SECTIONS:
                 continue
-            # Свойства, значение которых — имя реквизита формы. Реквизиты в заимствованную форму не
-            # переносятся, поэтому Конфигуратор такие свойства выбрасывает (проверено на форме отчёта:
-            # ReportResult и DetailsData выброшены, CustomSettingsFolder — имя элемента — сохранён).
+
+
+
             if ln in FORM_ATTRIBUTE_REF_PROPS:
                 continue
-            # with_tail=False — хвостовой пробел принадлежит родителю; с ним в вывод попадали
-            # пустые строки, которых нет у PS-порта (OuterXml хвост не включает).
+
+
             form_props.append(decode_numeric_entities(etree.tostring(fc, encoding="unicode", with_tail=False)))
 
         ns_strip_pattern = re.compile(r'\s+xmlns(?::\w+)?="[^"]*"')
 
-        # uuid реквизитов объекта — только для формы без заимствованного основного реквизита:
-        # там ссылки параметров выбора переводятся на непрозрачную форму пути
-        # Имя основного реквизита источника нужно в обоих режимах: по нему опознаётся корень путей
-        # в ссылках параметров выбора. А main_attr_name управляет вырезанием привязок и потому
-        # остаётся пустым в скелетном режиме — там привязки снимаются все.
+
+
+
+
+
         src_main_info = get_main_attribute_info(src_form_el, ns_strip_pattern)
         src_main_attr_name = src_main_info["Name"] if src_main_info else ""
         form_attr_ids = get_form_attribute_ids(src_form_el)
-        # Условное оформление формы Конфигуратор копирует как есть в обе части, внутрь <Attributes>
-        # после реквизитов — и без основного реквизита тоже; ссылки на незаимствованные реквизиты формы
-        # платформа принимает (эталоны УТ StdPic, StdPic_WithMain, CAStyle, УНФ Номенклатура)
+
+
+
         src_cond_appearance_xml = ""
         for attrs_el in src_form_el:
             if isinstance(attrs_el.tag, str) and localname(attrs_el) == "Attributes":
@@ -2594,21 +2594,21 @@ def main():
                         break
                 break
 
-        # Основной реквизит исходной формы: его имя — корень путей к данным, которые нужно сохранить
-        # («Объект.» у формы объекта, «Список.» у формы списка, «Запись.» у формы записи регистра)
+
+
         main_attr_info = src_main_info if borrow_main_attr else None
-        # Имена реквизитов объекта нужны в обоих режимах: без заимствования — для кода пути в связях
-        # формы, с заимствованием — чтобы отличить реквизит (разрешается текстом) от стандартного поля
-        # У общей формы реквизиты берутся у владельца, выведенного из типа основного реквизита;
-        # у набора констант — ничего: код пути на константу не измерен, связь без основного реквизита
-        # вырезается с предупреждением, с ним — остаётся текстом
+
+
+
+
+
         if is_common_form:
             cf_owner = resolve_common_form_owner(etree.parse(src_form_xml_path).getroot())
             src_attr_uuids = {}
             if cf_owner and cf_owner["Kind"] == "Object":
                 src_attr_uuids = get_source_attribute_uuids(cf_owner["TypeName"], cf_owner["ObjName"])
             elif cf_owner and cf_owner["Kind"] == "Constants":
-                # Константы, на которые есть пути: с основным реквизитом путь на заимствованную — текстом
+
                 for c_name in list(collect_form_data_paths(src_form_xml_path, cf_owner["MainName"])["FirstLevel"].keys()):
                     c_file = os.path.join(cfg_dir, "Constants", f"{c_name}.xml")
                     if not os.path.isfile(c_file):
@@ -2619,8 +2619,8 @@ def main():
                         src_attr_uuids[c_name] = cm.group(1)
         else:
             src_attr_uuids = get_source_attribute_uuids(type_name, obj_name)
-        # Реквизиты объекта, которые попадут в расширение: в режиме Form — только используемые формой
-        # (тот же сбор, что в borrow_main_attribute), в режиме All — все (None)
+
+
         borrowed_names = None
         if main_attr_info is not None and borrow_main_attribute_mode == "Form":
             borrowed_names = collect_form_data_paths(src_form_xml_path, src_main_attr_name)["FirstLevel"]
@@ -2630,22 +2630,22 @@ def main():
         if borrow_main_attr and main_attr_info is None:
             warn("  У формы нет основного реквизита — -BorrowMainAttribute проигнорирован")
 
-        # AutoCommandBar: keep ChildItems (buttons with CommandName->0), Autofill->false
+
         auto_cmd_xml = ""
         if src_auto_cmd is not None:
             auto_cmd_xml = decode_numeric_entities(etree.tostring(src_auto_cmd, encoding="unicode", with_tail=False))
             auto_cmd_xml = ns_strip_pattern.sub("", auto_cmd_xml)
             auto_cmd_xml = re.sub(r'<CommandName>[^<]*</CommandName>', '<CommandName>0</CommandName>', auto_cmd_xml)
             auto_cmd_xml = auto_cmd_xml.replace('<Autofill>true</Autofill>', '<Autofill>false</Autofill>')
-            # Вложенный CommandSet выбрасывается целиком, а не опустошается: Конфигуратор в заимствованной
-            # форме оставляет только корневой (тот идёт свойством формы, здесь его нет).
+
+
             auto_cmd_xml = re.sub(r'(?s)\s*<CommandSet>.*?</CommandSet>', '', auto_cmd_xml)
             auto_cmd_xml = re.sub(r'\s*<CommandSet/>', '', auto_cmd_xml)
-            # Strip data-binding tags whose root attribute isn't borrowed
+
             auto_cmd_xml = strip_form_bindings(auto_cmd_xml, main_attr_name)
             auto_cmd_xml = rewrite_choice_parameter_links(auto_cmd_xml, link_ctx)
 
-        # ChildItems: copy full tree, clean up base-config references
+
         child_items_xml = ""
         src_child_items = None
         for fc in src_form_el:
@@ -2653,15 +2653,15 @@ def main():
                 src_child_items = fc
                 break
 
-        # Картинка декорации в заимствованную форму не переносится: Конфигуратор выбрасывает <Picture>
-        # у PictureDecoration из обеих частей формы при любом виде картинки (своя, общая, стандартная)
-        # и не тянет за ней ни файл, ни общую картинку. Замер 8.3.27: 10 декораций в 5 формах УТ.
-        # Картинки кнопок, таблиц и полей картинки остаются — вместе с файлами, см. копирование ниже.
+
+
+
+
         if src_child_items is not None:
             for deco in [e for e in src_child_items.iter() if isinstance(e.tag, str) and localname(e) == "PictureDecoration"]:
                 for deco_pic in [c for c in deco if isinstance(c.tag, str) and localname(c) == "Picture"]:
-                    # Отступ перед картинкой — хвост предыдущего узла; как в PS-порте, уходит он,
-                    # а хвост самой картинки занимает его место.
+
+
                     prev = deco_pic.getprevious()
                     if prev is not None:
                         prev.tail = deco_pic.tail
@@ -2672,16 +2672,16 @@ def main():
         if src_child_items is not None:
             child_items_xml = decode_numeric_entities(etree.tostring(src_child_items, encoding="unicode", with_tail=False))
             child_items_xml = ns_strip_pattern.sub("", child_items_xml)
-            # Replace all CommandName values with 0
+
             child_items_xml = re.sub(r'<CommandName>[^<]*</CommandName>', '<CommandName>0</CommandName>', child_items_xml)
-            # Strip data-binding tags whose root attribute isn't borrowed
+
             child_items_xml = strip_form_bindings(child_items_xml, main_attr_name)
             child_items_xml = rewrite_choice_parameter_links(child_items_xml, link_ctx)
-            # Вложенные CommandSet (у таблиц, полей табличного документа и т.п.) — целиком, см. выше.
-            # Исключение — набор таблицы самого основного реквизита, когда он заимствован: его команды
-            # (Find/CancelSearch динамического списка) снова разрешимы, и Конфигуратор набор оставляет
-            # (эталоны УТ CommonMain/ФайлыВТоме, StdPic_WithMain/ЖурналСкладскихАктов; без основного
-            # реквизита и у прочих элементов — выброшен во всех эталонах).
+
+
+
+
+
             kept_cmd_sets = {}
             if main_attr_name:
                 main_table_pat = (r'(?s)(<Table name="[^"]+" id="\d+">(?:(?!<ChildItems>|</Table>|<CommandSet>).)*?<DataPath>'
@@ -2698,10 +2698,10 @@ def main():
             for key, val in kept_cmd_sets.items():
                 child_items_xml = child_items_xml.replace(key, val)
             child_items_xml = rewrite_type_links(child_items_xml, link_ctx)
-            # Strip element-level Events
+
             child_items_xml = re.sub(r'\s*<Events>.*?</Events>', '', child_items_xml, flags=re.DOTALL)
 
-            # Collect CommonPicture references from ChildItems and AutoCommandBar
+
             referenced_pictures = {}
             for name in re.findall(r'<xr:Ref>CommonPicture\.(\w+)</xr:Ref>', child_items_xml):
                 referenced_pictures[name] = True
@@ -2709,7 +2709,7 @@ def main():
                 for name in re.findall(r'<xr:Ref>CommonPicture\.(\w+)</xr:Ref>', auto_cmd_xml):
                     referenced_pictures[name] = True
 
-            # Auto-borrow referenced CommonPictures
+
             auto_borrowed_pics = []
             for pic_name in referenced_pictures:
                 if not test_object_borrowed("CommonPicture", pic_name):
@@ -2728,23 +2728,23 @@ def main():
                     else:
                         warn(f"  CommonPicture.{pic_name} not found in source config — will strip from form")
 
-            # Collect all borrowed CommonPictures for Picture stripping
+
             borrowed_pic_set = set()
             for co_child in child_objs_el:
                 if isinstance(co_child.tag, str) and localname(co_child) == "CommonPicture":
                     borrowed_pic_set.add((co_child.text or "").strip())
 
-            # Strip <Picture> blocks referencing non-borrowed CommonPictures (reverse order)
+
             pic_block_pattern = re.compile(r'\s*<Picture>\s*<xr:Ref>CommonPicture\.(\w+)</xr:Ref>.*?</Picture>', re.DOTALL)
             pic_matches = list(pic_block_pattern.finditer(child_items_xml))
             for pm in reversed(pic_matches):
                 cp_name = pm.group(1)
                 if cp_name not in borrowed_pic_set:
                     child_items_xml = child_items_xml[:pm.start()] + child_items_xml[pm.end():]
-            # Стандартные картинки (StdPicture.*) не вырезаются: Конфигуратор оставляет их у кнопок, подменю
-            # и страниц в обеих частях формы (эталоны 8.3.27, 26 элементов в 3 формах).
 
-            # Same Picture strip for AutoCommandBar
+
+
+
             if auto_cmd_xml:
                 ac_pic_matches = list(pic_block_pattern.finditer(auto_cmd_xml))
                 for pm in reversed(ac_pic_matches):
@@ -2752,8 +2752,8 @@ def main():
                     if cp_name not in borrowed_pic_set:
                         auto_cmd_xml = auto_cmd_xml[:pm.start()] + auto_cmd_xml[pm.end():]
 
-            # Auto-borrow Enums + EnumValues referenced via DesignTimeRef
-            referenced_enum_values = {}  # enum_name -> set of value_names
+
+            referenced_enum_values = {}
             for m in re.finditer(r'xr:DesignTimeRef">Enum\.(\w+)\.EnumValue\.(\w+)', child_items_xml):
                 e_name, ev_name = m.group(1), m.group(2)
                 if e_name not in referenced_enum_values:
@@ -2764,7 +2764,7 @@ def main():
                 if not test_object_borrowed("Enum", enum_name):
                     enum_src_file = os.path.join(cfg_dir, "Enums", f"{enum_name}.xml")
                     if os.path.isfile(enum_src_file):
-                        # Read source Enum to find EnumValue UUIDs
+
                         src_enum_tree = etree.parse(enum_src_file, etree.XMLParser(remove_blank_text=False))
                         src_enum_root = src_enum_tree.getroot()
                         src_enum_el = None
@@ -2773,7 +2773,7 @@ def main():
                                 src_enum_el = cn
                                 break
 
-                        # Find needed EnumValues
+
                         ev_xmls = []
                         for ev_node in src_enum_el.iter():
                             if isinstance(ev_node.tag, str) and localname(ev_node) == "EnumValue":
@@ -2799,7 +2799,7 @@ def main():
                                         f'\t\t\t</EnumValue>'
                                     )
 
-                        # Build borrowed Enum with EnumValues
+
                         src_obj = read_source_object("Enum", enum_name)
                         borrowed_xml = build_borrowed_object_xml("Enum", enum_name, src_obj["Uuid"], src_obj["Properties"])
                         if ev_xmls:
@@ -2816,15 +2816,15 @@ def main():
                     else:
                         warn(f"  Enum.{enum_name} not found in source config")
 
-        # Вне блока ChildItems: стили нужны и оформлению формы без элементов
-        # Auto-borrow StyleItems referenced in ChildItems and in the form's conditional appearance
-        # (стиль только из оформления Конфигуратор тоже заимствует — эталон УТ CAStyle).
-        # Порядок первого упоминания — как в PS-порте (от него зависит порядок в ChildObjects)
+
+
+
+
         style_scan_xml = child_items_xml + src_cond_appearance_xml
         referenced_styles = {}
         for m in re.finditer(r'ref="style:(\w+)"[^>]*kind="StyleItem"', style_scan_xml):
             referenced_styles[m.group(1)] = True
-        # Закрывающий тег может быть с префиксом: в оформлении значение — <dcscor:value>style:X</dcscor:value>
+
         for m in re.finditer(r'>style:(\w+)</[\w:]+>', style_scan_xml):
             referenced_styles[m.group(1)] = True
 
@@ -2841,14 +2841,14 @@ def main():
                     add_to_child_objects("StyleItem", style_name)
                     borrowed_files.append(target_file)
                     info(f"  Auto-borrowed: StyleItem.{style_name}")
-                # Файла нет — встроенный стиль платформы (ImportantColor, AccentColor…): заимствовать
-                # нечего, пропускаем молча. Пользовательский стиль, на который ссылается форма, в
-                # валидном источнике существует всегда — предупреждение было только шумом.
 
-        # Открывающий тег <Form ...> берём из исходной формы — ради её объявлений пространств
-        # имён, но version подставляем СВОЮ: форма обязана нести версию расширения, иначе
-        # платформа отвергает импорт (форма 2.13 внутри расширения 2.17). Раньше тег
-        # копировался целиком, и версия источника молча побеждала.
+
+
+
+
+
+
+
         xml_decl = '<?xml version="1.0" encoding="UTF-8"?>'
         form_tag = f'<Form version="{form_version}">'
         m_decl = re.search(r'^(<\?xml[^?]*\?>)', src_form_content)
@@ -2859,21 +2859,21 @@ def main():
             src_ns = re.sub(r'^<Form\s*', '', m_tag.group(1))
             src_ns = re.sub(r'\s*/?>$', '', src_ns)
             src_ns = re.sub(r'\s*version="[^"]*"', '', src_ns)
-            # 2.21 (8.5): пространство палитры. Место строгое — после lf, перед style.
+
             if format_rank(form_version) >= 221 and 'xmlns:pal=' not in src_ns:
                 src_ns = src_ns.replace(
                     ' xmlns:style=',
                     ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style=')
             form_tag = f'<Form {src_ns} version="{form_version}">' if src_ns else f'<Form version="{form_version}">'
 
-        # Build output
+
         parts = []
         parts.append(xml_decl)
         parts.append("\r\n")
         parts.append(form_tag)
         parts.append("\r\n")
 
-        # Part 1: form properties + AutoCommandBar + ChildItems
+
         for prop_xml in form_props:
             prop_xml_clean = ns_strip_pattern.sub("", prop_xml)
             parts.append(f"\t{prop_xml_clean}\r\n")
@@ -2882,7 +2882,7 @@ def main():
         if child_items_xml:
             parts.append(f"\t{child_items_xml}\r\n")
 
-        # Attributes: основной реквизит (с -BorrowMainAttribute) и условное оформление формы — после него
+
         with_main_attr = bool(borrow_main_attr and main_attr_info)
         if with_main_attr or src_cond_appearance_xml:
             parts.append("\t<Attributes>\r\n")
@@ -2895,7 +2895,7 @@ def main():
             parts.append("\t<Attributes/>")
         parts.append("\r\n")
 
-        # BaseForm: same content, indented one more level (многострочный текст не сдвигается)
+
         parts.append(f'\t<BaseForm version="{form_version}">\r\n')
 
         for prop_xml in form_props:
@@ -2906,10 +2906,10 @@ def main():
         if child_items_xml:
             parts.append(indent_for_base_form(child_items_xml, "\t\t") + "\r\n")
 
-        # BaseForm Attributes: same as main section
+
         if with_main_attr or src_cond_appearance_xml:
             parts.append("\t\t<Attributes>\r\n")
-            # В BaseForm та же секция на уровень глубже — сдвиг тот же, что у ChildItems
+
             if with_main_attr:
                 parts.append(indent_for_base_form(main_attr_info['Xml'], "\t\t\t") + "\r\n")
             if src_cond_appearance_xml:
@@ -2921,9 +2921,9 @@ def main():
         parts.append("\t</BaseForm>\r\n")
         parts.append("</Form>")
 
-        # Динамический список: оболочка его основной таблицы и тильда у путей полей — в конце запуска
-        # (шаги 14a и 14c), по итоговому составу расширения — реквизиты основной таблицы заимствует
-        # borrow_main_attribute уже после формы, а в пакете — и соседние формы.
+
+
+
         form_xml_text = "".join(parts)
         pending_dyn_list = with_main_attr and (':DynamicList<' in main_attr_info['Xml']
                                                or 'xsi:type="DynamicList"' in main_attr_info['Xml'])
@@ -2946,8 +2946,8 @@ def main():
             warn(f"  Вырезано связей формы: {len(uniq)} — путь не разрешается в расширении: {', '.join(uniq)}")
             DROPPED_LINKS.clear()
 
-        # 6. Create empty Module.bsl — but NEVER overwrite an existing one (re-borrow must
-        # not clobber user code added to the form module).
+
+
         module_dir = os.path.join(form_xml_dir, "Form")
         os.makedirs(module_dir, exist_ok=True)
         module_bsl_file = os.path.join(module_dir, "Module.bsl")
@@ -2957,10 +2957,10 @@ def main():
             write_utf8_bom(module_bsl_file, "")
             info(f"  Created: {module_bsl_file}")
 
-        # 6b. Встроенные картинки элементов. Form.xml ссылается на них как <xr:Abs>Файл</xr:Abs>, а сам файл
-        # лежит в Ext/Form/Items/<Элемент>/<Файл>; без него платформа отвергает расширение («Файл не найден»).
-        # Конфигуратор копирует их байт в байт. Берём ровно то, на что ссылается скелет (картинки декораций
-        # выброшены выше). Уже лежащий файл не перезаписываем: его могли заменить в расширении.
+
+
+
+
         pic_files = []
         src_items_dir = os.path.join(os.path.dirname(src_form_xml_path), "Form", "Items")
         pic_rels = []
@@ -2973,7 +2973,7 @@ def main():
                 pic_file_name = (abs_node.text or "").strip()
                 if not pic_el_name or not pic_file_name:
                     continue
-                # Платформа пишет сюда голое имя файла. Иное (путь, «..») — не наша выгрузка: мимо Items не ходим.
+
                 if ("\\" in pic_el_name or "\\" in pic_file_name or "/" in pic_el_name or "/" in pic_file_name
                         or pic_el_name in (".", "..") or pic_file_name in (".", "..")):
                     warn(f"  Картинка элемента пропущена — не имя файла: {pic_el_name} / {pic_file_name}")
@@ -2997,8 +2997,8 @@ def main():
             pic_files.append(dst_pic)
             info(f"  Copied: {dst_pic}")
 
-        # 7. Register form in parent object ChildObjects
-        # общая форма — в Configuration.xml, форма объекта — в ChildObjects владельца
+
+
         if is_common_form:
             if not common_form_registered:
                 add_to_child_objects(type_name, obj_name)
@@ -3007,7 +3007,7 @@ def main():
 
         return [form_meta_file, form_xml_file, module_bsl_file] + pic_files
 
-    # --- 9. Parse -Object into items ---
+
     items = []
     for part in args.Object.split(";;"):
         trimmed = part.strip()
@@ -3018,19 +3018,19 @@ def main():
         print("No objects specified in -Object", file=sys.stderr)
         sys.exit(1)
 
-    # --- 9b. Validate -BorrowMainAttribute ---
+
     borrow_main_attribute_mode = args.BorrowMainAttribute
     if borrow_main_attribute_mode is not None:
         if borrow_main_attribute_mode not in ("Form", "All"):
             print("-BorrowMainAttribute accepts 'Form' or 'All' (default: Form)", file=sys.stderr)
             sys.exit(1)
-        # Validate: only with a form — .Form. pattern or a common form
+
         has_form = any(".Form." in item or re.match(r'^(CommonForm|ОбщаяФорма)\.', item) for item in items)
         if not has_form:
             print("-BorrowMainAttribute requires a form in -Object (e.g. 'Catalog.X.Form.Y')", file=sys.stderr)
             sys.exit(1)
 
-    # --- 9c. Validate -Module ---
+
     requested_modules = []
     no_module = False
     if args.Module:
@@ -3038,8 +3038,8 @@ def main():
             kind = raw.strip()
             if not kind:
                 continue
-            # Сравнение РЕГИСТРОНЕЗАВИСИМОЕ явно: в ps1-порте `-ieq`, и молчаливое расхождение
-            # портов на «none» ловится только глазами.
+
+
             if kind.lower() == "none":
                 no_module = True
                 continue
@@ -3052,9 +3052,9 @@ def main():
             print("-Module None нельзя сочетать с видами модулей", file=sys.stderr)
             sys.exit(1)
 
-    # Какие модули создать для объекта. Тип с единственным модулем получает его всегда — уточнять
-    # там нечего; -Module разбирает только неоднозначные типы. Иначе батч смешанных типов
-    # (`CommonModule.X ;; Catalog.Y`) не выражался бы одним вызовом.
+
+
+
     def resolve_module_kinds(type_name):
         if no_module:
             return []
@@ -3065,13 +3065,13 @@ def main():
             return [allowed[0]]
         if not requested_modules:
             return []
-        # Порядок берём из таблицы типа, а не из порядка ключей в -Module.
+
         selected = [k for k in allowed if k in requested_modules]
         if not selected:
             warn(f"  Тип {type_name} не имеет запрошенных модулей — пропущено. Допустимо: {', '.join(allowed)}")
         return selected
 
-    # --- 10. Process each item ---
+
     borrowed_count = 0
 
     for item in items:
@@ -3096,7 +3096,7 @@ def main():
             form_name = remainder[form_idx + 6:]
         else:
             obj_name = remainder
-        # Общая форма — сама форма: «CommonForm.X» заимствуется вместе с содержимым, владельца у неё нет
+
         is_common_form = type_name == "CommonForm"
         if is_common_form:
             if form_name:
@@ -3107,7 +3107,7 @@ def main():
         dir_name = CHILD_TYPE_DIR_MAP[type_name]
 
         if form_name:
-            # --- Form borrowing ---
+
             if is_common_form:
                 info(f"Borrowing common form {type_name}.{obj_name}...")
             else:
@@ -3132,14 +3132,14 @@ def main():
             has_bma = borrow_main_attribute_mode is not None
             form_files = borrow_form(type_name, obj_name, form_name, borrow_main_attr=has_bma)
             borrowed_files.extend(form_files)
-            # Замер на 8.3.26: платформа помечает форму расширенной сразу при заимствовании,
-            # даже если элементы не менялись. Флаг живёт в метаданных формы, не у владельца.
+
+
             set_property_state_flag(form_files[0], "Form", format_version)
             borrowed_count += 1
 
-            # Borrow main attribute if requested
+
             if has_bma and is_common_form:
-                # У общей формы владельца нет — он выводится из типа основного реквизита
+
                 cf_src_form_xml_path = os.path.join(cfg_dir, dir_name, obj_name, "Ext", "Form.xml")
                 cf_owner = resolve_common_form_owner(etree.parse(cf_src_form_xml_path).getroot())
                 if not cf_owner:
@@ -3161,14 +3161,14 @@ def main():
             elif has_bma:
                 borrow_main_attribute(type_name, obj_name, form_name, borrow_main_attribute_mode)
         else:
-            # --- Object borrowing ---
+
             target_dir = os.path.join(ext_dir, dir_name)
             target_file = os.path.join(target_dir, f"{obj_name}.xml")
 
-            # Уже заимствованный объект НЕ переписываем: в его XML лежат собственные реквизиты
-            # расширения, заимствованные подобъекты и состояния, которые из источника не
-            # выводятся. Повторный вызов — законный способ доделать модуль (-Module), а не
-            # переиздать заготовку.
+
+
+
+
             if test_object_borrowed(type_name, obj_name):
                 info(f"Already borrowed: {type_name}.{obj_name} — XML сохранён без изменений")
             else:
@@ -3190,11 +3190,11 @@ def main():
                 borrowed_files.append(new_borrowed_module_file(type_name, obj_name, kind))
             borrowed_count += 1
 
-    # --- 14a. Основные таблицы динамических списков заимствованных форм — оболочками ---
-    # Объект основной таблицы списка обязан быть в расширении («Неверно указана главная таблица
-    # динамического списка»), даже если форма принадлежит другому объекту. Для виртуальной таблицы или
-    # ТЧ (InformationRegister.Цены.SliceLast) — объект по первым двум сегментам. До шага 14b: оболочке
-    # справочника нужны и его владельцы.
+
+
+
+
+
     for dl in dyn_list_forms:
         mt = re.match(r'^(\w+)\.(\w+)(?:\.\w+)*$', dl['MainTable'])
         if mt and mt.group(1) in CHILD_TYPE_DIR_MAP:
@@ -3203,11 +3203,11 @@ def main():
                 info(f"Основная таблица динамического списка {mt_kind}.{mt_name} — в расширение оболочкой")
                 borrow_object_shell(mt_kind, mt_name)
 
-    # --- Владельцы заимствованных справочников ---
-    # Ссылка в <Owners> должна вести на объект, который в расширении есть: иначе платформа падает
-    # при загрузке (проверено — access violation, не сообщение об ошибке). Конфигуратор владельца
-    # заимствует (эталон Issue66Example7_1: вместе со справочником перенесён и его ПВХ-владелец).
-    # Проход общий и повторяется, пока находятся новые: у владельца может быть свой владелец.
+
+
+
+
+
     for _owner_pass in range(10):
         new_owners = []
         for root_dir, _dirs, files in os.walk(ext_dir):
@@ -3244,18 +3244,18 @@ def main():
             borrowed_files.append(ow_file)
             info(f"  Auto-borrowed owner: {o_type}.{o_name}")
 
-    # --- 14c. Тильда у путей полей динамических списков заимствованных форм ---
-    # Запрос списка компилируется в контексте расширения, и что-то из него, чего там нет, делает
-    # невалидными все поля списка («Неверный путь к данным»). Конфигуратор такие пути пишет с тильдой —
-    # платформа разрешает их после наложения на основную конфигурацию. Тильду ставим, только если
-    # список не разрешится в расширении (get_dyn_list_query_unresolved): лишняя тильда безвредна, но первая
-    # выгрузка из базы её снимет — шум в истории файлов. У списка без ручного запроса поля — пути формы
-    # по основной таблице: проверяем их как запрос «ВЫБРАТЬ Т.Поле… ИЗ <таблица> КАК Т». Решаем здесь,
-    # по итоговому составу расширения (после 14a и 14b): реквизиты заимствуются уже после формы, в пакете —
-    # и соседними формами. Помечаются привязки, которые платформа проверяет при загрузке: *DataPath
-    # элементов (DataPath, FooterDataPath, RowPictureDataPath…) и <Field> в UseAlways; в форме и в
-    # BaseForm. Сам список (DataPath без поля) — как есть; пути отбора и оформления (dcsset:/dcscor:)
-    # не проверяются.
+
+
+
+
+
+
+
+
+
+
+
+
     for dl in dyn_list_forms:
         with open(dl['File'], 'r', encoding='utf-8-sig', newline='') as fh:
             dl_text = fh.read()
@@ -3282,11 +3282,11 @@ def main():
             dl_rel = os.path.relpath(dl['File'], ext_dir).replace('\\', '/')
             info(f"Поля динамического списка ({dl_rel}): пути с тильдой ({dl_count}) — список использует то, чего нет в расширении ({dl_shown}); разрешатся после наложения")
 
-    # --- Save modified Configuration.xml ---
+
     save_xml_bom(tree, ext_resolved)
     info(f"Saved: {ext_resolved}")
 
-    # --- Summary ---
+
     print()
     print("=== cfe-borrow summary ===")
     print(f"  Extension:  {ext_dir}")

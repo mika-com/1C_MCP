@@ -1,13 +1,7 @@
-// web-test dom/filter v1.1 — DOM scripts for filterList / unfilterList
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { COLUMN_MODEL_FN } from './_shared.mjs';
 
-/**
- * Find the first grid cell on the form and return its center coords.
- * Used as a fallback target for Alt+F when there's no search input.
- *
- * Returns `{ x, y } | null`.
- */
+
+
 export function findFirstGridCellCoordsScript(formNum) {
   return `(() => {
     const p = 'form${formNum}_';
@@ -23,17 +17,8 @@ export function findFirstGridCellCoordsScript(formNum) {
   })()`;
 }
 
-/**
- * Find the grid cell of the first row in the column whose header text matches `field`
- * (fuzzy: exact → startsWith → includes; normalizes ё/е and NBSP).
- *
- * If the column isn't in the grid, returns coords of the first cell + `needDlb: true`
- * so the caller can use DLB to switch FieldSelector after opening the dialog.
- *
- * Returns:
- *   - `{ x, y, needDlb? } `      — coords to click (advanced search target)
- *   - `{ error }`                — `'no_grid' | 'no_rows' | 'no_cells' | 'cell_not_found'`
- */
+
+
 export function findColumnFirstCellCoordsScript(formNum, field) {
   return `(() => {
     const p = 'form${formNum}_';
@@ -64,10 +49,8 @@ export function findColumnFirstCellCoordsScript(formNum, field) {
   })()`;
 }
 
-/**
- * Read FieldSelector input + its DLB button coords on the advanced search dialog.
- * Returns `{ current, dlbX, dlbY }` (zero coords if DLB not visible).
- */
+
+
 export function readFieldSelectorInfoScript(dialogForm) {
   return `(() => {
     const p = 'form' + ${JSON.stringify(String(dialogForm))} + '_';
@@ -82,14 +65,8 @@ export function readFieldSelectorInfoScript(dialogForm) {
   })()`;
 }
 
-/**
- * Pick a field name in the FieldSelector EDD dropdown (fuzzy: exact → includes,
- * normalizes ё/е and NBSP).
- *
- * Returns:
- *   - `{ x, y, name }`           — coords + matched name to click
- *   - `{ error, available? }`    — `'no_dropdown'` or `'field_not_found'` with list of available names
- */
+
+
 export function pickFieldInSelectorDropdownScript(field) {
   return `(() => {
     const edd = document.getElementById('editDropDown');
@@ -106,12 +83,8 @@ export function pickFieldInSelectorDropdownScript(field) {
   })()`;
 }
 
-/**
- * Read advanced search dialog state — FieldSelector value, Pattern input id+value,
- * and field type flags (isDate via iCalendB button, isRef via iDLB button on Pattern).
- *
- * Returns `{ fieldSelector, patternValue, patternId, isDate, isRef }`.
- */
+
+
 export function readFilterDialogInfoScript(dialogForm) {
   return `(() => {
     const p = 'form' + ${JSON.stringify(String(dialogForm))} + '_';
@@ -133,14 +106,8 @@ export function readFilterDialogInfoScript(dialogForm) {
   })()`;
 }
 
-/**
- * Find the × close button on the filter badge whose title matches `field`
- * (exact → includes; normalizes ё/е and NBSP).
- *
- * Returns:
- *   - `{ x, y, field }`          — coords + actual field title from the badge
- *   - `{ error, available }`     — `'not_found'` with list of available badge titles
- */
+
+
 export function findFilterBadgeCloseScript(formNum, field) {
   return `(() => {
     const p = 'form${formNum}_';
@@ -164,10 +131,8 @@ export function findFilterBadgeCloseScript(formNum, field) {
   })()`;
 }
 
-/**
- * Find the × close button on the FIRST visible filter badge (for clear-all loop).
- * Returns `{ x, y } | null`.
- */
+
+
 export function findFirstFilterBadgeCloseScript(formNum) {
   return `(() => {
     const p = 'form${formNum}_';

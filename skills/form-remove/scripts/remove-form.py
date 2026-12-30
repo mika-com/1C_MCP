@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# form-remove v1.10 — Remove form from 1C object
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -10,8 +10,8 @@ import sys
 
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -58,15 +58,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -97,17 +97,17 @@ def remove_node_with_indent(node):
     parent = node.getparent()
     if parent is None:
         return
-    # В DOM (PS) whitespace — отдельные узлы: удаляются предшествующий и сам элемент, а
-    # whitespace ПОСЛЕ элемента остаётся. В lxml он лежит в node.tail и ушёл бы вместе с
-    # узлом, поэтому его надо передать предшественнику — иначе `</Attributes></Form>`.
+
+
+
     prev = node.getprevious()
     if prev is not None:
         prev.tail = node.tail
     else:
         parent.text = node.tail
     parent.remove(node)
-    # Опустевший контейнер: text="" сериализуется парой <ChildObjects></ChildObjects>,
-    # а нужен <ChildObjects/> — PS-порт через DOM даёт именно его.
+
+
     if len(parent) == 0 and not (parent.text or "").strip():
         parent.text = None
 
@@ -124,9 +124,9 @@ def clear_form_refs(tree, ref):
     for el in list(root.iter()):
         if not isinstance(el.tag, str):
             continue
-        if len(el) > 0:                                    # только листья
+        if len(el) > 0:
             continue
-        # Сравнение регистронезависимое — как у платформы (в PS -eq регистр не различает).
+
         if (el.text or "").strip().lower() != ref_lc:
             continue
 
@@ -139,8 +139,8 @@ def clear_form_refs(tree, ref):
             touched.append(ln)
             remove_node_with_indent(el)
         else:
-            # text=None, а не "": пустая строка сериализуется парой <Tag></Tag>, а
-            # Конфигуратор пустых пар не пишет (0 на 476 942 XML корпуса) — нужен <Tag/>.
+
+
             touched.append(ln)
             el.text = None
     return touched
@@ -161,7 +161,7 @@ def main():
     src_dir = args.SrcDir
     force = args.Force
 
-    # --- Checks ---
+
 
     root_xml_path = os.path.join(src_dir, f"{object_name}.xml")
     if not os.path.exists(root_xml_path):
@@ -177,7 +177,7 @@ def main():
         print(f"Метаданные формы не найдены: {form_meta_path}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Load root XML: kind and object name ---
+
 
     root_xml_full = long_path(root_xml_path) or os.path.abspath(root_xml_path)
     parser_xml = etree.XMLParser(remove_blank_text=False)
@@ -198,11 +198,11 @@ def main():
     if not obj_meta_name:
         obj_meta_name = os.path.splitext(os.path.basename(root_xml_path))[0]
 
-    # Полная ссылка на форму. Матч по ней целиком, а не по хвосту "Form.<Имя>": иначе при
-    # удалении своей ФормаСписка обнулялась бы и ссылка на DocumentJournal.Ж.Form.ФормаСписка.
+
+
     form_ref = f"{md_type}.{obj_meta_name}.Form.{form_name}"
 
-    # --- Find references across the configuration ---
+
 
     config_dir = None
     probe = long_path(src_dir) or os.path.abspath(src_dir)
@@ -229,7 +229,7 @@ def main():
                     continue
                 fp = os.path.join(dirpath, fn)
                 if fp == root_xml_full or fp == form_meta_full:
-                    continue                                  # свой файл и файлы удаляемой формы
+                    continue
                 if form_dir_full and fp.startswith(form_dir_full):
                     continue
                 try:
@@ -262,7 +262,7 @@ def main():
     elif not config_dir:
         print("[WARN]  Корень конфигурации не найден — ссылки в других объектах не проверены")
 
-    # --- Delete files ---
+
 
     if os.path.isdir(form_dir):
         shutil.rmtree(form_dir)
@@ -271,23 +271,23 @@ def main():
     os.remove(form_meta_path)
     print(f"[OK] Удалён файл: {form_meta_path}")
 
-    # --- Modify root XML ---
 
-    # Remove <Form>FormName</Form> from ChildObjects
+
+
     for node in root.findall(".//md:ChildObjects/md:Form", NSMAP):
         if node.text and node.text.strip() == form_name:
             remove_node_with_indent(node)
             break
 
-    # Очистить слоты своего объекта: Default*/Auxiliary*Form и ChoiceForm у реквизитов.
+
     clear_form_refs(tree, form_ref)
 
-    # Save with BOM
+
     save_xml_with_bom(tree, root_xml_full)
 
     print(f"[OK] Форма {form_name} удалена из {root_xml_path}")
 
-    # --- Clean references in other files (only with -Force) ---
+
 
     for fp in sorted({r["path"] for r in references}):
         other_tree = etree.parse(fp, parser_xml)

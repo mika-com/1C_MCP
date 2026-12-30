@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// restart-stdio.mjs — обёртка MCP-сервера на stdio. Дочерний процесс говорит JSON-RPC.
-// Если он падает (код 134 — нехватка памяти у Node), незакрытым запросам уходит ошибка,
-// процесс поднимается снова, а сама обёртка не завершается: OpenCode иначе вычёркивает
-// сервер из каталога до конца сеанса. Дочернему процессу даётся отдельная куча
-// (SEARCH_MAX_OLD_SPACE_MB, по умолчанию 4096).
-//
-//   node restart-stdio.mjs <script.mjs> [аргументы...]
+
+
+
+
+
+
+
 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -23,7 +23,7 @@ const nodeArgs = [`--max-old-space-size=${heap}`, script, ...extra];
 let child = null;
 let stdinClosed = false;
 let spawning = false;
-const pending = new Map(); // id → исходный id запроса клиента
+const pending = new Map();
 const queue = [];
 const crashes = [];
 
@@ -63,7 +63,7 @@ function spawnChild() {
     try {
       const msg = JSON.parse(line);
       if (msg && msg.id !== undefined && msg.method === undefined) pending.delete(msg.id);
-    } catch { /* уже переслали как есть */ }
+    } catch {   }
   });
   child.on('exit', (code, signal) => {
     rl.close();
@@ -86,7 +86,7 @@ function writeLine(line) {
   try {
     const msg = JSON.parse(line);
     if (msg && msg.id !== undefined && msg.method) pending.set(msg.id, msg.id);
-  } catch { /* не запрос — просто пересылаем */ }
+  } catch {   }
   if (childAlive()) child.stdin.write(line + '\n');
   else if (queue.length < 20) queue.push(line + '\n');
 }

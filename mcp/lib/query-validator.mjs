@@ -1,11 +1,6 @@
-// query-validator.mjs — статический анализатор и валидатор запросов 1С по XML-индексу метаданных.
-// Проверяет существование таблиц, табличных частей, виртуальных таблиц регистров (СрезПоследних, Остатки, Обороты и др.),
-// реквизитов, измерений, ресурсов, стандартных и общих реквизитов, цепочек разыменования через точку (Т.Поле1.Поле2),
-// литералов ЗНАЧЕНИЕ(Перечисление.Х.У), временных таблиц пакета (ПОМЕСТИТЬ / УНИЧТОЖИТЬ) и вложенных подзапросов.
-
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
 
-// Виды объектов в языке запросов 1С (единственное число рус/англ → каталог выгрузки)
+
 const QUERY_TABLE_TYPES = new Map([
   ['справочник', 'Catalogs'], ['catalog', 'Catalogs'],
   ['документ', 'Documents'], ['document', 'Documents'],
@@ -27,7 +22,7 @@ const QUERY_TABLE_TYPES = new Map([
   ['внешнийисточникданных', 'ExternalDataSources'], ['externaldatasource', 'ExternalDataSources'],
 ]);
 
-// Ссылочный тип реквизита → каталог выгрузки
+
 const REF_PREFIX_TO_DIR = new Map([
   ['справочникссылка', 'Catalogs'], ['catalogref', 'Catalogs'],
   ['документссылка', 'Documents'], ['documentref', 'Documents'],
@@ -57,7 +52,7 @@ const DIR_TO_REF_RU = {
   BusinessProcesses: 'БизнесПроцессСсылка', Tasks: 'ЗадачаСсылка',
 };
 
-// Ключевые слова и функции языка запросов 1С, которые не являются именами полей
+
 const QUERY_KEYWORDS = new Set([
   'выбрать', 'select', 'разрешенные', 'allowed', 'различные', 'distinct', 'первые', 'top',
   'как', 'as', 'поместить', 'into', 'уничтожить', 'drop', 'из', 'from',
@@ -71,7 +66,7 @@ const QUERY_KEYWORDS = new Set([
   'спецсимвол', 'escape', 'есть', 'is', 'null', 'истина', 'true', 'ложь', 'false', 'неопределено', 'undefined',
   'выбор', 'case', 'когда', 'when', 'тогда', 'then', 'иначе', 'else', 'конец', 'end',
   'возр', 'asc', 'убыв', 'desc', 'выразить', 'cast', 'тип', 'type', 'значение', 'value',
-  // Встроенные функции запросов
+
   'естьnull', 'isnull', 'представление', 'presentation', 'представлениессылки', 'refpresentation',
   'типзначения', 'valuetype', 'датавремя', 'datetime', 'год', 'year', 'квартал', 'quarter',
   'месяц', 'month', 'деньгода', 'dayofyear', 'день', 'day', 'неделя', 'week', 'деньнедели', 'weekday',
@@ -83,21 +78,21 @@ const QUERY_KEYWORDS = new Set([
   'стршаблон', 'strtemplate', 'стрзаменить', 'strreplace', 'уникальныйидентификатор', 'uuid',
   'окр', 'round', 'цел', 'int', 'log', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'pow', 'sqrt',
   'размерхранимыхданных', 'storedatasize', 'строка', 'string', 'число', 'number', 'дата', 'date', 'булево', 'boolean',
-  // Литералы периодов
+
   'секунда', 'минута', 'час', 'день', 'неделя', 'декада', 'ten_days', 'месяц', 'квартал', 'полугодие', 'halfyear', 'год',
 ]);
 
-// Очистка текста запроса от BSL-кавычек, символов переноса строки «|» и комментариев
+
 export function cleanQueryText(raw) {
   let text = String(raw || '').trim();
-  // Если передан строковый литерал 1С в кавычках целиком
+
   if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
     text = text.slice(1, -1).replace(/""/g, '"');
   }
   const lines = text.split(/\r?\n/).map((line) => {
-    // Убираем ведущий символ продолжения строки BSL «|»
+
     const stripped = line.replace(/^\s*\|/, '');
-    // Убираем строковые комментарии // (вне строковых литералов)
+
     let out = '';
     let inStr = false;
     for (let i = 0; i < stripped.length; i++) {
@@ -111,7 +106,7 @@ export function cleanQueryText(raw) {
   return lines.join('\n');
 }
 
-// Расстояние Левенштейна для подсказки похожих имён полей/объектов
+
 function editDistance(a, b) {
   a = norm(a); b = norm(b);
   if (a === b) return 0;
@@ -147,11 +142,11 @@ function suggestSimilar(target, candidates, max = 3) {
   return [...new Set(scored.map((x) => x.c))].slice(0, max);
 }
 
-// Собирает объединённое описание объекта метаданных из основной конфигурации и расширений
+
 function buildSchemaIndex(idx, { isAllowedPath = null } = {}) {
-  const byTypeAndName = new Map(); // `${dir}|${norm(name)}` → merged object
-  const definedTypes = new Map();  // norm(name) → string[] of types
-  const commonAttrs = [];          // { name, types, autoUse, content: Map<norm('Dir.Name'), bool> }
+  const byTypeAndName = new Map();
+  const definedTypes = new Map();
+  const commonAttrs = [];
 
   const filteredObjects = isAllowedPath ? idx.objects.filter((o) => isAllowedPath(o.file)) : idx.objects;
 
@@ -174,7 +169,7 @@ function buildSchemaIndex(idx, { isAllowedPath = null } = {}) {
         owners: [...(o.owners || [])],
       });
     } else {
-      // Дополняем реквизитами и ТЧ из расширений
+
       const seenAttrs = new Set(existing.attrs.map((a) => norm(a[0])));
       for (const a of o.attrs || []) {
         if (!seenAttrs.has(norm(a[0]))) { existing.attrs.push(a); seenAttrs.add(norm(a[0])); }
@@ -206,7 +201,7 @@ function buildSchemaIndex(idx, { isAllowedPath = null } = {}) {
   return { byTypeAndName, definedTypes, commonAttrs, allObjects: filteredObjects };
 }
 
-// Раскрывает список типов реквизита (включая ОпределяемыйТип.Х) до конечных типов
+
 function expandTypes(types, schema, visited = new Set()) {
   const out = [];
   for (const t of types || []) {
@@ -224,7 +219,7 @@ function expandTypes(types, schema, visited = new Set()) {
   return [...new Set(out)];
 }
 
-// Возвращает список целевых объектов метаданных из массива типов реквизита
+
 function resolveTargetObjects(types, schema) {
   const expanded = expandTypes(types, schema);
   const targets = [];
@@ -245,7 +240,7 @@ function resolveTargetObjects(types, schema) {
         primitiveOnly = false;
         const obj = schema.byTypeAndName.get(`${dir}|${norm(m[2])}`);
         if (obj) targets.push(obj);
-        else anyRef = true; // Ссылка на объект, которого нет в частичной выгрузке
+        else anyRef = true;
         continue;
       }
     }
@@ -256,9 +251,9 @@ function resolveTargetObjects(types, schema) {
   return { targets, anyRef, primitiveOnly, expanded };
 }
 
-// Строит словарь доступных полей для объекта метаданных (или виртуальной таблицы / ТЧ)
+
 function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {}) {
-  const fields = new Map(); // norm(fieldName) → { name, types, kind, isTs }
+  const fields = new Map();
   const add = (name, types = [], kind = 'attr', isTs = false) => {
     const k = norm(name);
     if (!fields.has(k)) fields.set(k, { name, types, kind, isTs });
@@ -266,7 +261,7 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
 
   const selfRef = DIR_TO_REF_RU[obj.type] ? [`${DIR_TO_REF_RU[obj.type]}.${obj.name}`] : [];
 
-  // Если это обращение к табличной части (Документ.Заказ.Товары)
+
   if (tsName) {
     const ts = (obj.ts || []).find((t) => norm(t.name) === norm(tsName));
     if (!ts) return null;
@@ -280,7 +275,7 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
     return { fields, title: `${DIR_TO_RU[obj.type] || obj.type}.${obj.name}.${ts.name}`, obj, ts };
   }
 
-  // Стандартные реквизиты ссылочных объектов
+
   if (selfRef.length) {
     add('Ссылка', selfRef, 'std');
     add('Ref', selfRef, 'std');
@@ -370,7 +365,7 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
     add('Тип', ['Тип'], 'std');
   }
 
-  // Регистры и их виртуальные таблицы
+
   const isRegister = obj.type.endsWith('Registers');
   if (isRegister) {
     const dims = (obj.attrs || []).filter((a) => a[2] === 'Dimension');
@@ -381,7 +376,7 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
 
     const vt = norm(virtualTable || '');
     if (!vt) {
-      // Физическая таблица регистра
+
       for (const [rn, , , rtypes] of resources) add(rn, rtypes || [], 'resource');
       for (const [an, , , atypes] of regAttrs) add(an, atypes || [], 'attr');
       add('Период', ['ДатаВремя'], 'std'); add('Period', ['ДатаВремя'], 'std');
@@ -471,14 +466,14 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
         for (let i = 1; i <= 3; i++) add(`Субконто${i}`, ['ЛюбаяСсылка'], 'std');
       }
     } else {
-      // Прочие ВТ регистров (ДвиженияССубконто, ОборотыДтКт, ДанныеГрафика, База и т.п.)
+
       for (const [rn, , , rtypes] of resources) add(rn, rtypes || [], 'resource');
       for (const [an, , , atypes] of regAttrs) add(an, atypes || [], 'attr');
       add('Период', ['ДатаВремя'], 'std'); add('Регистратор', ['ЛюбаяСсылка'], 'std');
       add('НомерСтроки', ['Число'], 'std'); add('Активность', ['Булево'], 'std');
     }
   } else {
-    // Обычные реквизиты и табличные части объекта
+
     for (const [an, , tag, atypes] of obj.attrs || []) {
       if (tag === 'EnumValue') continue;
       add(an, atypes || [], 'attr');
@@ -488,7 +483,7 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
     }
   }
 
-  // Общие реквизиты, применимые к этому объекту
+
   const fullEngName = `${ (Object.entries(DIR_TO_RU).find(([d]) => d === obj.type) || [''])[0].replace(/s$/, '') }.${obj.name}`;
   for (const ca of schema.commonAttrs) {
     const useMap = ca.contentUse || {};
@@ -504,7 +499,7 @@ function getObjectFields(obj, schema, { tsName = null, virtualTable = null } = {
   return { fields, title, obj, virtualTable: virtualTable || null };
 }
 
-// Проверяет корректность имени виртуальной таблицы для конкретного регистра
+
 function validateVirtualTable(obj, vtName) {
   const vt = norm(vtName);
   if (obj.type === 'InformationRegisters') {
@@ -539,7 +534,7 @@ function validateVirtualTable(obj, vtName) {
   return `Объект ${DIR_TO_RU[obj.type] || obj.type}.${obj.name} не поддерживает виртуальную таблицу «${vtName}».`;
 }
 
-// Проверяет цепочку полей A.B.C относительно источника sourceInfo
+
 function validateFieldChain(chainParts, sourceInfo, schema, issues) {
   let curInfo = sourceInfo;
   let refDerefDepth = 0;
@@ -548,7 +543,7 @@ function validateFieldChain(chainParts, sourceInfo, schema, issues) {
     const pn = norm(part);
     if (!curInfo || curInfo.anyDynamic) return;
 
-    // Если предыдущий шаг был табличной частью (например Док.Товары.Номенклатура)
+
     if (curInfo.isTsNode) {
       const tsField = curInfo.tsFields.fields.get(pn);
       if (!tsField) {
@@ -567,7 +562,7 @@ function validateFieldChain(chainParts, sourceInfo, schema, issues) {
       continue;
     }
 
-    // Обычный шаг по объекту (или списку возможных целевых объектов составного типа)
+
     const candidateInfos = curInfo.multiInfos || [curInfo];
     let matchedFields = [];
     for (const info of candidateInfos) {
@@ -591,7 +586,7 @@ function validateFieldChain(chainParts, sourceInfo, schema, issues) {
       return;
     }
 
-    // Если это обращение к табличной части через точку (Док.Товары.Номенклатура)
+
     const tsMatch = matchedFields.find((m) => m.f.isTs);
     if (tsMatch && tsMatch.info.obj) {
       const tsFields = getObjectFields(tsMatch.info.obj, schema, { tsName: part });
@@ -606,7 +601,7 @@ function validateFieldChain(chainParts, sourceInfo, schema, issues) {
       const combinedTypes = [...new Set(matchedFields.flatMap((m) => m.f.types || []))];
       const fieldLabel = `${candidateInfos[0].title}.${matchedFields[0].f.name}`;
       curInfo = stepIntoFieldTypes(combinedTypes, fieldLabel, schema, issues);
-      // Антипаттерн ИТС: разыменование составного типа через точку или глубокое разыменование (>= 3 точек по ссылкам)
+
       if (curInfo && curInfo.multiInfos && curInfo.multiInfos.length > 1) {
         issues.push({
           severity: 'warning',
@@ -638,7 +633,7 @@ function stepIntoFieldTypes(types, fieldLabel, schema, issues) {
   return multiInfos.length === 1 ? multiInfos[0] : { multiInfos, title: multiInfos.map((m) => m.title).join(' | ') };
 }
 
-// Проверка литералов ЗНАЧЕНИЕ(...) / VALUE(...)
+
 function validateValueLiterals(queryText, schema, issues) {
   const rx = /(?<![\wА-Яа-яЁё])(?:ЗНАЧЕНИЕ|VALUE)\s*\(\s*([A-Za-zА-Яа-яЁё0-9_.]+)\s*\)/gi;
   for (const m of queryText.matchAll(rx)) {
@@ -681,10 +676,10 @@ function validateValueLiterals(queryText, schema, issues) {
   }
 }
 
-// Извлекает колонки секции ВЫБРАТЬ (для временных таблиц ПОМЕСТИТЬ и подзапросов)
+
 function parseSelectColumns(selectClause, aliasMap, schema) {
   const fields = new Map();
-  // Убираем ключевые слова РАЗРЕШЕННЫЕ, РАЗЛИЧНЫЕ, ПЕРВЫЕ N и секцию ПОМЕСТИТЬ <ИмяВТ>
+
   let body = selectClause
     .replace(/(?<![\wА-Яа-яЁё])(?:ПОМЕСТИТЬ|INTO)\s+[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*/gi, '')
     .replace(/^\s*(?:ВЫБРАТЬ|SELECT)(?![\wА-Яа-яЁё])/i, '')
@@ -692,7 +687,7 @@ function parseSelectColumns(selectClause, aliasMap, schema) {
     .replace(/(?<![\wА-Яа-яЁё])(?:ПЕРВЫЕ|TOP)\s+\d+/gi, '')
     .trim();
 
-  // Разбиваем по запятым верхнего уровня (вне скобок)
+
   const items = [];
   let depth = 0;
   let cur = '';
@@ -731,20 +726,20 @@ function parseSelectColumns(selectClause, aliasMap, schema) {
 
     let colAlias = null;
     let expr = item;
-    // Явный алиас через КАК / AS на верхнем уровне скобок
+
     const asMatch = item.match(/^([\s\S]+?)\s+(?:КАК|AS)\s+([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)\s*$/i);
     if (asMatch) {
       expr = asMatch[1].trim();
       colAlias = asMatch[2].trim();
     } else {
-      // Без КАК: имя колонки — последний идентификатор цепочки (например Т.Номенклатура.Наименование → НоменклатураНаименование или Поле)
+
       const chainMatch = item.match(/^([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*(?:\.[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)*)$/);
       if (chainMatch) {
         const parts = chainMatch[1].split('.');
         if (parts.length === 1) colAlias = parts[0];
         else if (aliasMap.has(norm(parts[0]))) colAlias = parts.slice(1).join('');
         else colAlias = parts.join('');
-        // Также добавляем по последнему сегменту, так как 1С иногда именует Поле без префикса таблицы
+
         if (parts.length === 2 && aliasMap.has(norm(parts[0]))) {
           colAlias = parts[1];
         }
@@ -752,7 +747,7 @@ function parseSelectColumns(selectClause, aliasMap, schema) {
     }
 
     if (colAlias) {
-      // Пытаемся определить тип выражения, если это простая ссылка на поле
+
       let inferredTypes = [];
       const chainMatch = expr.match(/^([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*(?:\.[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)*)$/);
       if (chainMatch) {
@@ -774,13 +769,13 @@ function parseSelectColumns(selectClause, aliasMap, schema) {
   return { fields, anyDynamic: hasWildcard && fields.size === 0 };
 }
 
-// Заменяет круглые скобки параметров виртуальных таблиц в секции ИЗ на пробелы, но предварительно проверяет условия внутри них
+
 function stripAndValidateVtParams(fromSection, schema, issues, outerAliases, vtFilteredDims = new Map()) {
   let out = '';
   let i = 0;
   while (i < fromSection.length) {
     if (fromSection[i] === '(') {
-      // Находим предшествующее имя таблицы перед «(»
+
       const before = out.trimEnd();
       const tblMatch = before.match(/([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*(?:\.[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)+)\s*$/);
       let depth = 1;
@@ -816,10 +811,10 @@ function stripAndValidateVtParams(fromSection, schema, issues, outerAliases, vtF
   return out;
 }
 
-// Валидирует поля в параметрах виртуальной таблицы регистра (например СрезПоследних(&Период, Валюта = &Валюта))
+
 function validateVirtualTableParamsExpr(paramsText, regInfo, outerAliases, schema, issues) {
   const filteredDims = new Set();
-  // Разбиваем параметры ВТ по запятым верхнего уровня; условие отбора всегда последний параметр (начиная со 2-го)
+
   const args = [];
   let depth = 0;
   let cur = '';
@@ -850,23 +845,23 @@ function validateVirtualTableParamsExpr(paramsText, regInfo, outerAliases, schem
   return filteredDims;
 }
 
-// Разбор одной выборки (без UNION и без вложенных (ВЫБРАТЬ ...))
+
 function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, stats) {
-  // Отрезаем строковые литералы для безопасного разбора структуры
+
   const maskStrings = (s) => s.replace(/"(?:""|[^"])*"/g, '""');
   const masked = maskStrings(stmt);
 
-  // Проверяем наличие ПОМЕСТИТЬ <ИмяВТ>
+
   let intoTable = null;
   const intoMatch = masked.match(/(?<![\wА-Яа-яЁё])(?:ПОМЕСТИТЬ|INTO)\s+([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)/i);
   if (intoMatch) intoTable = intoMatch[1];
 
-  // Выделяем секцию ВЫБРАТЬ ... до ИЗ (или до конца, если запроса без ИЗ)
+
   const fromMatch = masked.match(/(?<![\wА-Яа-яЁё.])(?:ИЗ|FROM)(?![\wА-Яа-яЁё])/i);
   const selectClause = fromMatch ? masked.slice(0, fromMatch.index) : masked;
   const afterFrom = fromMatch ? masked.slice(fromMatch.index + fromMatch[0].length) : '';
 
-  // Выделяем секцию источников (от ИЗ до ГДЕ / СГРУППИРОВАТЬ / УПОРЯДОЧИТЬ / ИМЕЮЩИЕ / ИТОГИ / АВТОУПОРЯДОЧИВАНИЕ / ИНДЕКСИРОВАТЬ)
+
   const tailMatch = afterFrom.match(/(?<![\wА-Яа-яЁё.])(?:ГДЕ|WHERE|СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИМЕЮЩИЕ|HAVING|ИТОГИ|TOTALS|АВТОУПОРЯДОЧИВАНИЕ|AUTOORDER|ИНДЕКСИРОВАТЬ|INDEX)(?![\wА-Яа-яЁё])/i);
   const rawFromSection = tailMatch ? afterFrom.slice(0, tailMatch.index) : afterFrom;
 
@@ -880,12 +875,12 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
 
   if (rawFromSection.trim()) {
     const cleanFrom = stripAndValidateVtParams(rawFromSection, schema, issues, aliasMap, vtFilteredDims);
-    // Разбиваем по СОЕДИНЕНИЕ / JOIN или запятым, извлекая источники таблиц до ключевого слова ПО / ON
-    // Шаблон источника: <Таблица> [КАК|AS] [Алиас]
+
+
     const sourceSegments = cleanFrom.split(/(?<![\wА-Яа-яЁё])(?:(?:ЛЕВОЕ|ПРАВОЕ|ПОЛНОЕ|ВНУТРЕННЕЕ|ВНЕШНЕЕ|LEFT|RIGHT|FULL|INNER|OUTER)\s+)*(?:СОЕДИНЕНИЕ|JOIN)(?![\wА-Яа-яЁё])|,/i);
     for (let segIdx = 0; segIdx < sourceSegments.length; segIdx++) {
       const seg = sourceSegments[segIdx];
-      // Отсекаем условие соединения ПО / ON ...
+
       const onSplit = seg.split(/(?<![\wА-Яа-яЁё.])(?:ПО|ON)(?![\wА-Яа-яЁё])/i);
       const tableSpec = onSplit[0].trim();
       if (!tableSpec) continue;
@@ -896,7 +891,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
       let alias = tm[2];
       if (alias && QUERY_KEYWORDS.has(norm(alias))) alias = null;
 
-      // Антипаттерн ИТС 1: СОЕДИНЕНИЕ с вложенным подзапросом вместо временной таблицы
+
       if (segIdx > 0 && /^__subq_\d+__$/i.test(rawTableName)) {
         issues.push({
           severity: 'warning',
@@ -910,7 +905,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
         if (vtFilteredDims.has(norm(rawTableName))) {
           resolved.vtFilteredDims = vtFilteredDims.get(norm(rawTableName));
         }
-        // Антипаттерн ИТС 2: СОЕДИНЕНИЕ с временной таблицей, созданной без ИНДЕКСИРОВАТЬ ПО
+
         if (segIdx > 0 && resolved.isTempTable && !resolved.indexed && onSplit.length > 1) {
           issues.push({
             severity: 'warning',
@@ -921,7 +916,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
         const finalAlias = alias || partsDefaultAlias(rawTableName) || defaultAlias;
         localAliases.set(norm(finalAlias), resolved);
         aliasMap.set(norm(finalAlias), resolved);
-        // В 1С к таблице без явного КАК можно обращаться и по последнему сегменту, и по склеенному имени ВидИмя
+
         if (!alias) {
           const lastSeg = rawTableName.split('.').pop();
           localAliases.set(norm(lastSeg), resolved);
@@ -930,7 +925,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
           aliasMap.set(norm(defaultAlias), resolved);
         }
       } else if (alias) {
-        // Таблица не найдена — регистрируем пустую заглушку, чтобы не сыпать каскадными ошибками по алиасу
+
         const dummy = { anyDynamic: true, title: rawTableName };
         localAliases.set(norm(alias), dummy);
         aliasMap.set(norm(alias), dummy);
@@ -938,7 +933,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
     }
   }
 
-  // Извлекаем выходные колонки ВЫБРАТЬ
+
   const selectCols = parseSelectColumns(selectClause, localAliases.size ? localAliases : aliasMap, schema);
   if (intoTable) {
     tempTables.set(norm(intoTable), {
@@ -950,13 +945,13 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
     });
   }
 
-  // Проверяем все обращения вида Алиас.Поле1.Поле2 во всём тексте запроса (кроме секции имен таблиц в ИЗ и литералов ЗНАЧЕНИЕ/ТИП)
-  // Чтобы не принимать само имя таблицы «Справочник.Номенклатура» в секции ИЗ за обращение к полю, вырежем имена таблиц из rawFromSection
+
+
   const cleanedForChains = masked
     .replace(/(?<![\wА-Яа-яЁё])(?:ЗНАЧЕНИЕ|VALUE|ТИП|TYPE)\s*\([^)]*\)/gi, ' ')
     .replace(/(?<![\wА-Яа-яЁё])(?:ПОМЕСТИТЬ|INTO)\s+[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*/gi, ' ');
 
-  // Собираем диапазоны символов, где стоят сами имена таблиц после ИЗ / СОЕДИНЕНИЕ
+
   const tableNameSpans = [];
   const tblDeclRx = /(?<![\wА-Яа-яЁё.])(?:ИЗ|FROM|СОЕДИНЕНИЕ|JOIN)\s+([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*(?:\.[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)*)/gi;
   for (const m of cleanedForChains.matchAll(tblDeclRx)) {
@@ -965,7 +960,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
   }
   const inTableDecl = (pos) => tableNameSpans.some(([s, e]) => pos >= s && pos < e);
 
-  // 1) Проверяем квалифицированные цепочки (Алиас.Поле1[.Поле2...])
+
   const dotChainRx = /(?<![&\wА-Яа-яЁё.])([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*(?:\.[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)+)/g;
   for (const m of cleanedForChains.matchAll(dotChainRx)) {
     if (inTableDecl(m.index)) continue;
@@ -977,12 +972,12 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
       stats.fieldsChecked++;
       validateFieldChain(parts.slice(1), aliasMap.get(first), schema, issues);
     } else if (localAliases.size === 1) {
-      // В запросе с одной таблицей «Договор.Валюта» может начинаться сразу с поля единственной таблицы!
+
       const [onlySource] = localAliases.values();
       stats.fieldsChecked++;
       validateFieldChain(parts, onlySource, schema, issues);
     } else if (localAliases.size > 1) {
-      // Проверим, не является ли parts[0] полем ровно одной из таблиц запроса
+
       const matchingSources = [...localAliases.values()].filter((s) => s.fields && s.fields.has(first));
       if (matchingSources.length === 1) {
         stats.fieldsChecked++;
@@ -998,13 +993,13 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
     }
   }
 
-  // 2) Если в запросе ровно одна таблица в ИЗ (и она не динамическая), проверяем также простые (неквалифицированные) поля в ВЫБРАТЬ и ГДЕ
+
   if (localAliases.size === 1) {
     const [onlySource] = localAliases.values();
     if (onlySource && onlySource.fields && !onlySource.anyDynamic) {
-      // Собираем алиасы колонок ВЫБРАТЬ (... КАК АлиасКолонки), чтобы не ругаться на них в УПОРЯДОЧИТЬ ПО / СГРУППИРОВАТЬ ПО
+
       const colAliases = new Set(selectCols.fields.keys());
-      // Проверяем простые поля в списке ВЫБРАТЬ (до КАК)
+
       const selectBody = selectClause
         .replace(/(?<![\wА-Яа-яЁё])(?:ПОМЕСТИТЬ|INTO)\s+[A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*/gi, '')
         .replace(/^\s*(?:ВЫБРАТЬ|SELECT)(?![\wА-Яа-яЁё])/i, '')
@@ -1028,7 +1023,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
           }
         }
       }
-      // Проверяем левые части простых условий в ГДЕ
+
       const whereMatch = afterFrom.match(/(?<![\wА-Яа-яЁё.])(?:ГДЕ|WHERE)(?![\wА-Яа-яЁё])([\s\S]*?)(?:(?<![\wА-Яа-яЁё.])(?:СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИМЕЮЩИЕ|HAVING|ИТОГИ|TOTALS|АВТОУПОРЯДОЧИВАНИЕ|AUTOORDER|ИНДЕКСИРОВАТЬ|INDEX)(?![\wА-Яа-яЁё])|$)/i);
       if (whereMatch) {
         const whereBody = maskStrings(whereMatch[1]).replace(/(?<![\wА-Яа-яЁё])(?:ЗНАЧЕНИЕ|VALUE|ТИП|TYPE)\s*\([^)]*\)/gi, ' ');
@@ -1059,7 +1054,7 @@ function validateSingleSelect(stmt, schema, tempTables, outerAliases, issues, st
     }
   }
 
-  // 3) Проверка отборов по измерениям виртуальных таблиц в ГДЕ при квалифицированном обращении (АлиасВТ.Измерение = ...)
+
   const whereMatchAll = afterFrom.match(/(?<![\wА-Яа-яЁё.])(?:ГДЕ|WHERE)(?![\wА-Яа-яЁё])([\s\S]*?)(?:(?<![\wА-Яа-яЁё.])(?:СГРУППИРОВАТЬ|GROUP|УПОРЯДОЧИТЬ|ORDER|ИМЕЮЩИЕ|HAVING|ИТОГИ|TOTALS|АВТОУПОРЯДОЧИВАНИЕ|AUTOORDER|ИНДЕКСИРОВАТЬ|INDEX)(?![\wА-Яа-яЁё])|$)/i);
   if (whereMatchAll) {
     const whereBodyAll = maskStrings(whereMatchAll[1]).replace(/(?<![\wА-Яа-яЁё])(?:ЗНАЧЕНИЕ|VALUE|ТИП|TYPE)\s*\([^)]*\)/gi, ' ');
@@ -1093,12 +1088,12 @@ function partsDefaultAlias(rawTableName) {
   return parts[0];
 }
 
-// Разрешает имя таблицы из секции ИЗ / СОЕДИНЕНИЕ в структуру полей
+
 function resolveTableSource(rawTableName, schema, tempTables, issues) {
   const parts = rawTableName.split('.');
   const first = norm(parts[0]);
 
-  // 1. Временная таблица или уже свёрнутый подзапрос __SUBQ_N__
+
   if (parts.length === 1) {
     if (tempTables.has(first)) return tempTables.get(first);
     const similarTemp = suggestSimilar(parts[0], [...tempTables.keys()]);
@@ -1110,10 +1105,10 @@ function resolveTableSource(rawTableName, schema, tempTables, issues) {
     return null;
   }
 
-  // 2. Временная таблица с обращением к табличной части? Нет, это объект метаданных Вид.Имя[.ТЧ_или_ВТ]
+
   const dir = QUERY_TABLE_TYPES.get(first);
   if (!dir) {
-    // Возможно это обращение к ТЧ временной таблицы или опечатка в виде метаданных
+
     const similarKinds = suggestSimilar(parts[0], [
       'Справочник', 'Документ', 'РегистрСведений', 'РегистрНакопления', 'РегистрБухгалтерии',
       'РегистрРасчета', 'Перечисление', 'ПланВидовХарактеристик', 'ПланСчетов', 'ПланВидовРасчета',
@@ -1144,7 +1139,7 @@ function resolveTableSource(rawTableName, schema, tempTables, issues) {
     return getObjectFields(obj, schema);
   }
 
-  // parts.length >= 3: либо виртуальная таблица регистра, либо табличная часть объекта, либо табличная часть + виртуальная
+
   const subName = parts[2];
   if (dir.endsWith('Registers')) {
     const vtErr = validateVirtualTable(obj, subName);
@@ -1155,7 +1150,7 @@ function resolveTableSource(rawTableName, schema, tempTables, issues) {
     return getObjectFields(obj, schema, { virtualTable: subName });
   }
 
-  // Табличная часть объекта (Документ.ЗаказКлиента.Товары)
+
   const tsInfo = getObjectFields(obj, schema, { tsName: subName });
   if (!tsInfo) {
     const tsNames = (obj.ts || []).map((t) => t.name);
@@ -1170,12 +1165,12 @@ function resolveTableSource(rawTableName, schema, tempTables, issues) {
   return tsInfo;
 }
 
-// Обрабатывает пакетный запрос (с поддержкой ОБЪЕДИНИТЬ и вложенных подзапросов)
+
 function validateBatchStatement(stmt, schema, tempTables, issues, stats) {
   const trimmed = stmt.trim();
   if (!trimmed) return;
 
-  // УНИЧТОЖИТЬ <ИмяВТ> / DROP <TempTable>
+
   const dropMatch = trimmed.match(/^\s*(?:УНИЧТОЖИТЬ|DROP)\s+([A-Za-zА-Яа-яЁё_][\wА-Яа-яЁё]*)\s*$/i);
   if (dropMatch) {
     const tn = norm(dropMatch[1]);
@@ -1190,10 +1185,10 @@ function validateBatchStatement(stmt, schema, tempTables, issues, stats) {
     return;
   }
 
-  // Проверяем ЗНАЧЕНИЕ(...) во всём запросе пакета
+
   validateValueLiterals(trimmed, schema, issues);
 
-  // Рекурсивно сворачиваем вложенные подзапросы (ВЫБРАТЬ ...) от самых внутренних к внешним
+
   let work = trimmed;
   let subqCounter = 0;
   const subqRx = /\(\s*((?:ВЫБРАТЬ|SELECT)(?![\wА-Яа-яЁё])[^()]*)\)/i;
@@ -1233,7 +1228,7 @@ export function validateQuery(idx, { query, isAllowedPath = null }) {
   const issues = [];
   const stats = { statements: 0, tablesChecked: 0, fieldsChecked: 0 };
 
-  // Разбиваем пакет запросов по «;» вне кавычек
+
   const statements = [];
   let cur = '';
   let inStr = false;

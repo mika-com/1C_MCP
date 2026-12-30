@@ -1,6 +1,4 @@
-﻿# meta-validate v1.36 — Validate 1C metadata object structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -12,7 +10,7 @@ param(
 
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -23,7 +21,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Batch mode: pipe-separated paths (comma reserved by PowerShell) ---
+
 
 $pathList = @($ObjectPath -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($pathList.Count -gt 1) {
@@ -48,7 +46,7 @@ if ($pathList.Count -gt 1) {
 	exit 0
 }
 
-# --- Resolve path ---
+
 
 if (-not [System.IO.Path]::IsPathRooted($ObjectPath)) {
 	$ObjectPath = Join-Path (Get-Location).Path $ObjectPath
@@ -73,13 +71,13 @@ if (Test-Path $ObjectPath -PathType Container) {
 	}
 }
 
-# File not found — прощающий ввод для плоских объектов (SessionParameter, CommonAttribute,
-# DefinedType, WSReference, … — один .xml без папки): дописать .xml к голому имени
+
+
 if (-not (Test-Path $ObjectPath) -and -not [System.IO.Path]::HasExtension($ObjectPath)) {
 	if (Test-Path "$ObjectPath.xml") { $ObjectPath = "$ObjectPath.xml" }
 }
 
-# File not found — check Dir/Name/Name.xml → Dir/Name.xml
+
 if (-not (Test-Path $ObjectPath)) {
 	$fileName = [System.IO.Path]::GetFileNameWithoutExtension($ObjectPath)
 	$parentDir = Split-Path $ObjectPath
@@ -96,7 +94,7 @@ if (-not (Test-Path $ObjectPath)) {
 
 $resolvedPath = (Resolve-Path $ObjectPath).Path
 
-# --- Detect config directory (for cross-object checks) ---
+
 
 $script:configDir = $null
 $probe = Split-Path $resolvedPath
@@ -109,7 +107,7 @@ for ($depth = 0; $depth -lt 4; $depth++) {
 	$probe = Split-Path $probe
 }
 
-# --- Output infrastructure ---
+
 
 $script:errors = 0
 $script:warnings = 0
@@ -161,21 +159,21 @@ $finalize = {
 	}
 }
 
-# --- Format version ---
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 $formatVerifiedMin = "2.17"
 $formatVerifiedMax = "2.21"
-# Версия формата как число: "2.20" → 220. Строковое сравнение неверно ("2.9" > "2.17").
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Именно корневого: в Form.xml
-# расширения ниже стоит <BaseForm version=…>. Читается только заголовок, без разбора файла.
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -189,8 +187,8 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -202,9 +200,9 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 	return $false
 }
 
-# Якорь выгрузки, в чьём дереве лежит файл: корень автономной EPF/ERF либо Configuration.xml,
-# ближайший вверх. Корень обработки проверяется первым — иначе обработка, лежащая в дереве
-# конфигурации, сверялась бы с конфигурацией. Нет якоря — сверять не с чем.
+
+
+
 function Find-DumpAnchor([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 15 -and $d; $i++) {
@@ -218,7 +216,7 @@ function Find-DumpAnchor([string]$startDir) {
 	return $null
 }
 
-# --- Reference tables ---
+
 
 $guidPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 $identPattern = '^[A-Za-z\u0410-\u042F\u0401\u0430-\u044F\u0451_][A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
@@ -231,12 +229,12 @@ $validTypes = @(
 	"Report","DataProcessor",
 	"CommonModule","ScheduledJob","EventSubscription",
 	"HTTPService","WebService","DefinedType",
-	# Внешний источник данных и его таблица (корень файла таблицы — <Table>).
+
 	"ExternalDataSource","Table"
 )
 
-# Валидные типы метаданных без глубоких правил валидации — раньше падали как "Unrecognized"
-# (ложная ошибка на валидном объекте). Для них выполняется базовая структурная проверка (root/uuid/Name).
+
+
 $structuralOnlyTypes = @(
 	"Subsystem","Role","CommonForm","CommonCommand","CommandGroup","CommonAttribute",
 	"CommonTemplate","CommonPicture","SessionParameter","SettingsStorage","FilterCriterion",
@@ -245,21 +243,21 @@ $structuralOnlyTypes = @(
 	"WSReference","XDTOPackage","DocumentNumerator","Sequence"
 )
 
-# Вложенные дескрипторы объекта: Forms/<Имя>.xml и Templates/<Имя>.xml. Корень тот же MetaDataObject,
-# но в ChildObjects конфигурации они не регистрируются и первым сегментом MDObjectRef не бывают —
-# в knownRoots проверки 17 их не добавлять. Принимаются, чтобы пакетный прогон по списку изменённых
-# файлов не падал на них «Unrecognized».
+
+
+
+
 $nestedDescriptorTypes = @("Form","Template")
-# Вид формы/макета — по нему платформа выбирает читателя тела. Значения — docs/1c-configuration-spec.md,
-# свойства FormType и TemplateType. Список отдельный от validPropertyValues: у авторитета meta-compile
-# этих ключей нет (формы и макеты создают form-add и template-add).
+
+
+
 $descriptorKindValues = @{
 	"FormType"     = @("Managed","Ordinary")
 	"TemplateType" = @("SpreadsheetDocument","BinaryData","HTMLDocument","TextDocument","ActiveDocument",
 	                   "DataCompositionSchema","DataCompositionAppearanceTemplate","GraphicalSchema","GeographicalSchema","AddIn")
 }
 
-# GeneratedType categories by type
+
 $generatedTypeCategories = @{
 	"Catalog"                    = @("Object","Ref","Selection","List","Manager")
 	"Document"                   = @("Object","Ref","Selection","List","Manager")
@@ -280,15 +278,15 @@ $generatedTypeCategories = @{
 	"DataProcessor"              = @("Object","Manager")
 	"DefinedType"                = @("DefinedType")
 	"ExternalDataSource"         = @("Manager","TablesManager","CubesManager")
-	# Таблица внешнего источника: имя элемента трёхчастное (Префикс.Источник.Таблица),
-	# но проверка «имя оканчивается на .ИмяОбъекта» на нём работает как есть.
+
+
 	"Table"                      = @("Manager","Object","Ref","List","Record","RecordSet","RecordKey","RecordManager")
 }
 
-# Types that have NO InternalInfo / GeneratedType
+
 $typesWithoutInternalInfo = @("CommonModule","ScheduledJob","EventSubscription")
 
-# StandardAttributes by type
+
 $standardAttributesByType = @{
 	"Catalog"                    = @("PredefinedDataName","Predefined","Ref","DeletionMark","IsFolder","Owner","Parent","Description","Code")
 	"Document"                   = @("Posted","Ref","DeletionMark","Date","Number")
@@ -306,17 +304,17 @@ $standardAttributesByType = @{
 	"DocumentJournal"            = @("Type","Ref","Date","Posted","DeletionMark","Number")
 }
 
-# Стандартные реквизиты, присутствие которых зависит от свойств объекта: у бухрегистра
-# PeriodAdjustment — от длины периода корректировки, RecordType — от корреспонденции; у регистра
-# накопления RecordType — от вида регистра. Их отсутствие законно, в «Missing» не попадают.
+
+
+
 $stdAttrConditionalNames = @{
 	"AccountingRegister"   = @("PeriodAdjustment","RecordType")
 	"AccumulationRegister" = @("RecordType")
-	# ExchangeDate — легаси-реквизит, объявлен лишь у части планов обмена: допустим, но не обязателен.
+
 	"ExchangePlan"         = @("ExchangeDate")
 }
 
-# Types that have StandardAttributes block
+
 $typesWithStdAttrs = @(
 	"Catalog","Document","Enum",
 	"InformationRegister","AccumulationRegister","AccountingRegister","CalculationRegister",
@@ -324,7 +322,7 @@ $typesWithStdAttrs = @(
 	"BusinessProcess","Task","ExchangePlan","DocumentJournal"
 )
 
-# ChildObjects rules: what child element types are valid for each metadata type
+
 $childObjectRules = @{
 	"Catalog"                    = @("Attribute","TabularSection","Form","Template","Command")
 	"Document"                   = @("Attribute","TabularSection","Form","Template","Command")
@@ -344,7 +342,7 @@ $childObjectRules = @{
 	"DocumentJournal"            = @("Column","Form","Template","Command")
 	"HTTPService"                = @("URLTemplate")
 	"WebService"                 = @("Operation")
-	# Внешний источник: таблицы перечислены именами, функции лежат полными узлами.
+
 	"ExternalDataSource"         = @("Table","Function","Cube")
 	"Table"                      = @("Field","Form","Template","Command")
 	"Constant"                   = @("Form")
@@ -354,12 +352,12 @@ $childObjectRules = @{
 	"EventSubscription"          = @()
 }
 
-# Группы командного интерфейса (зеркало meta-compile): раздела — без commandParameterType; формы — с параметром.
+
 $sectionCommandGroups = @("NavigationPanelImportant","NavigationPanelOrdinary","NavigationPanelSeeAlso","ActionsPanelCreate","ActionsPanelReports","ActionsPanelTools")
 $formCommandGroups    = @("FormCommandBarImportant","FormCommandBarCreateBasedOn","FormNavigationPanelImportant","FormNavigationPanelGoTo","FormNavigationPanelSeeAlso")
 $validCommandGroups   = $sectionCommandGroups + $formCommandGroups
 
-# Valid enum property values
+
 $validPropertyValues = @{
 	"CodeType"                       = @("String","Number")
 	"CodeAllowedLength"              = @("Variable","Fixed")
@@ -369,12 +367,12 @@ $validPropertyValues = @{
 	"RealTimePosting"                = @("Allow","Deny")
 	"RegisterRecordsDeletion"        = @("AutoDelete","AutoDeleteOnUnpost","AutoDeleteOff")
 	"RegisterRecordsWritingOnPost"   = @("WriteModified","WriteSelected")
-	# AutomaticAndManaged — только у внешнего источника данных и его таблиц.
+
 	"DataLockControlMode"            = @("Automatic","Managed","AutomaticAndManaged")
 	"FullTextSearch"                 = @("Use","DontUse")
 	"DefaultPresentation"            = @("AsDescription","AsCode")
-	# Уточнение по виду объекта («Вид.Свойство») — раньше общего списка. AsNumber («в виде номера»)
-	# есть только у задачи: у справочника и прочих платформа его отвергает (8.3.24 и 8.5.1).
+
+
 	"Task.DefaultPresentation"       = @("AsDescription","AsNumber")
 	"HierarchyType"                  = @("HierarchyFoldersAndItems","HierarchyOfItems")
 	"EditType"                       = @("InDialog","InList","BothWays")
@@ -389,8 +387,8 @@ $validPropertyValues = @{
 	"CreateOnInput"                  = @("Auto","Use","DontUse")
 	"ChoiceHistoryOnInput"           = @("Auto","DontUse")
 	"DependenceOnCalculationTypes"   = @("DontUse","OnActionPeriod","OnRegistrationPeriod")
-	# Значения — по XSD платформы; не встреченные в выгрузках БП/УНФ/ERP подтверждены загрузкой и
-	# выгрузкой на 8.3.24 и 8.5.1. Имя с разным смыслом у разных владельцев — только ключом «Контекст.Свойство».
+
+
 	"ChoiceFoldersAndItems"             = @("Items","Folders","FoldersAndItems")
 	"NumberPeriodicity"                 = @("Nonperiodical","Year","Quarter","Month","Day")
 	"ParameterUseMode"                  = @("Single","Multiple")
@@ -416,18 +414,18 @@ $validPropertyValues = @{
 	"HTTPMethod"                        = @("GET","HEAD","PUT","POST","DELETE","PATCH","MERGE","OPTIONS","TRACE","CONNECT","PROPFIND","PROPPATCH","MOVE","COPY","LOCK","UNLOCK","MKCOL","Any")
 	"TransferDirection"                 = @("In","Out","InOut")
 	"ValueChange"                       = @("Clear","DontChange")
-	# QuickChoice у справочника и других ссылочных — булево; перечислением он бывает здесь:
+
 	"Constant.QuickChoice"              = @("Auto","Use","DontUse")
 	"CommonAttribute.QuickChoice"       = @("Auto","Use","DontUse")
 	"Attribute.QuickChoice"             = @("Auto","Use","DontUse")
-	# Use: у реквизита и ТЧ — для групп/элементов; у состава общего реквизита — Auto/Use/DontUse;
-	# у регламентного задания — булево, у параметра функциональных опций — список (общего ключа нет).
+
+
 	"Attribute.Use"                     = @("ForItem","ForFolder","ForFolderAndItem")
 	"TabularSection.Use"                = @("ForItem","ForFolder","ForFolderAndItem")
 	"CommonAttributeContent.Use"        = @("Auto","Use","DontUse")
 }
 
-# Properties forbidden per type (would cause LoadConfigFromFiles error)
+
 $forbiddenProperties = @{
 	"ChartOfCharacteristicTypes" = @("CodeType")
 	"ChartOfAccounts"            = @("Autonumbering","Hierarchical")
@@ -435,7 +433,7 @@ $forbiddenProperties = @{
 	"ExchangePlan"               = @("CodeType","CheckUnique","Autonumbering")
 }
 
-# --- 1. Parse XML ---
+
 
 Out-Line ""
 
@@ -452,7 +450,7 @@ try {
 	exit 1
 }
 
-# --- 2. Register namespaces ---
+
 
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
@@ -464,11 +462,11 @@ $ns.AddNamespace("cfg", "http://v8.1c.ru/8.1/data/enterprise/current-config")
 
 $root = $xmlDoc.DocumentElement
 
-# --- Check 1: Root structure ---
+
 
 $check1Ok = $true
 
-# Root must be MetaDataObject
+
 if ($root.LocalName -ne "MetaDataObject") {
 	Report-Error "1. Root element is '$($root.LocalName)', expected 'MetaDataObject'"
 	& $finalize
@@ -481,7 +479,7 @@ if ($root.NamespaceURI -ne $expectedNs) {
 	$check1Ok = $false
 }
 
-# Version attribute
+
 $version = $root.GetAttribute("version")
 $versionRank = Get-FormatRank $version
 if (-not $version) {
@@ -494,7 +492,7 @@ if (-not $version) {
 	Report-Warn "1. Format version '$version' is above the tested range $formatVerifiedMin-$formatVerifiedMax — skills were not verified on it"
 }
 
-# Detect type element — exactly one child element in md namespace
+
 $typeNode = $null
 $mdType = ""
 $childElements = @()
@@ -522,7 +520,7 @@ if (($validTypes -notcontains $mdType) -and ($structuralOnlyTypes -notcontains $
 	exit 1
 }
 
-# UUID on type element
+
 $typeUuid = $typeNode.GetAttribute("uuid")
 if (-not $typeUuid) {
 	Report-Error "1. Missing uuid on <$mdType> element"
@@ -532,25 +530,25 @@ if (-not $typeUuid) {
 	$check1Ok = $false
 }
 
-# Get object name early for header
+
 $propsNode = $typeNode.SelectSingleNode("md:Properties", $ns)
 $nameNode = if ($propsNode) { $propsNode.SelectSingleNode("md:Name", $ns) } else { $null }
 $objName = if ($nameNode -and $nameNode.InnerText) { $nameNode.InnerText } else { "(unknown)" }
 
-# Now emit header
+
 $script:output.Insert(0, "=== Validation: $mdType.$objName ===$([Environment]::NewLine)") | Out-Null
 
 if ($check1Ok) {
 	Report-OK "1. Root structure: MetaDataObject/$mdType, version $version"
 }
 
-# --- Check 24: версия формата согласована внутри объекта; сверка с выгрузкой ---
-# Части объекта — дескриптор X.xml и штампованные тела X/Ext/*.xml — платформа загружает только в одной
-# версии: «Версия формата загружаемого файла … отличается от версии формата ранее загруженных файлов».
-# Формы и макеты объекта (Forms/F.xml + F/Ext/Form.xml, Templates/T.xml + T/Ext/Template.xml) — такие же
-# пары, проверяются вместе с объектом. Объекты разных версий между собой платформа грузит, это лишь неоднородность выгрузки (типично после
-# мержа веток, выгруженных разными платформами) — поэтому сверка с выгрузкой только предупреждает.
-# Стоит до ранних выходов: нужна каждому корню, включая structural-only и вложенные дескрипторы.
+
+
+
+
+
+
+
 $objBaseDir = Split-Path $resolvedPath
 $objDir = Join-Path $objBaseDir ([System.IO.Path]::GetFileNameWithoutExtension($resolvedPath))
 $verDescriptors = @($resolvedPath)
@@ -576,8 +574,8 @@ foreach ($desc in $verDescriptors) {
 		$body = Join-Path $extDir $bn
 		$bodyVer = Get-RootVersion $body
 		if (-not $bodyVer) { continue }
-		# У заимствованной формы расширения второй штамп — <BaseForm version=…>; платформа сверяет с
-		# дескриптором и его.
+
+
 		if ($bn -ceq "Form.xml") {
 			$bodyText = [System.IO.File]::ReadAllText($body, [System.Text.Encoding]::UTF8)
 			$bfm = [regex]::Match($bodyText, '<BaseForm\s[^>]*?version="([^"]*)"')
@@ -613,15 +611,15 @@ if ($dumpVer) {
 	}
 }
 
-# Проверка 4 — значения свойств-перечислений. Блоком: её зовут и для видов без глубоких правил
-# (общая форма, команда, общий реквизит, макет…) — иначе их перечисления не проверялись вовсе.
+
+
 $check4 = {
 	if ($propsNode) {
 		$enumChecked = 0
 		$check4Ok = $true
 
-		# Общие свойства плюс свойства, заданные только для своего вида («Constant.QuickChoice»):
-		# остальные ключи с точкой — уточнения чужих видов и контекстов (реквизит, состав), не корня
+
+
 		$rootProps = @($validPropertyValues.Keys | Where-Object { -not $_.Contains('.') })
 		$rootProps += @($validPropertyValues.Keys | Where-Object { $_.StartsWith("$mdType.") } | ForEach-Object { $_.Substring($mdType.Length + 1) })
 		foreach ($propName in ($rootProps | Select-Object -Unique)) {
@@ -630,7 +628,7 @@ $check4 = {
 				$val = $propNode.InnerText
 				$allowed = $validPropertyValues["$mdType.$propName"]
 				if (-not $allowed) { $allowed = $validPropertyValues[$propName] }
-				# Регистр значим: платформа читает перечисление по точному имени (-notcontains его не различал)
+
 				if ($allowed -cnotcontains $val) {
 					Report-Error "4. Property '$propName' has invalid value '$val' (allowed: $($allowed -join ', '))"
 					$check4Ok = $false
@@ -639,9 +637,9 @@ $check4 = {
 			}
 		}
 
-		# Значения у реквизитов, измерений, ресурсов и табличных частей: QuickChoice здесь — перечисление
-		# (в корне справочника — булево), Use у реквизита и ТЧ — для групп/элементов. Ключи «Attribute.*»,
-		# «TabularSection.*»; иначе — общий ключ свойства.
+
+
+
 		$childCommon4 = @('CreateOnInput', 'FullTextSearch', 'DataHistory', 'ChoiceHistoryOnInput')
 		$coNode4 = $typeNode.SelectSingleNode("md:ChildObjects", $ns)
 		$items4 = New-Object System.Collections.ArrayList
@@ -673,7 +671,7 @@ $check4 = {
 				$enumChecked++
 			}
 		}
-		# Состав общего реквизита: Use элемента состава — Auto/Use/DontUse
+
 		foreach ($cu in $propsNode.SelectNodes("md:Content/xr:Item/xr:Use", $ns)) {
 			$allowed = $validPropertyValues["CommonAttributeContent.Use"]
 			if ($cu.InnerText -and $allowed -cnotcontains $cu.InnerText) {
@@ -683,10 +681,10 @@ $check4 = {
 			$enumChecked++
 		}
 
-		# Корневой <Type> (дескриптор типа значения — Константа, ПВХ) должен быть структурным:
-		# <v8:Type>/<v8:TypeSet>, а не скалярный текст. Скаляр = повреждённый тип (напр. после
-		# старого meta-edit modify-property Type). См. issue #42. У элемента стиля <Type> — вид элемента
-		# (Color/Font/Border), скаляр там штатный.
+
+
+
+
 		$rootTypeEl = if ($mdType -ne 'StyleItem') { $propsNode.SelectSingleNode("md:Type", $ns) } else { $null }
 		if ($rootTypeEl) {
 			$v8Types = $rootTypeEl.SelectNodes("v8:Type", $ns)
@@ -712,7 +710,7 @@ $check4 = {
 	}
 }
 
-# --- Structural-only types: базовая проверка (Name) и значения перечислений, без type-specific правил ---
+
 if ($structuralOnlyTypes -contains $mdType) {
 	if ($objName -eq "(unknown)") {
 		Report-Error "3. Properties: missing or empty Name"
@@ -727,7 +725,7 @@ if ($structuralOnlyTypes -contains $mdType) {
 	exit 0
 }
 
-# --- Вложенные дескрипторы Form/Template: Name и вид формы/макета ---
+
 if ($nestedDescriptorTypes -contains $mdType) {
 	if ($objName -eq "(unknown)") {
 		Report-Error "3. Properties: missing or empty Name"
@@ -740,7 +738,7 @@ if ($nestedDescriptorTypes -contains $mdType) {
 	$kindNode = if ($propsNode) { $propsNode.SelectSingleNode("md:$kindProp", $ns) } else { $null }
 	$kindValue = if ($kindNode) { $kindNode.InnerText } else { "" }
 	$allowed = $descriptorKindValues[$kindProp]
-	# Регистрозависимо, как у платформы и в py-порте (-contains сравнивает без учёта регистра).
+
 	if (-not $kindValue) {
 		Report-Error "3. Property '$kindProp' is missing on <$mdType>"
 	} elseif ($allowed -cnotcontains $kindValue) {
@@ -755,12 +753,12 @@ if ($nestedDescriptorTypes -contains $mdType) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 2: InternalInfo ---
+
 
 $internalInfo = $typeNode.SelectSingleNode("md:InternalInfo", $ns)
 
 if ($typesWithoutInternalInfo -contains $mdType) {
-	# These types should NOT have InternalInfo with GeneratedType
+
 	if ($internalInfo) {
 		$genTypes = $internalInfo.SelectNodes("xr:GeneratedType", $ns)
 		if ($genTypes.Count -gt 0) {
@@ -785,7 +783,7 @@ if ($typesWithoutInternalInfo -contains $mdType) {
 			$gtCategory = $gt.GetAttribute("category")
 			$foundCategories += $gtCategory
 
-			# Validate name format: Prefix.ObjectName
+
 			if ($gtName -and $objName -ne "(unknown)") {
 				if (-not $gtName.EndsWith(".$objName")) {
 					Report-Error "2. GeneratedType name '$gtName' does not end with '.$objName'"
@@ -793,12 +791,12 @@ if ($typesWithoutInternalInfo -contains $mdType) {
 				}
 			}
 
-			# Validate category
+
 			if ($expectedCategories -notcontains $gtCategory) {
 				Report-Warn "2. Unexpected GeneratedType category '$gtCategory' for $mdType"
 			}
 
-			# Validate TypeId and ValueId UUIDs
+
 			$typeId = $gt.SelectSingleNode("xr:TypeId", $ns)
 			$valueId = $gt.SelectSingleNode("xr:ValueId", $ns)
 			if ($typeId -and $typeId.InnerText -notmatch $guidPattern) {
@@ -811,7 +809,7 @@ if ($typesWithoutInternalInfo -contains $mdType) {
 			}
 		}
 
-		# ExchangePlan: check for ThisNode
+
 		if ($mdType -eq "ExchangePlan") {
 			$thisNode = $internalInfo.SelectSingleNode("xr:ThisNode", $ns)
 			if (-not $thisNode) {
@@ -822,7 +820,7 @@ if ($typesWithoutInternalInfo -contains $mdType) {
 			}
 		}
 
-		# Check count mismatch
+
 		$missingCats = @($expectedCategories | Where-Object { $foundCategories -notcontains $_ })
 		if ($missingCats.Count -gt 0) {
 			Report-Warn "2. Missing GeneratedType categories: $($missingCats -join ', ')"
@@ -837,14 +835,14 @@ if ($typesWithoutInternalInfo -contains $mdType) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 3: Properties — Name, Synonym ---
+
 
 if (-not $propsNode) {
 	Report-Error "3. Properties block missing"
 } else {
 	$check3Ok = $true
 
-	# Name
+
 	if (-not $nameNode -or -not $nameNode.InnerText) {
 		Report-Error "3. Properties: Name is missing or empty"
 		$check3Ok = $false
@@ -859,7 +857,7 @@ if (-not $propsNode) {
 		}
 	}
 
-	# Synonym
+
 	$synNode = $propsNode.SelectSingleNode("md:Synonym", $ns)
 	$synPresent = $false
 	if ($synNode) {
@@ -880,18 +878,18 @@ if (-not $propsNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 4: Property values — enum properties ---
+
 
 & $check4
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 5: StandardAttributes ---
+
 
 if ($typesWithStdAttrs -contains $mdType) {
 	$stdAttrNode = $propsNode.SelectSingleNode("md:StandardAttributes", $ns)
 	if (-not $stdAttrNode) {
-		# StandardAttributes block is optional for some types (e.g. Enum)
+
 		Report-OK "5. StandardAttributes: absent (optional for $mdType)"
 	} else {
 		$stdAttrs = $stdAttrNode.SelectNodes("xr:StandardAttribute", $ns)
@@ -904,7 +902,7 @@ if ($typesWithStdAttrs -contains $mdType) {
 			if ($saName) {
 				$foundNames += $saName
 				if ($expectedStdAttrs -notcontains $saName) {
-					# AccountingRegister: пары субконто, число которых задаётся планом счетов
+
 					$isDynamic = ($mdType -eq "AccountingRegister" -and ($saName -match '^ExtDimension\d+$' -or $saName -match '^ExtDimensionType\d+$'))
 					if (-not $isDynamic) {
 						Report-Warn "5. Unexpected StandardAttribute '$saName' for $mdType"
@@ -932,7 +930,7 @@ if ($typesWithStdAttrs -contains $mdType) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 6: ChildObjects — allowed element types ---
+
 
 $childObjNode = $typeNode.SelectSingleNode("md:ChildObjects", $ns)
 $allowedChildren = $childObjectRules[$mdType]
@@ -967,13 +965,13 @@ if ($childObjNode) {
 } elseif ($allowedChildren.Count -eq 0) {
 	Report-OK "6. ChildObjects: absent (correct for $mdType)"
 } else {
-	# Some types may have no children — that's OK
+
 	Report-OK "6. ChildObjects: absent"
 }
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 7: Attributes/Dimensions/Resources/EnumValues/Columns — UUID, Name, Type ---
+
 
 function Check-ChildElement {
 	param(
@@ -1010,13 +1008,13 @@ function Check-ChildElement {
 	}
 
 	if ($requireType) {
-		# Пустой <Type/> — это тип «Произвольный», штатная конструкция: в типовых так описаны
-		# служебные реквизиты обработок, платформа принимает и сохраняет её без изменений
-		# (проверено round-trip). Ошибкой здесь был бы отказ там, где платформа не отказывает.
+
+
+
 		$typeEl = $elProps.SelectSingleNode("md:Type", $ns)
 		if (-not $typeEl) {
-			# Блока Type нет вовсе: загрузка проходит, но платформа молча подставляет тип нового
-			# реквизита — Строка(10). Загрузку это не рвёт, а замысел теряет, отсюда WARN.
+
+
 			Report-Warn "7. $kind '$nameVal' — блок Type не задан; при загрузке платформа подставит Строка(10)"
 		}
 	}
@@ -1049,8 +1047,8 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 7b: Reserved attribute names (типозависимо: стандартные реквизиты ДАННОГО типа, EN+RU) ---
-# Совпадение имени собственного реквизита со стандартным (англ. или рус.) платформа не примет → ошибка.
+
+
 
 $reservedEnRu = @{
 	"Ref"="Ссылка"; "DeletionMark"="ПометкаУдаления"; "Code"="Код"; "Description"="Наименование"
@@ -1067,7 +1065,7 @@ $reservedEnRu = @{
 
 $stdForType = $standardAttributesByType[$mdType]
 if ($childObjNode -and $stdForType) {
-	# Множество зарезервированных имён (EN + RU) в нижнем регистре.
+
 	$reservedSet = @{}
 	foreach ($en in $stdForType) {
 		$reservedSet[$en.ToLower()] = $true
@@ -1098,7 +1096,7 @@ if ($childObjNode -and $stdForType) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 8: Name uniqueness ---
+
 
 function Check-Uniqueness {
 	param(
@@ -1130,49 +1128,49 @@ function Check-Uniqueness {
 if ($childObjNode) {
 	$check8Ok = $true
 
-	# Attributes
+
 	$attrs = $childObjNode.SelectNodes("md:Attribute", $ns)
 	if ($attrs.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $attrs -kind "Attribute")) { $check8Ok = $false }
 	}
 
-	# TabularSections
+
 	$tss = $childObjNode.SelectNodes("md:TabularSection", $ns)
 	if ($tss.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $tss -kind "TabularSection")) { $check8Ok = $false }
 	}
 
-	# Dimensions
+
 	$dims = $childObjNode.SelectNodes("md:Dimension", $ns)
 	if ($dims.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $dims -kind "Dimension")) { $check8Ok = $false }
 	}
 
-	# Resources
+
 	$ress = $childObjNode.SelectNodes("md:Resource", $ns)
 	if ($ress.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $ress -kind "Resource")) { $check8Ok = $false }
 	}
 
-	# EnumValues
+
 	$evs = $childObjNode.SelectNodes("md:EnumValue", $ns)
 	if ($evs.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $evs -kind "EnumValue")) { $check8Ok = $false }
 	}
 
-	# Columns (DocumentJournal)
+
 	$cols = $childObjNode.SelectNodes("md:Column", $ns)
 	if ($cols.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $cols -kind "Column")) { $check8Ok = $false }
 	}
 
-	# URLTemplates (HTTPService)
+
 	$urlTs = $childObjNode.SelectNodes("md:URLTemplate", $ns)
 	if ($urlTs.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $urlTs -kind "URLTemplate")) { $check8Ok = $false }
 	}
 
-	# Operations (WebService)
+
 	$ops = $childObjNode.SelectNodes("md:Operation", $ns)
 	if ($ops.Count -gt 0) {
 		if (-not (Check-Uniqueness -nodes $ops -kind "Operation")) { $check8Ok = $false }
@@ -1185,7 +1183,7 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 9: TabularSections — internal structure ---
+
 
 if ($childObjNode) {
 	$tsSections = $childObjNode.SelectNodes("md:TabularSection", $ns)
@@ -1197,14 +1195,14 @@ if ($childObjNode) {
 			if ($script:stopped) { break }
 			$tsCount++
 
-			# UUID
+
 			$tsUuid = $ts.GetAttribute("uuid")
 			if (-not $tsUuid -or $tsUuid -notmatch $guidPattern) {
 				Report-Error "9. TabularSection #${tsCount}: invalid or missing uuid"
 				$check9Ok = $false
 			}
 
-			# Name
+
 			$tsProps = $ts.SelectSingleNode("md:Properties", $ns)
 			$tsNameNode = if ($tsProps) { $tsProps.SelectSingleNode("md:Name", $ns) } else { $null }
 			$tsName = if ($tsNameNode) { $tsNameNode.InnerText } else { "(unnamed)" }
@@ -1214,7 +1212,7 @@ if ($childObjNode) {
 				$check9Ok = $false
 			}
 
-			# InternalInfo with 2 GeneratedType (TabularSection + TabularSectionRow)
+
 			$tsIntInfo = $ts.SelectSingleNode("md:InternalInfo", $ns)
 			if ($tsIntInfo) {
 				$tsGens = $tsIntInfo.SelectNodes("xr:GeneratedType", $ns)
@@ -1223,7 +1221,7 @@ if ($childObjNode) {
 				}
 			}
 
-			# Attributes inside TS
+
 			$tsChildObj = $ts.SelectSingleNode("md:ChildObjects", $ns)
 			if ($tsChildObj) {
 				$tsAttrs = $tsChildObj.SelectNodes("md:Attribute", $ns)
@@ -1232,7 +1230,7 @@ if ($childObjNode) {
 					$taOk = Check-ChildElement -node $ta -kind "TabularSection '$tsName'.Attribute" -requireType $true
 					if (-not $taOk) { $check9Ok = $false }
 
-					# Check name uniqueness within TS
+
 					$taProps = $ta.SelectSingleNode("md:Properties", $ns)
 					$taName = if ($taProps) { $taProps.SelectSingleNode("md:Name", $ns) } else { $null }
 					if ($taName -and $taName.InnerText) {
@@ -1245,7 +1243,7 @@ if ($childObjNode) {
 					}
 				}
 
-				# StandardAttributes of TS: expect LineNumber
+
 				$tsStdAttr = $tsProps.SelectSingleNode("md:StandardAttributes", $ns)
 				if ($tsStdAttr) {
 					$tsStdAttrs = $tsStdAttr.SelectNodes("xr:StandardAttribute", $ns)
@@ -1270,28 +1268,28 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 10: Cross-property consistency ---
+
 
 $check10Ok = $true
 $check10Issues = 0
 
 if ($propsNode) {
-	# HierarchyType set but Hierarchical = false
+
 	$hierarchical = $propsNode.SelectSingleNode("md:Hierarchical", $ns)
 	$hierarchyType = $propsNode.SelectSingleNode("md:HierarchyType", $ns)
-	# HierarchyType платформа пишет всегда, независимо от Hierarchical, и при выключенной иерархии
-	# просто его игнорирует (проверено: значение переживает round-trip). Дефолтное значение поэтому
-	# ни о чём не говорит — предупреждаем только о явно заданном другом типе иерархии: это похоже
-	# на "тип иерархии выбрали, а саму иерархию включить забыли".
+
+
+
+
 	if ($hierarchical -and $hierarchyType -and $hierarchical.InnerText -eq "false" -and
 		$hierarchyType.InnerText -and $hierarchyType.InnerText -ne "HierarchyFoldersAndItems") {
 		Report-Warn "10. HierarchyType='$($hierarchyType.InnerText)' but Hierarchical=false"
 		$check10Issues++
 	}
 
-	# Код/номер нулевой длины во вводе по строке: платформа отвергает загрузку — «Указано неверное
-	# поле для ввода по строке: Код/Номер» (8.3.24, 8.5.1). Бывает после правки длины в 0 без чистки
-	# InputByString (meta-edit так больше не делает, но ручную правку это не страхует).
+
+
+
 	$ibsFields = @($propsNode.SelectNodes("md:InputByString/xr:Field", $ns) | ForEach-Object { $_.InnerText.Trim() })
 	foreach ($pair in @(@("CodeLength", "Code"), @("NumberLength", "Number"))) {
 		$lenNode = $propsNode.SelectSingleNode("md:$($pair[0])", $ns)
@@ -1304,7 +1302,7 @@ if ($propsNode) {
 		}
 	}
 
-	# CommonModule: no context enabled
+
 	if ($mdType -eq "CommonModule") {
 		$contexts = @("Server","ClientManagedApplication","ClientOrdinaryApplication","ExternalConnection","ServerCall","Global")
 		$anyEnabled = $false
@@ -1321,7 +1319,7 @@ if ($propsNode) {
 		}
 	}
 
-	# EventSubscription: empty Handler
+
 	if ($mdType -eq "EventSubscription") {
 		$handler = $propsNode.SelectSingleNode("md:Handler", $ns)
 		if (-not $handler -or -not $handler.InnerText.Trim()) {
@@ -1330,11 +1328,11 @@ if ($propsNode) {
 			$check10Issues++
 		}
 
-		# Empty Source
+
 		$source = $propsNode.SelectSingleNode("md:Source", $ns)
-		# Источник задают и наборами типов (<v8:TypeSet>cfg:CatalogObject</v8:TypeSet>) — в типовых
-		# так описана каждая четвёртая подписка. Реально пустой источник платформа отвергает:
-		# «ПодпискаНаСобытие.X - Источник событий должен быть задан», поэтому это ошибка.
+
+
+
 		$hasSource = $false
 		if ($source) {
 			$sourceTypes = $source.SelectNodes("v8:Type", $ns)
@@ -1347,7 +1345,7 @@ if ($propsNode) {
 		}
 	}
 
-	# ScheduledJob: empty MethodName
+
 	if ($mdType -eq "ScheduledJob") {
 		$method = $propsNode.SelectSingleNode("md:MethodName", $ns)
 		if (-not $method -or -not $method.InnerText.Trim()) {
@@ -1357,7 +1355,7 @@ if ($propsNode) {
 		}
 	}
 
-	# AccountingRegister: ChartOfAccounts must not be empty
+
 	if ($mdType -eq "AccountingRegister") {
 		$coa = $propsNode.SelectSingleNode("md:ChartOfAccounts", $ns)
 		if (-not $coa -or -not $coa.InnerText.Trim()) {
@@ -1368,7 +1366,7 @@ if ($propsNode) {
 		}
 	}
 
-	# CalculationRegister: ChartOfCalculationTypes must not be empty
+
 	if ($mdType -eq "CalculationRegister") {
 		$coct = $propsNode.SelectSingleNode("md:ChartOfCalculationTypes", $ns)
 		if (-not $coct -or -not $coct.InnerText.Trim()) {
@@ -1379,7 +1377,7 @@ if ($propsNode) {
 		}
 	}
 
-	# BusinessProcess: Task should not be empty
+
 	if ($mdType -eq "BusinessProcess") {
 		$taskProp = $propsNode.SelectSingleNode("md:Task", $ns)
 		if (-not $taskProp -or -not $taskProp.InnerText.Trim()) {
@@ -1389,7 +1387,7 @@ if ($propsNode) {
 		}
 	}
 
-	# CalculationRegister: ActionPeriod=true requires non-empty Schedule
+
 	if ($mdType -eq "CalculationRegister") {
 		$actionPeriod = $propsNode.SelectSingleNode("md:ActionPeriod", $ns)
 		if ($actionPeriod -and $actionPeriod.InnerText -eq "true") {
@@ -1401,12 +1399,12 @@ if ($propsNode) {
 		}
 	}
 
-	# DocumentJournal: RegisteredDocuments should not be empty
+
 	if ($mdType -eq "DocumentJournal") {
 		$regDocs = $propsNode.SelectSingleNode("md:RegisteredDocuments", $ns)
-		# Регистрируемые документы платформа перечисляет как <xr:Item xsi:type="xr:MDObjectRef">,
-		# так же их пишет meta-compile; форма с <v8:Type> сохранена на случай иных выгрузок.
-		# Пустой состав платформа отвергает: «Для журнала не заданы регистрируемые документы».
+
+
+
 		$hasRegDocs = $false
 		if ($regDocs) {
 			$items = $regDocs.SelectNodes("v8:Type", $ns)
@@ -1419,7 +1417,7 @@ if ($propsNode) {
 		}
 	}
 
-	# ChartOfAccounts: ExtDimensionTypes should be set if MaxExtDimensionCount > 0
+
 	if ($mdType -eq "ChartOfAccounts") {
 		$maxExtDim = $propsNode.SelectSingleNode("md:MaxExtDimensionCount", $ns)
 		if ($maxExtDim -and [int]$maxExtDim.InnerText -gt 0) {
@@ -1432,7 +1430,7 @@ if ($propsNode) {
 		}
 	}
 
-	# Register: must have at least one Dimension or Resource (platform rejects empty registers)
+
 	$regTypesAll = @("AccumulationRegister","AccountingRegister","CalculationRegister","InformationRegister")
 	if ($regTypesAll -contains $mdType -and $childObjNode) {
 		$dims = $childObjNode.SelectNodes("md:Dimension", $ns).Count
@@ -1444,7 +1442,7 @@ if ($propsNode) {
 		}
 	}
 
-	# Document: RegisterRecords references should point to existing objects in config
+
 	if ($mdType -eq "Document" -and $script:configDir) {
 		$regRecords = $propsNode.SelectSingleNode("md:RegisterRecords", $ns)
 		if ($regRecords) {
@@ -1452,7 +1450,7 @@ if ($propsNode) {
 			foreach ($item in $items) {
 				$refVal = $item.InnerText.Trim()
 				if (-not $refVal) { continue }
-				# Parse "AccumulationRegister.Name" → dir AccumulationRegisters/Name
+
 				$parts = $refVal -split '\.',2
 				if ($parts.Count -eq 2) {
 					$refType = $parts[0]; $refName = $parts[1]
@@ -1474,11 +1472,11 @@ if ($propsNode) {
 		}
 	}
 
-	# Register: must have at least one registrar document
+
 	$registerTypes = @("AccumulationRegister","AccountingRegister","CalculationRegister","InformationRegister")
 	if ($registerTypes -contains $mdType -and $script:configDir -and $objName -ne "(unknown)") {
 		$needsRegistrar = $true
-		# InformationRegister with WriteMode=Independent does not need a registrar
+
 		if ($mdType -eq "InformationRegister") {
 			$writeMode = $propsNode.SelectSingleNode("md:WriteMode", $ns)
 			if (-not $writeMode -or $writeMode.InnerText -ne "RecorderSubordinate") {
@@ -1510,12 +1508,12 @@ if ($propsNode) {
 if ($check10Ok -and $check10Issues -eq 0) {
 	Report-OK "10. Cross-property consistency"
 } elseif ($check10Ok) {
-	# Had warnings but no errors — already reported
+
 }
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 11: HTTPService/WebService nested structure ---
+
 
 if ($mdType -eq "HTTPService" -and $childObjNode) {
 	$urlTemplates = $childObjNode.SelectNodes("md:URLTemplate", $ns)
@@ -1531,14 +1529,14 @@ if ($mdType -eq "HTTPService" -and $childObjNode) {
 		$utNameNode = if ($utProps) { $utProps.SelectSingleNode("md:Name", $ns) } else { $null }
 		$utName = if ($utNameNode) { $utNameNode.InnerText } else { "(unnamed)" }
 
-		# Template property
+
 		$tpl = if ($utProps) { $utProps.SelectSingleNode("md:Template", $ns) } else { $null }
 		if (-not $tpl -or -not $tpl.InnerText.Trim()) {
 			Report-Error "11. HTTPService URLTemplate '$utName': empty Template"
 			$check11Ok = $false
 		}
 
-		# Methods inside URLTemplate
+
 		$utChildObj = $ut.SelectSingleNode("md:ChildObjects", $ns)
 		if ($utChildObj) {
 			$methods = $utChildObj.SelectNodes("md:Method", $ns)
@@ -1578,13 +1576,13 @@ if ($mdType -eq "HTTPService" -and $childObjNode) {
 		$opNameNode = if ($opProps) { $opProps.SelectSingleNode("md:Name", $ns) } else { $null }
 		$opName = if ($opNameNode) { $opNameNode.InnerText } else { "(unnamed)" }
 
-		# ReturnType — XDTOReturningValueType
+
 		$retType = if ($opProps) { $opProps.SelectSingleNode("md:XDTOReturningValueType", $ns) } else { $null }
 		if (-not $retType -or -not $retType.InnerText.Trim()) {
 			Report-Warn "11. WebService Operation '$opName': no XDTOReturningValueType"
 		}
 
-		# Parameters inside Operation
+
 		$opChildObj = $op.SelectSingleNode("md:ChildObjects", $ns)
 		if ($opChildObj) {
 			$params = $opChildObj.SelectNodes("md:Parameter", $ns)
@@ -1609,7 +1607,7 @@ if ($mdType -eq "HTTPService" -and $childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 12: Forbidden properties per type ---
+
 
 if ($propsNode -and $forbiddenProperties.ContainsKey($mdType)) {
 	$forbidden = $forbiddenProperties[$mdType]
@@ -1628,7 +1626,7 @@ if ($propsNode -and $forbiddenProperties.ContainsKey($mdType)) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 13: Method reference validation (EventSubscription.Handler, ScheduledJob.MethodName) ---
+
 
 if ($propsNode -and $mdType -in @("EventSubscription","ScheduledJob") -and $script:configDir) {
 	$check13Ok = $true
@@ -1647,7 +1645,7 @@ if ($propsNode -and $mdType -in @("EventSubscription","ScheduledJob") -and $scri
 
 	if ($methodRef) {
 		$parts = $methodRef.Split('.')
-		# Format: CommonModule.ModuleName.ProcedureName (3 parts) or ModuleName.ProcedureName (2 parts, legacy)
+
 		if ($parts.Count -eq 3 -and $parts[0] -eq "CommonModule") {
 			$cmName = $parts[1]
 			$procName = $parts[2]
@@ -1666,22 +1664,22 @@ if ($propsNode -and $mdType -in @("EventSubscription","ScheduledJob") -and $scri
 				Report-Error "13. ${mdType}.${propLabel}: CommonModule '$cmName' not found (expected $cmXml)"
 				$check13Ok = $false
 			} else {
-				# Check BSL file for exported procedure
+
 				$bslPath = Join-Path (Join-Path (Join-Path $script:configDir "CommonModules") $cmName) "Ext/Module.bsl"
 				if (Test-Path $bslPath) {
 					$bslContent = [System.IO.File]::ReadAllText($bslPath, [System.Text.Encoding]::UTF8)
-					# Match: Procedure/Function ProcName(...) Export or Процедура/Функция ProcName(...) Экспорт
-					# Список параметров переносится на следующие строки, и Экспорт оказывается не на
-					# строке с именем — в типовых так объявлена каждая обработчик-процедура с длинной
-					# сигнатурой. Отсюда (?s) для содержимого скобок и \s (а не пробел) перед Экспорт.
+
+
+
+
 					$exportPattern = "(?smi)^[ 	]*(Procedure|Function|Процедура|Функция)[ 	]+$([regex]::Escape($procName))[ 	]*\([^)]*\)\s+(Export|Экспорт)"
 					if (-not [regex]::IsMatch($bslContent, $exportPattern)) {
 						Report-Warn "13. ${mdType}.${propLabel}: procedure '$procName' not found as exported in CommonModule '$cmName'"
 						$check13Ok = $false
 					}
 				} elseif (Test-Path ([System.IO.Path]::ChangeExtension($bslPath, "bin"))) {
-					# Модуль поставщика выгружен в двоичном виде (Module.bin) — текста нет by design,
-					# проверять нечего. Предупреждать здесь значило бы шуметь о норме.
+
+
 				} else {
 					Report-Warn "13. ${mdType}.${propLabel}: BSL file not found ($bslPath), cannot verify procedure"
 				}
@@ -1696,7 +1694,7 @@ if ($propsNode -and $mdType -in @("EventSubscription","ScheduledJob") -and $scri
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 14: DocumentJournal Column content ---
+
 
 if ($mdType -eq "DocumentJournal" -and $childObjNode) {
 	$columns = $childObjNode.SelectNodes("md:Column", $ns)
@@ -1732,7 +1730,7 @@ if ($mdType -eq "DocumentJournal" -and $childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 15: Commands — Group обязателен/валиден; секц.группа несовместима с CommandParameterType ---
+
 
 if ($childObjNode) {
 	$commands = $childObjNode.SelectNodes("md:Command", $ns)
@@ -1770,16 +1768,16 @@ if ($childObjNode) {
 	}
 }
 
-# --- Состав конфигурации (ChildObjects из Configuration.xml) ---
-# Платформа судит о существовании объекта по СОСТАВУ, а не по наличию файла. Файла может не быть
-# в частичной выгрузке: такой фрагмент грузится через /LoadConfigFromFiles -listFile слиянием с базой,
-# и ссылка на невыгруженный объект остаётся рабочей. Отсюда два разных исхода:
-#   нет в составе        -> платформа отвергнет загрузку всегда -> ERROR
-#   в составе, файла нет -> полная загрузка упадёт, частичная пройдёт -> WARN
-# ChildObjects конфигурации — плоский список <Вид>Имя</Вид>, поэтому ищем подстроку в границах секции
-# без копирования и без разбора XML. Кэш живёт только в пределах одного объекта: в batch-режиме
-# каждый следующий разбирается заново (в PS — новая область видимости скрипта при вызове через &,
-# в py — вовсе новый процесс), так что полная карта (~100 мс) оплачивалась бы каждым объектом.
+
+
+
+
+
+
+
+
+
+
 
 $script:cfgText = $null
 $script:cfgChildStart = -1
@@ -1812,8 +1810,8 @@ function Test-ConfigIsExtension {
 	return $script:cfgText.Contains("ConfigurationExtensionPurpose")
 }
 
-# $true — объект есть в составе; $false — нет; $null — состав неизвестен (нет Configuration.xml
-# или в нём нет ChildObjects), тогда вызывающий оставляет мягкий уровень.
+
+
 function Test-InConfigComposition([string]$kind, [string]$name) {
 	Initialize-ConfigText
 	if ($script:cfgChildStart -lt 0) { return $null }
@@ -1821,16 +1819,16 @@ function Test-InConfigComposition([string]$kind, [string]$name) {
 	if ($script:cfgText.IndexOf($needle, $script:cfgChildStart, $script:cfgChildLen, [System.StringComparison]::Ordinal) -ge 0) {
 		return $true
 	}
-	# Промах по точному совпадению — сверяем без учёта регистра, как это делает платформа.
-	# Порядок именно такой: Ordinal на порядок дешевле, а промахи редки.
+
+
 	return ($script:cfgText.IndexOf($needle, $script:cfgChildStart, $script:cfgChildLen, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
 }
 
-# --- Check 16: Reference type existence — типы вида CatalogRef.X должны разрешаться в объекты конфигурации ---
-# Уровень выбирается по составу конфигурации: типа нет в ChildObjects — «Неизвестное имя типа» при
-# загрузке (ERROR); объект в составе есть, а файла в выгрузке нет — частичная выгрузка (WARN).
-# Расширения (CFE) пропускаем — их типы ссылаются на объекты базовой конфигурации, которых в выгрузке
-# расширения нет.
+
+
+
+
+
 
 if ($script:configDir) {
 	$isExtension = Test-ConfigIsExtension
@@ -1842,10 +1840,10 @@ if ($script:configDir) {
 			"ExchangePlanRef"="ExchangePlans"; "TaskRef"="Tasks"; "DefinedType"="DefinedTypes"
 		}
 		$typeNodes = $xmlDoc.SelectNodes("//v8:Type", $ns)
-		$checkedRefs = @{}   # refKey -> $true если найден; для OK-условия
-		$missingRefs = @{}   # refKey -> refDir; объект есть в составе, файла в выгрузке нет
-		$absentRefs = @{}    # refKey -> refDir; объекта нет в составе конфигурации
-		$unknownRefs = @{}   # refKey -> refDir; состав неизвестен (Configuration.xml без ChildObjects)
+		$checkedRefs = @{}
+		$missingRefs = @{}
+		$absentRefs = @{}
+		$unknownRefs = @{}
 		foreach ($tn in $typeNodes) {
 			$tv = $tn.InnerText.Trim()
 			if (-not $tv) { continue }
@@ -1865,8 +1863,8 @@ if ($script:configDir) {
 				$checkedRefs[$refKey] = $true
 			} else {
 				$checkedRefs[$refKey] = $false
-				# Вид метаданных в ChildObjects — это тип без суффикса Ref (CatalogRef -> Catalog);
-				# DefinedType суффикса не имеет и пишется в состав как есть.
+
+
 				$refKindTag = if ($refCat.EndsWith("Ref")) { $refCat.Substring(0, $refCat.Length - 3) } else { $refCat }
 				$inComposition = Test-InConfigComposition $refKindTag $refName
 				if ($inComposition -eq $false) {
@@ -1899,24 +1897,24 @@ if ($script:configDir) {
 	}
 }
 
-# --- Check 22: имя типа — грамматика (уровень 1) и словарь по контексту владельца (уровень 2) ---
-# УРОВЕНЬ 1 не зависит ни от версии платформы, ни от состава конфигурации: содержимое <v8:Type>
-# всегда несёт префикс пространства имён (xs:/v8:/cfg:/dNpM:/ent:/…). Голое имя платформа не примет
-# никогда — так выглядит и тип СУБД («varchar(150)»), и опечатка («Srting(20)»).
-# УРОВЕНЬ 2 — словарь: у хранимого объекта набор типов у́же, чем у обработки или отчёта, где
-# доступны ТаблицаЗначений, ОписаниеТипов, Картинка и прочие рантайм-типы. Здесь только
-# предупреждение: список конечен, но пополняется с версиями платформы.
+
+
+
+
+
+
+
 $knownXsTypes = @("xs:string", "xs:decimal", "xs:boolean", "xs:dateTime", "xs:base64Binary")
 $knownV8Types = @("ValueStorage", "UUID", "Null", "Type", "ValueTable", "ValueTree", "ValueList",
 	"ValueListType", "StandardPeriod", "StandardBeginningDate", "PointInTime", "TypeDescription",
 	"FixedArray", "FixedMap", "FixedStructure", "FillChecking", "Universal")
-# Ссылочные метатипы: с именем объекта (<Метатип>.<Имя>) — конкретный тип, без имени — множество.
+
 $refMetaTypes = @("CatalogRef", "DocumentRef", "EnumRef", "ChartOfAccountsRef",
 	"ChartOfCharacteristicTypesRef", "ChartOfCalculationTypesRef", "ExchangePlanRef",
 	"BusinessProcessRef", "BusinessProcessRoutePointRef", "TaskRef", "AnyRef", "AnyIBRef")
-# Прочие имена пространства current-config без точки — платформенные, состав конфигурации их не меняет.
+
 $cfgBareNames = @("ConstantsSet", "ReportBuilder", "FilterCriterion", "DynamicList")
-# Виды, чьи реквизиты ХРАНЯТСЯ в базе: там рантайм-типы недопустимы. У обработки и отчёта — наоборот.
+
 $storedOwnerTypes = @("Catalog", "Document", "DocumentJournal", "InformationRegister",
 	"AccumulationRegister", "AccountingRegister", "CalculationRegister", "ChartOfAccounts",
 	"ChartOfCharacteristicTypes", "ChartOfCalculationTypes", "ExchangePlan", "BusinessProcess",
@@ -1935,8 +1933,8 @@ function Test-StorableType([string]$t) {
 }
 
 $typeNodes22 = @($xmlDoc.SelectNodes("//v8:Type", $ns)) + @($xmlDoc.SelectNodes("//v8:TypeSet", $ns))
-# Уровень 2 смотрит только на типы САМИХ реквизитов: параметры команд, характеристики и стандартные
-# реквизиты живут по другим правилам, и мешать их в один котёл нельзя.
+
+
 $attrTypePaths = @("Attribute", "Dimension", "Resource", "Column", "Field", "AddressingAttribute",
 	"AccountingFlag", "ExtDimensionAccountingFlag")
 $badGrammar = @{}
@@ -1958,7 +1956,7 @@ foreach ($tn in $typeNodes22) {
 	} elseif ($prefix -eq "v8") {
 		if ($knownV8Types -notcontains $local) { $unknownVocab[$t] = $true }
 	} elseif ($prefix -eq "cfg" -or $prefix -match '^d\d+p\d+$') {
-		# Имя объекта конфигурации проверяет Check 16; здесь — только форма и платформенная часть.
+
 		if (-not $local.Contains('.')) {
 			if (($refMetaTypes -notcontains $local) -and ($cfgBareNames -notcontains $local) -and
 			    ($local -notmatch '^[A-Za-z][A-Za-z0-9]*(Object|Manager|List|Selection|RecordSet|RecordKey|RecordManager)$')) {
@@ -1968,12 +1966,12 @@ foreach ($tn in $typeNodes22) {
 			$badGrammar[$t] = $true
 		}
 	}
-	# Прочие пространства (ent:, v8ui:, dcs*:, mxl: …) — форму имени не навязываем: там свои словари.
+
 
 	if ($storedOwnerTypes -contains $mdType) {
-		$owner = $tn.ParentNode          # <Type>
-		$props = if ($owner) { $owner.ParentNode } else { $null }     # <Properties>
-		$child = if ($props) { $props.ParentNode } else { $null }     # <Attribute>/<Field>/…
+		$owner = $tn.ParentNode
+		$props = if ($owner) { $owner.ParentNode } else { $null }
+		$child = if ($props) { $props.ParentNode } else { $null }
 		if ($child -and ($attrTypePaths -contains $child.LocalName) -and -not (Test-StorableType $t)) {
 			$notStorable[$t] = $child.LocalName
 		}
@@ -1999,17 +1997,17 @@ if ($badGrammar.Count -eq 0 -and $notStorable.Count -eq 0 -and $unknownVocab.Cou
 	Report-OK "22. Type names: $typesSeen checked"
 }
 
-# --- Check 23: тип-множество там, где его не принимают ---
-# Три уровня строгости, все замерены загрузкой в базу на 8.3.24.1691:
-#  ERROR — множество в составе определяемого типа: платформа отвергает файл целиком
-#          («ОпределяемыйТип.<Имя> - Недопустимый тип»), проверено на ОпределяемыйТип,
-#          Характеристика, ЛюбаяСсылка и голых ссылках;
-#  WARN  — голый метатип в типе значения ПВХ: загрузка проходит, но Конфигуратор такой тип не
-#          предлагает (в дереве выбора это папка без флажка), а ЛюбаяСсылка на выгрузке
-#          возвращается как ЛюбаяСсылкаИБ;
-#  WARN  — определяемый тип или характеристика одним из составного: Конфигуратор даёт
-#          выбрать их только единственными (характеристику — даже с другой характеристикой). В корпусе erp+acc 6500 единственных против 1 составного — и этот один
-#          лежит в типовой ERP (Документ.НачислениеИСписаниеБонусныхБаллов.Баллы), поэтому не ошибка.
+
+
+
+
+
+
+
+
+
+
+
 $typeBlocks23 = @($xmlDoc.SelectNodes("//md:Type | //md:ValueType", $ns))
 $dtSetsSeen = 0
 $dtSetsBad = $false
@@ -2018,7 +2016,7 @@ foreach ($tb in $typeBlocks23) {
 	if ($sets.Count -eq 0) { continue }
 	$dtSetsSeen++
 	$members = $tb.SelectNodes("v8:Type", $ns).Count + $sets.Count
-	$ownerKind = $tb.ParentNode.ParentNode.get_LocalName()   # <Type> → <Properties> → <DefinedType>/…
+	$ownerKind = $tb.ParentNode.ParentNode.get_LocalName()
 	foreach ($st in $sets) {
 		$raw = $st.InnerText.Trim() -replace '^(?:cfg|d\d+p\d+):', ''
 		if ($ownerKind -eq "DefinedType") {
@@ -2038,18 +2036,18 @@ foreach ($tb in $typeBlocks23) {
 }
 if ($dtSetsSeen -gt 0 -and -not $dtSetsBad) { Report-OK "23. Type sets: $dtSetsSeen block(s) checked" }
 
-# --- Check 18: свойства, появившиеся в новых версиях формата ---
-# Реестр «тег → минимальная версия формата». Служит двум целям: (1) поймать свойство в файле со
-# слишком старым штампом — при сборке на старой платформе оно будет молча отброшено (платформа
-# рапортует успех, а свойство теряется); (2) подсказать, что конструкция требует более нового
-# формата. Расширяется одной строкой на свойство — задел под 2.21 (8.5) и последующие.
+
+
+
+
+
 $versionedProps = @{
-	"TypeReductionMode" = "2.18"   # режим приведения типов (стандартные реквизиты, измерения РС)
-	"LineNumberLength"  = "2.20"   # длина номера строки ТЧ (5..9)
-	# 2.21 (8.5): подтверждено синтетикой — одни исходники, выгрузка с 8.3.27 и с 8.5.1.
-	"Color"                          = "2.21"   # цвет значения перечисления
-	"AuxiliaryVariantForm"           = "2.21"   # вспомогательная форма варианта отчёта
-	"UseInInterfaceCompatibilityMode" = "2.21"  # использование общей формы в режиме совместимости интерфейса
+	"TypeReductionMode" = "2.18"
+	"LineNumberLength"  = "2.20"
+
+	"Color"                          = "2.21"
+	"AuxiliaryVariantForm"           = "2.21"
+	"UseInInterfaceCompatibilityMode" = "2.21"
 }
 $fileRank = $versionRank
 if ($fileRank -gt 0) {
@@ -2061,8 +2059,8 @@ if ($fileRank -gt 0) {
 	}
 }
 
-# --- Check 19: LineNumberLength — допустимый диапазон 5..9 ---
-# Длина номера строки ТЧ: 5 (до 99 999 строк) … 9 (до 999 999 999). Границы — из документации 1С.
+
+
 foreach ($lnl in @($xmlDoc.SelectNodes("//md:LineNumberLength", $ns))) {
 	$raw = $lnl.InnerText.Trim()
 	if ($raw -notmatch '^\d+$') {
@@ -2072,17 +2070,17 @@ foreach ($lnl in @($xmlDoc.SelectNodes("//md:LineNumberLength", $ns))) {
 	}
 }
 
-# --- Check 17: MDObjectRef form — ссылка должна указывать на ОБЪЕКТ метаданных, а не на тип ссылки ---
-# Owners/BasedOn/RegisterRecords/RegisteredDocuments/References содержат путь вида "Catalog.Валюты".
-# "CatalogRef.Валюты" — частая ошибка (тип ссылки вместо объекта): платформа отвечает
-# «Неизвестный объект метаданных». Вида метаданных, оканчивающегося на Ref, не существует → ERROR.
-# Неизвестный первый сегмент без Ref — только WARN (список видов может быть неполон).
+
+
+
+
+
 
 $mdRefNodes = $xmlDoc.SelectNodes("//*[@xsi:type='xr:MDObjectRef']", $ns)
 if ($mdRefNodes -and $mdRefNodes.Count -gt 0) {
 	$knownRoots = @($validTypes) + @($structuralOnlyTypes)
-	$badRefForm = @{}      # значение -> $true (ссылочная форма, гарантированно нерабочая)
-	$unknownRoot = @{}     # значение -> корень
+	$badRefForm = @{}
+	$unknownRoot = @{}
 	foreach ($rn in $mdRefNodes) {
 		$rv = $rn.InnerText.Trim()
 		if (-not $rv) { continue }
@@ -2102,18 +2100,18 @@ if ($mdRefNodes -and $mdRefNodes.Count -gt 0) {
 	}
 }
 
-# --- Check 20: Default*Form / Auxiliary*Form — ссылка на существующую форму ---
-# Платформа отвергает загрузку: «Неизвестный объект метаданных - Catalog.Товары.Form.НетТакойФормы».
-# Две формы записи: "CommonForm.Имя" и "<Вид>.<Объект>.Form.<Форма>", причём объект может быть чужим
-# (DefaultListForm документа указывает на форму журнала документов). Для СВОЕГО объекта проверяем
-# регистрацию формы в ChildObjects — работает и на одиночном файле; для чужого и общей формы нужна
-# конфигурация. Заимствованные объекты расширения (ObjectBelonging=Adopted) пропускаем: их формы
-# живут в основной конфигурации, в выгрузке расширения их нет.
-#
-# Уровень везде выбирается по составу, а не по наличию файла (см. Test-InConfigComposition):
-# нет в ChildObjects — платформа откажет и при полной, и при частичной загрузке (ERROR);
-# в составе есть, а файла в выгрузке нет — это фрагмент частичной выгрузки, и загрузится он или нет,
-# зависит от состояния конфигурации БД, которого валидатору не видно (WARN).
+
+
+
+
+
+
+
+
+
+
+
+
 
 $formOwnerDirMap = @{
 	"Catalog"="Catalogs"; "Document"="Documents"; "DocumentJournal"="DocumentJournals"
@@ -2132,7 +2130,7 @@ $isAdopted = $belongingNode -and $belongingNode.InnerText.Trim() -eq "Adopted"
 if (-not $isAdopted) {
 	$isExtension20 = Test-ConfigIsExtension
 
-	# формы своего объекта: имена из ChildObjects (сравнение регистронезависимое — как у платформы)
+
 	$ownForms = @{}
 	if ($childObjNode) {
 		foreach ($child in $childObjNode.ChildNodes) {
@@ -2158,12 +2156,12 @@ if (-not $isAdopted) {
 	$formRefBad = $false
 	foreach ($frn in $formRefNodes) {
 		$tag = $frn.LocalName
-		# ChoiceForm — «форма выбора» реквизита, ссылка того же вида, что и Default*Form.
+
 		if ($tag -notmatch '^(Default|Auxiliary)[A-Za-z]*Form$' -and $tag -ne 'ChoiceForm') { continue }
 		$ref = $frn.InnerText.Trim()
 		if (-not $ref) { continue }
-		# Значением бывает GUID (erp: Report.СверкаДанныхОУиБУ, DefaultVariantForm) — проверить
-		# его без обхода всех форм нельзя; cf-validate (Check 9) такие тоже пропускает.
+
+
 		if ($ref -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { continue }
 		$parts = $ref.Split('.')
 		$formRefsChecked++
@@ -2184,9 +2182,9 @@ if (-not $isAdopted) {
 			continue
 		}
 
-		# Ссылка на форму таблицы внешнего источника — шестичастная:
-		# ExternalDataSource.<Источник>.Table.<Таблица>.Form.<Форма>. Сводим её к четырём частям
-		# (вид = Table, объект = имя таблицы), дальше проверка общая.
+
+
+
 		if ($parts.Count -eq 6 -and $parts[0] -eq "ExternalDataSource" -and $parts[2] -eq "Table" -and $parts[4] -eq "Form") {
 			$parts = @("Table", $parts[3], "Form", $parts[5])
 		}
@@ -2204,10 +2202,10 @@ if (-not $isAdopted) {
 				Report-Error "20. $tag '$ref' — форма '$refForm' не зарегистрирована в ChildObjects объекта (есть: $known) — «Неизвестный объект метаданных» при загрузке"
 				$formRefBad = $true
 			} elseif ((Test-Path $ownDir) -and -not (Test-FormFile20 $ownDir $refForm)) {
-				# Форма в составе объекта есть, файла нет. Для дерева, претендующего на полноту
-				# (рядом лежит Configuration.xml), это ошибка целостности — полная загрузка упадёт
-				# на «Файл объекта не существует». Для фрагмента частичной выгрузки — норма:
-				# такой файл грузится через -listFile слиянием с конфигурацией БД.
+
+
+
+
 				if ($script:configDir) {
 					Report-Error "20. $tag '$ref' — форма зарегистрирована в ChildObjects, но файл формы отсутствует ($objName/Forms/$refForm)"
 					$formRefBad = $true
@@ -2218,7 +2216,7 @@ if (-not $isAdopted) {
 			continue
 		}
 
-		# чужой объект (например журнал документов) — нужна конфигурация
+
 		if ($isExtension20 -or -not $script:configDir) { continue }
 		$refDir20 = $formOwnerDirMap[$refKind]
 		if (-not $refDir20) {
@@ -2249,9 +2247,9 @@ if (-not $isAdopted) {
 	}
 }
 
-# --- Check 21: таблица внешнего источника — ссылки на поля и наличие ключа ---
-# Свойства таблицы ссылаются на её же поля полным путём. Опечатка в имени поля даёт
-# «Неизвестный объект метаданных» при загрузке, а найти её глазами в шестичастном пути трудно.
+
+
+
 if ($mdType -eq "Table") {
 	$fieldNames = @{}
 	if ($childObjNode) {
@@ -2275,7 +2273,7 @@ if ($mdType -eq "Table") {
 		foreach ($ref in $refs) {
 			$edsRefsChecked++
 			$parts = $ref -split '\.'
-			# Ожидается ExternalDataSource.<Источник>.Table.<Таблица>.Field.<Поле>
+
 			if ($parts.Count -ne 6 -or $parts[0] -ne "ExternalDataSource" -or $parts[2] -ne "Table" -or $parts[4] -ne "Field") {
 				Report-Error "21. $tag '$ref' — ожидается ExternalDataSource.<Источник>.Table.<Таблица>.Field.<Поле>"
 				$edsRefsBad = $true
@@ -2295,15 +2293,15 @@ if ($mdType -eq "Table") {
 	}
 	if ($edsRefsChecked -gt 0 -and -not $edsRefsBad) { Report-OK "21. Field refs: $edsRefsChecked resolved" }
 
-	# Ключ: загрузка XML таблицу без ключа принимает (проверено на платформе), а Конфигуратор
-	# интерактивно требует. Отсюда предупреждение, а не ошибка: рабочие конфигурации без ключа есть.
+
+
 	$keyNodes = @($propsNode.SelectNodes("md:KeyFields/xr:Field", $ns))
 	if ($keyNodes.Count -eq 0) {
 		Report-Warn "21. KeyFields пуст — платформа такую таблицу загрузит, но форма записи и набор записей будут недоступны"
 	}
 }
 
-# --- Final output ---
+
 
 & $finalize
 

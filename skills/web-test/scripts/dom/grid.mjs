@@ -1,13 +1,8 @@
-// web-test dom/grid v1.14 — grid resolution + table reading + edit-time helpers
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { ROW_CLICK_POINT_FN, HEADERLESS_GRID_FN, COLUMN_MODEL_FN } from './_shared.mjs';
 import { ROW_STATE_FN } from './row-state.mjs';
 
-/**
- * Resolve a specific grid by semantic name (table parameter).
- * Cascade: exact gridName match → gridName contains → column contains.
- * Returns { gridSelector, gridId, gridName, gridIndex, columns } or { error, available }.
- */
+
+
 export function resolveGridScript(formNum, tableName) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -64,12 +59,8 @@ export function resolveGridScript(formNum, tableName) {
   })()`;
 }
 
-/**
- * Read table/grid data with pagination.
- * Parses grid.innerText — \n separates rows, \t separates cells.
- * First row = column headers.
- * Returns { name, columns[], rows[{col:val}], total, offset, shown }.
- */
+
+
 export function readTableScript(formNum, { maxRows = 20, offset = 0, gridSelector } = {}) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -287,25 +278,21 @@ export function readTableScript(formNum, { maxRows = 20, offset = 0, gridSelecto
   })()`;
 }
 
-// ─── Edit-time grid helpers (for fillTableRow / row-fill) ────────────────────
-//
-// All helpers below accept an optional `gridSelector`. When passed, they target
-// that exact grid; when null/undefined they pick the LAST visible `.grid` on
-// the page (this matches the implicit "current grid" used by row-fill).
 
-/** Inline JS fragment that resolves the target grid into `const grid`. */
+
+
+
+
+
+
 function gridResolver(gridSelector) {
   return gridSelector
     ? `document.querySelector(${JSON.stringify(gridSelector)})`
     : `(() => { const grids = [...document.querySelectorAll('.grid')].filter(el => el.offsetWidth > 0); return grids[grids.length - 1]; })()`;
 }
 
-/**
- * Find center coords of a target row for click-select (used by deleteTableRow).
- * Picks the second visible gridBox container in the row (skips row-number/checkbox col).
- *
- * Returns `{ x, y, total } | { error: 'no_grid'|'no_grid_body'|'row_out_of_range'|'no_cell', total? }`.
- */
+
+
 export function findDeleteRowCoordsScript(gridSelector, row) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -326,10 +313,8 @@ export function findDeleteRowCoordsScript(gridSelector, row) {
   })()`;
 }
 
-/**
- * Count `.gridLine` rows in the body of the target grid.
- * Returns the row count, or `0` when grid/body absent.
- */
+
+
 export function countGridRowsScript(gridSelector) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -338,10 +323,8 @@ export function countGridRowsScript(gridSelector) {
   })()`;
 }
 
-/**
- * Is the target grid a tree grid? (presence of `.gridBoxTree`)
- * Returns boolean.
- */
+
+
 export function isTreeGridScript(gridSelector) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -349,13 +332,8 @@ export function isTreeGridScript(gridSelector) {
   })()`;
 }
 
-/**
- * Return center coords of the grid's `.gridHead` element.
- * Used as a click target to commit a pending cell edit (clicking the header
- * defocuses the input without selecting another row).
- *
- * Returns `{ x, y } | null`.
- */
+
+
 export function findGridHeadCenterCoordsScript(gridSelector) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -373,12 +351,8 @@ export function findGridHeadCenterCoordsScript(gridSelector) {
   })()`;
 }
 
-/**
- * Return the index of the currently selected row in the target grid, or
- * fall back to the last row when nothing is selected.
- *
- * Returns row index, or `-1` when no rows.
- */
+
+
 export function getSelectedOrLastRowIndexScript(gridSelector) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -391,27 +365,8 @@ export function getSelectedOrLastRowIndexScript(gridSelector) {
   })()`;
 }
 
-/**
- * Scan a selection-form grid for the row matching `search` and return a click
- * point INSIDE that row's first visible text cell — NOT the row-line centre.
- * (A wide multi-column row's centre `x = r.x + r.width/2` lands beyond the form's
- * horizontal viewport, on an overlay, so `mouse.click` misses the row → Enter
- * doesn't select → form stays open. That was the `not_selectable` bug.)
- *
- * `search` is either:
- *   - a string — matched per-cell (case/ё/NBSP-insensitive), preferring
- *     exact-cell → startsWith → includes (so "Кабель" wins over "Кабель ВВГ");
- *   - an object `{ column: value, ... }` — each key fuzzy-resolved to a header
- *     column, a row matches when EVERY column's cell includes its value (AND),
- *     preferring rows where every column's cell equals its value exactly.
- * Empty `search` → first row (fallback).
- *
- * Returns:
- *   `{ rowCount, x, y, isGroup, matchKind, visibleSample }` when found,
- *   `{ rowCount, visibleSample, error? }` when rows present but unmatched,
- *   `{ rowCount: 0 }` for an empty grid, or `null` when no grid.
- * `visibleSample` = first-cell text of visible rows, for actionable error messages.
- */
+
+
 export function scanGridRowsScript(formNum, search) {
   return `(() => {
     ${ROW_CLICK_POINT_FN}
@@ -501,19 +456,10 @@ export function scanGridRowsScript(formNum, search) {
   })()`;
 }
 
-// ─── Cell-click DOM scripts (for clickElement({row, column}) on grids) ───────
 
-/**
- * Resolve a target cell in a grid by (row, column).
- *  - `column` matched: exact (case+ё-insensitive) → endsWith ' / X' → includes.
- *  - `row`: number = index in current DOM window; object = {col: value, ...} filter
- *    (matches first non-group/parent row where every column condition passes).
- *
- * Returns `{ x, y, cellX, cellRight, gridX, gridRight, columnText, rowIdx, cellText, visible } | { error, ... }`.
- *
- * Visibility (`visible`) is true when the cell is fully within the grid's horizontal viewport.
- * Callers should horizontally scroll first if `visible === false`.
- */
+
+
+
 export function findGridCellScript(formNum, gridSelector, { row, column }) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -632,25 +578,8 @@ export function findGridCellScript(formNum, gridSelector, { row, column }) {
   })()`;
 }
 
-/**
- * Pick coordinates for a focus-click on a safe cell within the grid.
- *
- * Used both for vertical reveal-loop focus and for horizontal-scroll edge focus.
- * The caller passes a profile that selects which row, which cells to exclude,
- * and (for horizontal scroll) which edge of the row to take.
- *
- * @param {string} gridSelector
- * @param {object} opts
- * @param {number} [opts.rowIdx]   - Pick from this row; falls back to first non-group/parent data row.
- * @param {'ArrowRight'|'ArrowLeft'} [opts.direction]
- *   - When set, restricts to non-frozen FULLY visible cells and picks the edge
- *     cell in that direction (rightmost for ArrowRight, leftmost for ArrowLeft).
- *   - When omitted, picks a generic safe cell (skips first column to avoid tree-toggles).
- *
- * Always prefers non-checkbox cells (center-click on a checkbox would toggle it).
- *
- * Returns `{ x, y } | null`.
- */
+
+
 export function findFocusCellScript(gridSelector, { rowIdx, direction } = {}) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -709,13 +638,8 @@ export function findFocusCellScript(gridSelector, { rowIdx, direction } = {}) {
   })()`;
 }
 
-/**
- * Snapshot grid state for reveal-loop end detection.
- * Returns `{ firstText, lastText, lineCount, selIdx, hasBelow }`.
- *
- * `firstText`/`lastText` use the first cell's `.gridBoxText` content.
- * `hasBelow` is derived from scrollbar widget tracks when visible, else from scrollHeight>clientHeight.
- */
+
+
 export function snapshotGridScript(gridSelector) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -752,17 +676,8 @@ export function snapshotGridScript(gridSelector) {
   })()`;
 }
 
-/**
- * Resolve the click target kind for `clickElement({row, column})`.
- *
- * Routing:
- *  - `tableName` specified: try to match a visible grid by name (exact → contains).
- *    If matched → grid. Else if form has a spreadsheet iframe → spreadsheet. Else error.
- *  - `tableName` omitted: spreadsheet iframe present → spreadsheet (backward-compat).
- *    Else first visible grid. Else error.
- *
- * Returns `{ kind: 'spreadsheet' } | { kind: 'grid', gridSelector, gridName } | { error, ... }`.
- */
+
+
 export function resolveCellTargetScript(formNum, tableName) {
   const p = `form${formNum}_`;
   return `(() => {

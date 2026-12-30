@@ -1,6 +1,4 @@
-﻿# meta-info v1.15 — Compact summary of 1C metadata object
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)][Alias('Path')][string]$ObjectPath,
 	[ValidateSet("overview","brief","full")]
@@ -10,7 +8,7 @@ param(
 	[int]$Offset = 0,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -21,16 +19,16 @@ try {
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Output helper (always collect, paginate at the end) ---
+
 $script:lines = @()
 function Out([string]$text) { $script:lines += $text }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($ObjectPath)) {
 	$ObjectPath = Join-Path (Get-Location).Path $ObjectPath
 }
 
-# Directory -> find XML inside or as sibling
+
 if (Test-Path $ObjectPath -PathType Container) {
 	$dirName = Split-Path $ObjectPath -Leaf
 	$candidate = Join-Path $ObjectPath "$dirName.xml"
@@ -50,7 +48,7 @@ if (Test-Path $ObjectPath -PathType Container) {
 	}
 }
 
-# File not found — check Dir/Name/Name.xml → Dir/Name.xml (common LLM mistake)
+
 if (-not (Test-Path $ObjectPath)) {
 	$fileName = [System.IO.Path]::GetFileNameWithoutExtension($ObjectPath)
 	$parentDir = Split-Path $ObjectPath
@@ -65,7 +63,7 @@ if (-not (Test-Path $ObjectPath)) {
 	exit 1
 }
 
-# --- Load XML ---
+
 [xml]$xmlDoc = Get-Content -Path $ObjectPath -Encoding UTF8
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
@@ -82,7 +80,7 @@ if (-not $mdRoot) {
 	exit 1
 }
 
-# --- Detect object type ---
+
 $typeNode = $null
 $mdType = ""
 foreach ($child in $mdRoot.ChildNodes) {
@@ -98,7 +96,7 @@ if (-not $typeNode) {
 	exit 1
 }
 
-# --- Type name maps ---
+
 $typeNameMap = @{
 	"Catalog"="Справочник"; "Document"="Документ"; "Enum"="Перечисление"
 	"Constant"="Константа"; "InformationRegister"="Регистр сведений"
@@ -114,9 +112,9 @@ $typeNameMap = @{
 	"ExternalDataSource"="Внешний источник данных"; "Table"="Таблица внешнего источника"
 }
 
-# Долгие виды сокращаем (ПВХ, РС/РН/РБ/РР): в списке на сорок реквизитов повторяющийся префикс
-# съедает колонку и прячет отличающуюся часть — имя объекта. Аббревиатуры приняты как ВВОД в
-# meta-compile/meta-edit (словарь typeSynonyms), поэтому строку из вывода можно подать обратно.
+
+
+
 $refTypeMap = @{
 	"CatalogRef"="СправочникСсылка"; "DocumentRef"="ДокументСсылка"
 	"EnumRef"="ПеречислениеСсылка"; "ChartOfAccountsRef"="ПланСчетовСсылка"
@@ -165,8 +163,8 @@ $objectTypeMap = @{
 	"CalculationRegisterRecordSet"="НаборЗаписейРР"
 	"SequenceRecordSet"="НаборЗаписейПоследовательности"
 	"RecalculationRecordSet"="НаборЗаписейПерерасчета"
-	# Менеджеры встречаются в источниках подписок. Сиблинга-аббревиатуры у них нет
-	# (единственный ориентир — КонстантаМенеджерЗначения), поэтому имена полные.
+
+
 	"CatalogManager"="СправочникМенеджер"; "DocumentManager"="ДокументМенеджер"
 	"DocumentJournalManager"="ЖурналДокументовМенеджер"
 	"EnumManager"="ПеречислениеМенеджер"
@@ -191,7 +189,7 @@ $numberPeriodMap = @{
 
 $ruTypeName = if ($typeNameMap.ContainsKey($mdType)) { $typeNameMap[$mdType] } else { $mdType }
 
-# --- Helpers ---
+
 
 function Get-MLText($node) {
 	if (-not $node) { return "" }
@@ -204,9 +202,9 @@ function Get-MLText($node) {
 	return ""
 }
 
-# Корень конфигурации — ближайший каталог выше объекта, где лежит Configuration.xml (или
-# Ext/ParentConfigurations.bin у выгрузки на поддержке). Фиксированное «на два уровня выше» тут
-# неверно: объект бывает подан из другого места дерева, а у внешней обработки корня нет вовсе.
+
+
+
 function Find-ConfigRootDir {
 	$d = [System.IO.Path]::GetDirectoryName($ObjectPath)
 	for ($i = 0; $i -lt 8 -and $d; $i++) {
@@ -219,18 +217,18 @@ function Find-ConfigRootDir {
 	return $null
 }
 
-# Множество типов (v8:TypeSet) — индирекция: в строке типа стоит имя, а состав лежит в другом
-# файле (определяемый тип) или определяется данными (характеристика ПВХ). Раскрывать состав в
-# строке типа нельзя дважды: один псевдоним встречается в объекте десятками раз (в АвансовомОтчете
-# `ДенежнаяСумма*` — 12 раз), а в корпусе есть определяемые типы на 596 типов — вывод упёрся бы в
-# постраничник и съел хвост объекта. Поэтому имя стоит встроенно, а раскрытие идёт ровно одной
-# записью на уникальное множество, глоссарием в конце вывода.
+
+
+
+
+
+
 $script:typeSetGlossary = New-Object System.Collections.Specialized.OrderedDictionary
 $script:definedTypeCache = @{}
 $script:configRootProbed = $false
 $script:configRootDir = $null
-# Состав определяемого типа сам может содержать множество. Внутрь раскрытия не углубляемся: там
-# имя уже достаточно, а рекурсия по самоссылочному типу не завершилась бы.
+
+
 $script:inTypeSetExpansion = $false
 
 function Get-ConfigRootDir {
@@ -243,8 +241,8 @@ function Get-ConfigRootDir {
 
 function Resolve-DefinedType([string]$dtName) {
 	if ($script:definedTypeCache.ContainsKey($dtName)) { return $script:definedTypeCache[$dtName] }
-	# Broken отличаем от Found: файл на месте, но не разобрался — сказать «файла нет» было бы
-	# враньём, а молчать — тем же тихим отказом, от которого лечим.
+
+
 	$res = @{ Found = $false; Broken = $false; Members = @() }
 	$root = Get-ConfigRootDir
 	if ($root) {
@@ -262,7 +260,7 @@ function Resolve-DefinedType([string]$dtName) {
 					try {
 						foreach ($c in $tn.ChildNodes) {
 							if ($c.NodeType -ne 'Element') { continue }
-							# .LocalName у XML-адаптера PS перекрывается одноимённым атрибутом — get_LocalName().
+
 							switch ($c.get_LocalName()) {
 								'Type'    { $members += Format-SingleType $c.InnerText $tn }
 								'TypeSet' { $members += Format-SingleTypeSet $c.InnerText }
@@ -270,8 +268,8 @@ function Resolve-DefinedType([string]$dtName) {
 						}
 					} finally { $script:inTypeSetExpansion = $false }
 					$res.Members = $members
-					# Found только после успешного разбора: иначе упавшее раскрытие
-					# печаталось бы как «состав пуст» — ложь вместо «не разобран».
+
+
 					$res.Found = $true
 				}
 			} catch { $res.Broken = $true }
@@ -288,10 +286,10 @@ function Register-TypeSet([string]$label, [string]$kind, [string]$name) {
 	$script:typeSetGlossary.Add($label, @{ Kind = $kind; Name = $name })
 }
 
-# Тип-множество: голое имя метатипа без `.Имя` означает ВСЕ объекты этого класса
-# (см. docs/meta-dsl-spec.md §«Тип-множество»). Конкретный тип всегда пишется с точкой, но
-# отличать «все» от «один» по наличию точки посреди длинного имени — сигнал низкой различимости,
-# поэтому обобщённый метатип получает суффикс «(все)»: разница становится словом, а не пунктуацией.
+
+
+
+
 function Format-SingleTypeSet([string]$raw) {
 	$raw = $raw -replace '^d\d+p\d+:', 'cfg:'
 	if ($raw -match '^cfg:DefinedType\.(.+)$') {
@@ -316,7 +314,7 @@ function Format-SingleTypeSet([string]$raw) {
 	return $raw
 }
 
-# Глоссарий множеств: одна запись на уникальное множество, в порядке первого упоминания.
+
 function Get-TypeSetGlossaryLines {
 	$lines = @()
 	foreach ($label in $script:typeSetGlossary.Keys) {
@@ -386,15 +384,15 @@ function Format-SingleType([string]$raw, $parentNode) {
 		}
 		"v8:ValueStorage" { return "ХранилищеЗначения" }
 		"v8:UUID" { return "УникальныйИдентификатор" }
-		# xs:base64Binary — всегда ДвоичныеДанные, и без квалификаторов тоже: замерено
-		# на 8.3.24.1691 — такой узел платформа загружает и выгружает обратно как безлимитные
-		# двоичные данные (Length 0, AllowedLength Variable), а не как ХранилищеЗначения.
+
+
+
 		"xs:base64Binary" { return "ДвоичныеДанные" }
 		"v8:Null" { return "Null" }
 		default {
-			# Normalize d5p1:/dNpN: -> cfg:
+
 			$raw = $raw -replace '^d\d+p\d+:', 'cfg:'
-			# cfg:CatalogRef.Xxx -> СправочникСсылка.Xxx
+
 			if ($raw -match '^cfg:(\w+)Ref\.(.+)$') {
 				$prefix = "$($Matches[1])Ref"
 				$objn = $Matches[2]
@@ -402,25 +400,25 @@ function Format-SingleType([string]$raw, $parentNode) {
 					return "$($refTypeMap[$prefix]).$objn"
 				}
 			}
-			# cfg:EnumRef.Xxx
+
 			if ($raw -match '^cfg:EnumRef\.(.+)$') {
 				return "ПеречислениеСсылка.$($Matches[1])"
 			}
-			# cfg:Characteristic.Xxx
+
 			if ($raw -match '^cfg:Characteristic\.(.+)$') {
 				return "Характеристика.$($Matches[1])"
 			}
-			# cfg:DefinedType.Xxx
+
 			if ($raw -match '^cfg:DefinedType\.(.+)$') {
 				return "ОпределяемыйТип.$($Matches[1])"
 			}
-			# cfg:DocumentObject.Xxx / cfg:InformationRegisterRecordSet.Xxx — объектные типы.
-			# Без карты они уходили в ветку «снять cfg:» и печатались по-английски, хотя в
-			# источниках подписки те же типы печатались по-русски: одно понятие двумя видами.
+
+
+
 			if ($raw -match '^cfg:(\w+)\.(.+)$' -and $objectTypeMap.ContainsKey($Matches[1])) {
 				return "$($objectTypeMap[$Matches[1]]).$($Matches[2])"
 			}
-			# Strip cfg: prefix for unknown
+
 			if ($raw -match '^cfg:(.+)$') {
 				return $Matches[1]
 			}
@@ -462,8 +460,8 @@ function Format-Flags($propsNode, [bool]$isDimension = $false) {
 	return "  [$($flags -join ', ')]"
 }
 
-# Ссылка на объект метаданных (`Catalog.Валюты` в Owners и подобных) — не тип значения,
-# но в выводе показываем именно тип, который присваивается: СправочникСсылка.Валюты.
+
+
 function Format-MDObjectRef([string]$raw) {
 	if ($raw -match '^(\w+)\.(.+)$') {
 		$key = "$($Matches[1])Ref"
@@ -472,20 +470,20 @@ function Format-MDObjectRef([string]$raw) {
 	return $raw
 }
 
-# --- Стандартные реквизиты ---
 
-# Сколько типов состава печатать списком, прежде чем свернуть в счётчик. По корпусу
-# acc/erp/ut/unf состав ПВХ доходит до 151 типа, при этом 20 из 42 ПВХ укладываются в 5.
+
+
+
 $script:composedTypeThreshold = 5
 
-# Имена полей, состав которых свернули в счётчик, — по ним в конце вывода печатается
-# единственная подсказка, чем состав развернуть.
+
+
 $script:collapsedNames = @()
 
-# Блок StandardAttributes в XML опционален: платформа материализует его только когда хотя бы
-# один стандартный реквизит кастомизирован (docs/meta-dsl-spec.md §7.1.1). Когда блока нет,
-# действуют платформенные дефолты — профиль ниже совпадает с $stdAttrProfile в meta-compile
-# (выведен из корпуса acc+erp). Правки держать синхронными, иначе навыки разъедутся молча.
+
+
+
+
 $stdAttrRequiredDefault = @{
 	"Catalog"                    = @{ "Owner" = $true; "Description" = $true }
 	"Document"                   = @{ "Date" = $true }
@@ -510,14 +508,14 @@ function New-StdAttr([string]$name, [string]$type, $flags) {
 	return @{ Name = $name; Type = $type; Flags = $flagStr }
 }
 
-# Стандартные реквизиты, наличие и характеристики которых задаются настройками объекта, —
-# их нельзя вывести из остального вывода, поэтому они попадают и в overview. Ссылка,
-# ПометкаУдаления, Родитель и прочее следуют из типа объекта и строки «Иерархический» —
-# они только в full (см. Get-StandardAttributesFull).
+
+
+
+
 function Get-StandardAttributes($propsNode, [string]$objType, [string]$mode) {
 	$result = @()
 
-	# Владелец — только у подчинённого справочника; состав типов ниоткуда не выводится
+
 	if ($objType -eq "Catalog") {
 		$ownersNode = $propsNode.SelectSingleNode("md:Owners", $ns)
 		$ownerTypes = @()
@@ -532,8 +530,8 @@ function Get-StandardAttributes($propsNode, [string]$objType, [string]$mode) {
 		}
 	}
 
-	# ТипЗначения ПВХ — до полутора сотен типов, полный список раздул бы сводку в обоих
-	# режимах, поэтому сворачиваем в счётчик. Состав смотреть через -Name ТипЗначения.
+
+
 	if ($objType -eq "ChartOfCharacteristicTypes") {
 		$vt = $propsNode.SelectSingleNode("md:Type", $ns)
 		if ($vt) {
@@ -546,13 +544,13 @@ function Get-StandardAttributes($propsNode, [string]$objType, [string]$mode) {
 		}
 	}
 
-	# Дата — есть всегда, ценна флагом обязательности
+
 	if ($objType -in @("Document", "BusinessProcess", "Task")) {
 		$req = if (Test-StdAttrRequired $propsNode "Date" $objType) { "обязательный" } else { $null }
 		$result += New-StdAttr "Дата" "Дата" @($req)
 	}
 
-	# Номер — тип и длина задаются объектом, при NumberLength=0 номера нет
+
 	if ($objType -in @("Document", "BusinessProcess", "Task")) {
 		$numLen = $propsNode.SelectSingleNode("md:NumberLength", $ns)
 		if ($numLen -and [int]$numLen.InnerText -gt 0) {
@@ -570,7 +568,7 @@ function Get-StandardAttributes($propsNode, [string]$objType, [string]$mode) {
 		}
 	}
 
-	# Код — при CodeLength=0 кода у объекта нет вовсе, строку не печатаем
+
 	$codeLen = $propsNode.SelectSingleNode("md:CodeLength", $ns)
 	if ($codeLen -and [int]$codeLen.InnerText -gt 0) {
 		$codeType = $propsNode.SelectSingleNode("md:CodeType", $ns)
@@ -582,7 +580,7 @@ function Get-StandardAttributes($propsNode, [string]$objType, [string]$mode) {
 		$result += New-StdAttr "Код" "$ctRu($($codeLen.InnerText))" $flags
 	}
 
-	# Наименование — при DescriptionLength=0 наименования нет
+
 	$descLen = $propsNode.SelectSingleNode("md:DescriptionLength", $ns)
 	if ($descLen -and [int]$descLen.InnerText -gt 0) {
 		$req = if (Test-StdAttrRequired $propsNode "Description" $objType) { "обязательный" } else { $null }
@@ -592,8 +590,8 @@ function Get-StandardAttributes($propsNode, [string]$objType, [string]$mode) {
 	return $result
 }
 
-# Остальные стандартные реквизиты — предсказуемы по типу объекта, но в full полезны
-# как перечень доступных полей для запроса.
+
+
 function Get-StandardAttributesFull($propsNode, [string]$objType, [string]$objName) {
 	$selfRef = switch ($objType) {
 		"Catalog"                    { "СправочникСсылка.$objName" }
@@ -610,7 +608,7 @@ function Get-StandardAttributesFull($propsNode, [string]$objType, [string]$objNa
 	if ($selfRef) { $result += New-StdAttr "Ссылка" $selfRef @() }
 	$result += New-StdAttr "ПометкаУдаления" "Булево" @()
 
-	# Родитель и ЭтоГруппа существуют только у иерархических объектов
+
 	$hier = $propsNode.SelectSingleNode("md:Hierarchical", $ns)
 	$isHier = ($hier -and $hier.InnerText -eq "true") -or $objType -eq "ChartOfAccounts"
 	if ($isHier -and $selfRef) {
@@ -650,7 +648,7 @@ function Get-StandardAttributesFull($propsNode, [string]$objType, [string]$objNa
 		}
 	}
 
-	# Предопределённые данные есть у всех перечисленных типов, кроме документов и задач
+
 	if ($objType -in @("Catalog", "ChartOfCharacteristicTypes", "ChartOfAccounts", "ChartOfCalculationTypes")) {
 		$result += New-StdAttr "Предопределенный" "Булево" @()
 		$result += New-StdAttr "ИмяПредопределенныхДанных" "Строка" @()
@@ -700,8 +698,8 @@ function Get-MaxNameLen($attrs) {
 function Get-SimpleChildren($parentNode, [string]$tag) {
 	$result = @()
 	foreach ($child in $parentNode.SelectNodes("md:$tag", $ns)) {
-		# Form/Template в ChildObjects — простые узлы с именем в тексте, а Command — узел
-		# с вложенным Properties: у него InnerText склеил бы всё содержимое в одну строку.
+
+
 		$nameNode = $child.SelectSingleNode("md:Properties/md:Name", $ns)
 		if ($nameNode) { $result += $nameNode.InnerText } else { $result += $child.InnerText }
 	}
@@ -737,9 +735,9 @@ function Format-SourceType([string]$raw) {
 		$prefix = $Matches[1]; $name = $Matches[2]
 		if ($objectTypeMap.ContainsKey($prefix)) { return "$($objectTypeMap[$prefix]).$name" }
 	}
-	# Голый вид без точки тоже бывает источником: meta-compile пишет менеджера (ДокументМенеджер)
-	# обычным v8:Type. Суффикса «(все)» тут НЕ ставим — это сам тип менеджера, а не класс объектов;
-	# множеством голый вид приходит через v8:TypeSet, и его форматирует Format-SingleTypeSet.
+
+
+
 	if ($raw -match '^cfg:(\w+)$' -and $objectTypeMap.ContainsKey($Matches[1])) {
 		return $objectTypeMap[$Matches[1]]
 	}
@@ -747,15 +745,15 @@ function Format-SourceType([string]$raw) {
 	return $raw
 }
 
-# Источники подписки задаются и списком типов (v8:Type), и множеством (v8:TypeSet — определяемый
-# тип или целый класс «все документы»). В корпусе множеством задана треть подписок (в erp_8.3.24
-# 151 из 492 — вообще без v8:Type), поэтому чтение только v8:Type оставляло их без строки
-# «Источники»: подписка выглядела так, будто ни на что не срабатывает. Оба узла читаем одним
-# XPath, в порядке документа — так же, как meta-decompile.
-#
-# Множества и явные типы возвращаем врозь: явных бывает много (в корпусе до 1353 в одной
-# подписке), а множеств — не больше восьми. Поэтому в сводке множества называем всегда, а
-# явные типы сворачиваем в счётчик: по одному числу не видно, что подписка бьёт по целому классу.
+
+
+
+
+
+
+
+
+
 function Get-SubscriptionSourceList($sourceNode) {
 	$types = @()
 	$sets = @()
@@ -814,9 +812,9 @@ function Get-WSOperations($childObjs) {
 	return $result
 }
 
-# --- Support status of this object (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Walks up to the config root, decodes the
-# object's support rule. Never throws — degrades to "не на поддержке".
+
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -830,7 +828,7 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 function Get-ObjectSupportStatus([string]$objUuid) {
 	try {
 		if (Test-ExternalObjectRoot $ObjectPath) { return $null }
-		# Корень конфигурации ищем тем же климбом, что и состав определяемых типов.
+
 		$root = Get-ConfigRootDir
 		$binPath = if ($root) { Join-Path (Join-Path $root "Ext") "ParentConfigurations.bin" } else { $null }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return "не на поддержке" }
@@ -846,7 +844,7 @@ function Get-ObjectSupportStatus([string]$objUuid) {
 		if ($K -eq 0) { return "снято с поддержки (правки свободны)" }
 		if ($G -eq 1) { return "конфигурация read-only (возможность изменения выключена) — правки невозможны без включения" }
 		if (-not $objUuid) { return "не на поддержке" }
-		# Conservative fold: locked if f1=0 in ANY vendor block.
+
 		$u = [regex]::Escape($objUuid.ToLower())
 		$best = $null
 		foreach ($m in [regex]::Matches($text, "([0-2]),0,$u")) {
@@ -863,33 +861,33 @@ function Get-ObjectSupportStatus([string]$objUuid) {
 	} catch { return "не на поддержке" }
 }
 
-# --- Extract metadata ---
+
 $props = $typeNode.SelectSingleNode("md:Properties", $ns)
 $childObjs = $typeNode.SelectSingleNode("md:ChildObjects", $ns)
 $objName = $props.SelectSingleNode("md:Name", $ns).InnerText
 $synNode = $props.SelectSingleNode("md:Synonym", $ns)
 $synonym = Get-MLText $synNode
 
-# Presentations (type-choice dialogs show "Представление объекта" as the ref type name)
+
 $objPresentation = Get-MLText $props.SelectSingleNode("md:ObjectPresentation", $ns)
 $extObjPresentation = Get-MLText $props.SelectSingleNode("md:ExtendedObjectPresentation", $ns)
 $listPresentation = Get-MLText $props.SelectSingleNode("md:ListPresentation", $ns)
 $extListPresentation = Get-MLText $props.SelectSingleNode("md:ExtendedListPresentation", $ns)
 
-# Reference (ref-typed) metadata objects — those with a ...Ref type
+
 $refMdTypes = @("Catalog","Document","Enum","ChartOfAccounts","ChartOfCharacteristicTypes",
 	"ChartOfCalculationTypes","ExchangePlan","BusinessProcess","Task")
 $isRefObject = $refMdTypes -contains $mdType
 
-# Effective type presentation: ObjectPresentation -> Synonym -> Name
+
 $typePresentation = if ($objPresentation) { $objPresentation }
 	elseif ($synonym) { $synonym }
 	else { $objName }
 
-# --- Handle -Name drill-down ---
+
 $drillDone = $false
 if ($Name -and $childObjs) {
-	# Search in attributes/dimensions/resources
+
 	$attrTags = @("Attribute","Dimension","Resource")
 	foreach ($tag in $attrTags) {
 		if ($drillDone) { break }
@@ -950,7 +948,7 @@ if ($Name -and $childObjs) {
 		}
 	}
 
-	# Search in tabular sections
+
 	if (-not $drillDone) {
 		foreach ($ts in $childObjs.SelectNodes("md:TabularSection", $ns)) {
 			$tp = $ts.SelectSingleNode("md:Properties", $ns)
@@ -970,7 +968,7 @@ if ($Name -and $childObjs) {
 		}
 	}
 
-	# Search in enum values
+
 	if (-not $drillDone) {
 		foreach ($ev in $childObjs.SelectNodes("md:EnumValue", $ns)) {
 			$ep = $ev.SelectSingleNode("md:Properties", $ns)
@@ -988,7 +986,7 @@ if ($Name -and $childObjs) {
 		}
 	}
 
-	# Search in HTTPService URLTemplates
+
 	if (-not $drillDone -and $mdType -eq "HTTPService" -and $childObjs) {
 		foreach ($tpl in $childObjs.SelectNodes("md:URLTemplate", $ns)) {
 			$tp = $tpl.SelectSingleNode("md:Properties", $ns)
@@ -1010,7 +1008,7 @@ if ($Name -and $childObjs) {
 		}
 	}
 
-	# Search in WebService Operations
+
 	if (-not $drillDone -and $mdType -eq "WebService" -and $childObjs) {
 		foreach ($op in $childObjs.SelectNodes("md:Operation", $ns)) {
 			$oprops = $op.SelectSingleNode("md:Properties", $ns)
@@ -1042,19 +1040,19 @@ if ($Name -and $childObjs) {
 		}
 	}
 
-	# Не нашли среди дочерних объектов — пробуем стандартные реквизиты ниже
+
 }
 
-# Drill-down по стандартному реквизиту — единственный способ увидеть состав типов целиком,
-# когда в сводке он свёрнут в счётчик. Живёт в Properties, а не в ChildObjects, поэтому идёт
-# отдельной веткой и работает даже у объектов без ChildObjects.
+
+
+
 if ($Name -and -not $drillDone) {
 	$stdAll = @(Get-StandardAttributes $props $mdType "full") + @(Get-StandardAttributesFull $props $mdType $objName)
 	foreach ($s in $stdAll) {
 		if ($s.Name -ne $Name) { continue }
 		Out "Стандартный реквизит: $($s.Name)"
 
-		# Состав типов разворачиваем списком: ради этого drill-down и нужен
+
 		$typeSrc = $null
 		if ($Name -eq "ТипЗначения") { $typeSrc = $props.SelectSingleNode("md:Type", $ns) }
 		$typeList = @()
@@ -1085,10 +1083,10 @@ if ($Name -and -not $drillDone) {
 	}
 }
 
-# --- Main output (not drill-down) ---
+
 if (-not $drillDone) {
 
-	# --- Build header ---
+
 	$header = "=== $ruTypeName`: $objName"
 	if ($synonym -and $synonym -ne $objName) { $header += " — `"$synonym`"" }
 	$header += " ==="
@@ -1096,7 +1094,7 @@ if (-not $drillDone) {
 	$support = Get-ObjectSupportStatus $typeNode.GetAttribute('uuid')
 	if ($null -ne $support) { Out "Поддержка: $support" }
 
-	# --- Type presentation (ref objects) ---
+
 	if ($isRefObject) {
 		Out "Представление типа: $typePresentation"
 		if ($Mode -eq "full") {
@@ -1107,11 +1105,11 @@ if (-not $drillDone) {
 		}
 	}
 
-	# --- Mode: brief ---
+
 	if ($Mode -eq "brief") {
-		# Подчинённость — единственный факт структуры, который из brief не выводится никак,
-		# а без него код записи элемента падает. Про обязательность здесь намеренно молчим:
-		# обязательными бывают и обычные реквизиты, а их brief не разбирает.
+
+
+
 		if ($mdType -eq "Catalog") {
 			$ownersNode = $props.SelectSingleNode("md:Owners", $ns)
 			$ownerNames = @()
@@ -1123,7 +1121,7 @@ if (-not $drillDone) {
 			if ($ownerNames.Count -gt 0) { Out "Подчинён: $($ownerNames -join ', ')" }
 		}
 
-		# Attributes
+
 		$attrs = @()
 		if ($childObjs) { $attrs = @(Get-Attributes $childObjs) }
 		if ($attrs.Count -gt 0) {
@@ -1131,7 +1129,7 @@ if (-not $drillDone) {
 			Out "Реквизиты ($($attrs.Count)): $names"
 		}
 
-		# Dimensions/Resources for registers
+
 		if ($mdType -match "Register$") {
 			$dims = @()
 			if ($childObjs) { $dims = @(Get-Attributes $childObjs "Dimension" $true) }
@@ -1147,7 +1145,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# Tabular sections
+
 		$tss = @()
 		if ($childObjs) { $tss = @(Get-TabularSections $childObjs) }
 		if ($tss.Count -gt 0) {
@@ -1155,7 +1153,7 @@ if (-not $drillDone) {
 			Out "ТЧ ($($tss.Count)): $($tsParts -join ', ')"
 		}
 
-		# Enum values
+
 		if ($mdType -eq "Enum") {
 			$vals = @()
 			if ($childObjs) {
@@ -1169,15 +1167,15 @@ if (-not $drillDone) {
 			}
 		}
 
-		# DefinedType brief
+
 		if ($mdType -eq "DefinedType") {
 			$typeNode2 = $props.SelectSingleNode("md:Type", $ns)
 			if ($typeNode2) {
-				# Оба узла, одним XPath и в порядке документа. v8:TypeSet внутри определяемого
-				# типа платформа НЕ принимает («Недопустимый тип», замерено на 8.3.24.1691 для
-				# AnyRef, голого CatalogRef, Characteristic.X и вложенного DefinedType.X),
-				# поэтому в выгрузке его не бывает — но в рукотворном файле бывает, и тогда
-				# чтение только v8:Type МОЛЧА теряло узел, а счётчик «Типы (N)» врал.
+
+
+
+
+
 				$types = @()
 				foreach ($t in $typeNode2.SelectNodes("v8:Type|v8:TypeSet", $ns)) {
 					if ($t.get_LocalName() -eq 'TypeSet') { $types += Format-SingleTypeSet $t.InnerText }
@@ -1189,7 +1187,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# CommonModule brief (same as overview — already compact)
+
 		if ($mdType -eq "CommonModule") {
 			$flags = @()
 			if ($props.SelectSingleNode("md:Global", $ns).InnerText -eq "true") { $flags += "Глобальный" }
@@ -1207,7 +1205,7 @@ if (-not $drillDone) {
 			if ($flags.Count -gt 0) { Out ($flags -join " | ") }
 		}
 
-		# ScheduledJob brief (same as overview — already compact)
+
 		if ($mdType -eq "ScheduledJob") {
 			$method = $props.SelectSingleNode("md:MethodName", $ns)
 			if ($method -and $method.InnerText) {
@@ -1228,7 +1226,7 @@ if (-not $drillDone) {
 			Out ($sjParts -join " | ")
 		}
 
-		# EventSubscription brief
+
 		if ($mdType -eq "EventSubscription") {
 			$esParts = @()
 			$event = $props.SelectSingleNode("md:Event", $ns)
@@ -1244,8 +1242,8 @@ if (-not $drillDone) {
 			}
 			$source = $props.SelectSingleNode("md:Source", $ns)
 			if ($source) {
-				# brief называет множества, а явные типы считает: по одному числу не видно, что
-				# подписка срабатывает на целый класс документов или на состав определяемого типа.
+
+
 				$src = Get-SubscriptionSourceList $source
 				$srcTypes = @($src.Types); $srcSets = @($src.Sets)
 				$total = $srcTypes.Count + $srcSets.Count
@@ -1259,7 +1257,7 @@ if (-not $drillDone) {
 			if ($esParts.Count -gt 0) { Out ($esParts -join " | ") }
 		}
 
-		# HTTPService brief
+
 		if ($mdType -eq "HTTPService") {
 			$rootURL = $props.SelectSingleNode("md:RootURL", $ns)
 			if ($rootURL -and $rootURL.InnerText) { Out "Корневой URL: /$($rootURL.InnerText)" }
@@ -1272,7 +1270,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# WebService brief
+
 		if ($mdType -eq "WebService") {
 			$nsUrl = $props.SelectSingleNode("md:Namespace", $ns)
 			if ($nsUrl -and $nsUrl.InnerText) { Out "Пространство имён: $($nsUrl.InnerText)" }
@@ -1282,23 +1280,23 @@ if (-not $drillDone) {
 			}
 		}
 	} else {
-		# --- Mode: overview / full ---
 
-		# Document-specific header properties
+
+
 		if ($mdType -eq "Document") {
 			$posting = $props.SelectSingleNode("md:Posting", $ns)
 
 			$parts = @()
-			# Номер уехал в блок стандартных реквизитов — здесь остаются свойства объекта
+
 			if ($posting) {
 				$parts += "Проведение: $(if ($posting.InnerText -eq 'Allow') { 'да' } else { 'нет' })"
 			}
 			if ($parts.Count -gt 0) { Out ($parts -join " | ") }
 		}
 
-		# Свойства иерархии и подчинения. Иерархия — не только у справочников: свойство
-		# Hierarchical есть и у ПВХ (в корпусе acc/erp/ut/unf их 13), а без этой строки
-		# в full появлялся Родитель, происхождение которого было ниоткуда не видно.
+
+
+
 		$parts = @()
 		$hier = $props.SelectSingleNode("md:Hierarchical", $ns)
 		if ($hier -and $hier.InnerText -eq "true") {
@@ -1313,8 +1311,8 @@ if (-not $drillDone) {
 			}
 			$parts += "Иерархический: $htText"
 		}
-		# Код и Наименование уехали в блок стандартных реквизитов — здесь только свойства объекта.
-		# Подчинение печатаем лишь когда оно отличается от дефолта ToItems.
+
+
 		if ($mdType -eq "Catalog") {
 			$sub = $props.SelectSingleNode("md:SubordinationUse", $ns)
 			if ($sub -and $sub.InnerText -ne "ToItems") {
@@ -1328,7 +1326,7 @@ if (-not $drillDone) {
 		}
 		if ($parts.Count -gt 0) { Out ($parts -join " | ") }
 
-		# Register-specific header properties
+
 		if ($mdType -match "Register$") {
 			$parts = @()
 			if ($mdType -eq "InformationRegister") {
@@ -1357,13 +1355,13 @@ if (-not $drillDone) {
 			if ($parts.Count -gt 0) { Out ($parts -join " | ") }
 		}
 
-		# Constant-specific: show type
+
 		if ($mdType -eq "Constant") {
 			$typeStr = Format-Type $props.SelectSingleNode("md:Type", $ns)
 			if ($typeStr) { Out "Тип: $typeStr" }
 		}
 
-		# Report-specific: MainDataCompositionSchema
+
 		if ($mdType -eq "Report") {
 			$mainDCS = $props.SelectSingleNode("md:MainDataCompositionSchema", $ns)
 			if ($mainDCS -and $mainDCS.InnerText) {
@@ -1373,15 +1371,15 @@ if (-not $drillDone) {
 			}
 		}
 
-		# DefinedType: show types
+
 		if ($mdType -eq "DefinedType") {
 			$typeNode2 = $props.SelectSingleNode("md:Type", $ns)
 			if ($typeNode2) {
-				# Оба узла, одним XPath и в порядке документа. v8:TypeSet внутри определяемого
-				# типа платформа НЕ принимает («Недопустимый тип», замерено на 8.3.24.1691 для
-				# AnyRef, голого CatalogRef, Characteristic.X и вложенного DefinedType.X),
-				# поэтому в выгрузке его не бывает — но в рукотворном файле бывает, и тогда
-				# чтение только v8:Type МОЛЧА теряло узел, а счётчик «Типы (N)» врал.
+
+
+
+
+
 				$types = @()
 				foreach ($t in $typeNode2.SelectNodes("v8:Type|v8:TypeSet", $ns)) {
 					if ($t.get_LocalName() -eq 'TypeSet') { $types += Format-SingleTypeSet $t.InnerText }
@@ -1394,7 +1392,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# CommonModule: show flags
+
 		if ($mdType -eq "CommonModule") {
 			$flags = @()
 			if ($props.SelectSingleNode("md:Global", $ns).InnerText -eq "true") { $flags += "Глобальный" }
@@ -1412,7 +1410,7 @@ if (-not $drillDone) {
 			if ($flags.Count -gt 0) { Out ($flags -join " | ") }
 		}
 
-		# ScheduledJob: show method and flags
+
 		if ($mdType -eq "ScheduledJob") {
 			$method = $props.SelectSingleNode("md:MethodName", $ns)
 			if ($method -and $method.InnerText) {
@@ -1433,7 +1431,7 @@ if (-not $drillDone) {
 			Out ($sjParts -join " | ")
 		}
 
-		# EventSubscription: show event, handler, sources
+
 		if ($mdType -eq "EventSubscription") {
 			$event = $props.SelectSingleNode("md:Event", $ns)
 			if ($event -and $event.InnerText) {
@@ -1453,8 +1451,8 @@ if (-not $drillDone) {
 				$total = $srcTypes.Count + $srcSets.Count
 				if ($total -gt 0) {
 					Out "Источники ($total):"
-					# full печатает всё: режим для этого и нужен, а длину держит постраничник.
-					# В overview явные типы сворачиваем в счётчик — их бывает больше тысячи.
+
+
 					$listTypes = ($Mode -eq "full") -or ($srcTypes.Count -le $script:composedTypeThreshold)
 					if ($listTypes) { foreach ($s in $srcTypes) { Out "  $s" } }
 					foreach ($s in $srcSets) { Out "  $s" }
@@ -1463,7 +1461,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# HTTPService: show root URL and endpoints
+
 		if ($mdType -eq "HTTPService") {
 			$rootURL = $props.SelectSingleNode("md:RootURL", $ns)
 			if ($rootURL -and $rootURL.InnerText) { Out "Корневой URL: /$($rootURL.InnerText)" }
@@ -1482,7 +1480,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# WebService: show namespace and operations
+
 		if ($mdType -eq "WebService") {
 			$nsUrl = $props.SelectSingleNode("md:Namespace", $ns)
 			if ($nsUrl -and $nsUrl.InnerText) { Out "Пространство имён: $($nsUrl.InnerText)" }
@@ -1498,7 +1496,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Enum values ---
+
 		if ($mdType -eq "Enum" -and $childObjs) {
 			$vals = @()
 			foreach ($ev in $childObjs.SelectNodes("md:EnumValue", $ns)) {
@@ -1519,7 +1517,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Standard attributes ---
+
 		$stdAttrs = @(Get-StandardAttributes $props $mdType $Mode)
 		if ($Mode -eq "full") { $stdAttrs += @(Get-StandardAttributesFull $props $mdType $objName) }
 		if ($stdAttrs.Count -gt 0) {
@@ -1529,7 +1527,7 @@ if (-not $drillDone) {
 			foreach ($s in $stdAttrs) { Out (Format-AttrLine $s $ml) }
 		}
 
-		# --- Dimensions (registers) ---
+
 		if ($mdType -match "Register$" -and $childObjs) {
 			$dims = @(Get-Attributes $childObjs "Dimension" $true)
 			if ($dims.Count -gt 0) {
@@ -1540,7 +1538,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Resources (registers) ---
+
 		if ($mdType -match "Register$" -and $childObjs) {
 			$res = @(Get-Attributes $childObjs "Resource")
 			if ($res.Count -gt 0) {
@@ -1551,7 +1549,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Внешний источник данных: таблицы и функции ---
+
 		if ($mdType -eq "ExternalDataSource") {
 			$dlcm = $props.SelectSingleNode("md:DataLockControlMode", $ns)
 			if ($dlcm) { Out "Блокировка данных: $($dlcm.InnerText)" }
@@ -1578,7 +1576,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Таблица внешнего источника: свойства и поля ---
+
 		if ($mdType -eq "Table") {
 			$g = { param($tag) $n = $props.SelectSingleNode("md:$tag", $ns); if ($n) { $n.InnerText } else { "" } }
 			$short = { param($ref) if ($ref) { ($ref -split '\.')[-1] } else { "" } }
@@ -1625,7 +1623,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Attributes ---
+
 		if ($childObjs -and $mdType -ne "Enum") {
 			$attrs = @(Get-Attributes $childObjs)
 			if ($attrs.Count -gt 0) {
@@ -1637,7 +1635,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# --- Tabular sections ---
+
 		if ($childObjs -and $mdType -ne "Enum") {
 			$tss = @(Get-TabularSections $childObjs)
 			if ($tss.Count -gt 0) {
@@ -1652,7 +1650,7 @@ if (-not $drillDone) {
 						}
 					}
 				} else {
-					# overview — just names with column counts
+
 					Out ""
 					$tsParts = $tss | ForEach-Object { "$($_.Name)($($_.ColCount))" }
 					Out "ТЧ ($($tss.Count)): $($tsParts -join ', ')"
@@ -1660,7 +1658,7 @@ if (-not $drillDone) {
 			}
 		}
 
-		# Forms/Templates/Commands in overview for Reports & DataProcessors
+
 		if ($Mode -eq "overview" -and $childObjs -and ($mdType -eq "Report" -or $mdType -eq "DataProcessor")) {
 			$forms = @(Get-SimpleChildren $childObjs "Form")
 			if ($forms.Count -gt 0) { Out "Формы: $($forms -join ', ')" }
@@ -1670,9 +1668,9 @@ if (-not $drillDone) {
 			if ($commands.Count -gt 0) { Out "Команды: $($commands -join ', ')" }
 		}
 
-		# --- Full mode: additional sections ---
+
 		if ($Mode -eq "full" -and $childObjs) {
-			# Register records (documents)
+
 			if ($mdType -eq "Document") {
 				$regRecs = @()
 				foreach ($item in $props.SelectNodes("md:RegisterRecords/xr:Item", $ns)) {
@@ -1691,7 +1689,7 @@ if (-not $drillDone) {
 					Out "Движения ($($regRecs.Count)): $($regRecs -join ', ')"
 				}
 
-				# BasedOn
+
 				$basedOn = @()
 				foreach ($item in $props.SelectNodes("md:BasedOn/xr:Item", $ns)) {
 					$raw = $item.InnerText
@@ -1702,19 +1700,19 @@ if (-not $drillDone) {
 				}
 			}
 
-			# Forms
+
 			$forms = @(Get-SimpleChildren $childObjs "Form")
 			if ($forms.Count -gt 0) {
 				Out "Формы: $($forms -join ', ')"
 			}
 
-			# Templates
+
 			$templates = @(Get-SimpleChildren $childObjs "Template")
 			if ($templates.Count -gt 0) {
 				Out "Макеты: $($templates -join ', ')"
 			}
 
-			# Commands
+
 			$commands = @(Get-SimpleChildren $childObjs "Command")
 			if ($commands.Count -gt 0) {
 				Out "Команды: $($commands -join ', ')"
@@ -1722,7 +1720,7 @@ if (-not $drillDone) {
 		}
 	}
 
-	# Единственная подсказка на весь вывод — чем развернуть свёрнутый в счётчик состав
+
 	if ($script:collapsedNames.Count -gt 0) {
 		$hints = ($script:collapsedNames | ForEach-Object { "-Name $_" }) -join ", "
 		Out ""
@@ -1730,9 +1728,9 @@ if (-not $drillDone) {
 	}
 }
 
-# Глоссарий множеств — после всего остального: в строках типов стоят только имена, и это
-# единственное место, где имя превращается в состав. brief не глоссируем: там типов реквизитов
-# нет вовсе, а множества источников подписки он называет прямо в строке.
+
+
+
 if ($Mode -ne "brief" -and $script:typeSetGlossary.Count -gt 0) {
 	$glossary = @(Get-TypeSetGlossaryLines)
 	if ($glossary.Count -gt 0) {
@@ -1742,7 +1740,7 @@ if ($Mode -ne "brief" -and $script:typeSetGlossary.Count -gt 0) {
 	}
 }
 
-# --- Pagination and output ---
+
 $totalLines = $script:lines.Count
 $outLines = $script:lines
 

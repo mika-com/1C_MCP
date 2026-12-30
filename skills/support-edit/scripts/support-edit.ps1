@@ -1,6 +1,4 @@
-﻿# support-edit v1.2 — Toggle 1C configuration support state (Ext/ParentConfigurations.bin)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true)][Alias('Path')][string]$TargetPath,
 	[ValidateSet("editable","off-support","locked")]
@@ -8,7 +6,7 @@ param(
 	[ValidateSet("on","off")]
 	[string]$Capability
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -24,7 +22,7 @@ if ((-not $Set -and -not $Capability) -or ($Set -and $Capability)) {
 	exit 1
 }
 
-# --- Resolve target uuid + config root + bin (walk-up, same as support-guard) ---
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -66,7 +64,7 @@ if (-not (Test-Path $binPath)) {
 	exit 0
 }
 
-# --- Read bin (UTF-8 text with BOM) ---
+
 $bytes = [System.IO.File]::ReadAllBytes($binPath)
 if ($bytes.Length -le 32) {
 	Write-Host "Поддержка снята полностью (пустой ParentConfigurations.bin) — переключать нечего."
@@ -87,7 +85,7 @@ function Save-Bin([string]$txt) {
 	[System.IO.File]::WriteAllText($binPath, $txt, (New-Object System.Text.UTF8Encoding($true)))
 }
 
-# === Capability (global G) ===
+
 if ($Capability) {
 	$target = if ($Capability -eq 'on') { '0' } else { '1' }
 	if ($G -eq [int]$target) {
@@ -95,7 +93,7 @@ if ($Capability) {
 		Write-Host "Возможность изменения конфигурации уже $word — изменений нет."
 		exit 0
 	}
-	# G + X (per block) + bulk f1
+
 	$text = [regex]::Replace($text, '^(\{6,)\d+(,)', "`${1}$target`$2")
 	$text = [regex]::Replace($text, '([0-9a-f-]{36}),\d+,([0-9a-f-]{36})', "`$1,$target,`$2")
 	$text = [regex]::Replace($text, '[0-2],0,([0-9a-f-]{36})', "$target,0,`$1")
@@ -109,7 +107,7 @@ if ($Capability) {
 	exit 0
 }
 
-# === Per-object -Set ===
+
 if ($G -eq 1) {
 	[Console]::Error.WriteLine("Возможность изменения конфигурации выключена — пообъектное переключение недоступно.`n  Сначала: support-edit -Path $TargetPath -Capability on")
 	exit 1
@@ -125,7 +123,7 @@ if ($matches.Count -eq 0) {
 	exit 0
 }
 $newF1 = switch ($Set) { 'editable' { '1' } 'off-support' { '2' } 'locked' { '0' } }
-# Replacement string has no group refs — uuid is fixed, f1 is rewritten.
+
 $text = [regex]::Replace($text, "([0-2]),0,$u", "$newF1,0,$($elemUuid.ToLower())")
 Save-Bin $text
 $state = switch ($Set) {

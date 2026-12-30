@@ -1,16 +1,3 @@
-// web-test dom/edd v1.0 — DOM scripts for the #editDropDown autocomplete popup
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
-/**
- * Read the `#editDropDown` autocomplete popup.
- *
- * Returns `{ visible: false }` when EDD is absent/hidden, or
- * `{ visible: true, items: [{ name, x, y }] }` with center coords suitable
- * for `page.mouse.click(x, y)`.
- *
- * Note: `page.mouse.click` is often intercepted by `div.surface` overlays
- * from DLB — prefer `clickEddItemViaDispatchScript` for those cases.
- */
 export function readEddScript() {
   return `(() => {
     const edd = document.getElementById('editDropDown');
@@ -26,10 +13,8 @@ export function readEddScript() {
   })()`;
 }
 
-/**
- * Is the EDD popup currently visible? Returns boolean.
- * Lighter than `readEddScript` when only presence matters.
- */
+
+
 export function isEddVisibleScript() {
   return `(() => {
     const edd = document.getElementById('editDropDown');
@@ -37,15 +22,8 @@ export function isEddVisibleScript() {
   })()`;
 }
 
-/**
- * Click an EDD item by name via `dispatchEvent` — bypasses `div.surface`
- * overlays from DLB that intercept `page.mouse.click`.
- *
- * Matching is fuzzy: exact (with optional `(suffix)` strip) → includes,
- * normalizes ё/е and NBSP.
- *
- * Returns the clicked item's innerText (trimmed), or `null` when no match.
- */
+
+
 export function clickEddItemViaDispatchScript(itemName) {
   return `(() => {
     const edd = document.getElementById('editDropDown');
@@ -77,13 +55,8 @@ export function clickEddItemViaDispatchScript(itemName) {
   })()`;
 }
 
-/**
- * Click the "Показать все" / "Show all" link in the EDD footer via
- * `dispatchEvent`. Tries `.eddBottom .hyperlink` first, then falls back
- * to scanning for span/div/a with the literal text.
- *
- * Returns boolean — whether the link was found and clicked.
- */
+
+
 export function clickShowAllInEddScript() {
   return `(() => {
     const edd = document.getElementById('editDropDown');

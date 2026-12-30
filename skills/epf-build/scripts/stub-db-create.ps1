@@ -1,6 +1,4 @@
-﻿# stub-db-create v1.14 — Create temp 1C infobase with metadata stubs for EPF/ERF build
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-param(
+﻿param(
 	[Parameter(Mandatory)]
 	[string]$SourceDir,
 
@@ -9,19 +7,19 @@ param(
 
 	[string]$TempBasePath,
 
-	# XML проверяемой обработки/отчёта: объект кладётся в конфигурацию-заглушку, чтобы платформа
-	# смогла проверить его штатными проверками. Без параметра стаб работает как раньше.
+
+
 	[string]$EmbedSourceFile,
 
-	# Выгрузка целевой конфигурации: общие модули, к которым обращается код, получают в заглушке
-	# пустых двойников с настоящими флагами контекста.
+
+
 	[string]$ConfigSrc,
 
 	[string[]]$AdditionalV8Arguments = @(),
 
 	[string[]]$AdditionalIbcmdArguments = @()
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -29,19 +27,19 @@ try {
 	$OutputEncoding = $utf8
 } catch {}
 
-# Необработанная ошибка (напр. привязка параметра) внутри try/finally без catch завершала
-# скрипт с кодом 0 — ложный успех без запуска платформы. Любая такая ошибка — код 1.
-# py-порт: необработанное исключение и так даёт код 1.
+
+
+
 trap { Write-Host "Error: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Red; exit 1 }
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 function ConvertTo-CleanPath {
-    # Forgive what is unambiguous in a path the caller passed: surrounding whitespace,
-    # surrounding quotes that survived shell parsing, a trailing separator. A quote left
-    # inside afterwards cannot be part of a real path — reject it by name instead of letting
-    # 1C answer with its opaque "Неверные или отсутствующие параметры соединения".
+
+
+
+
     param([string]$Value, [string]$ParamName)
     if (-not $Value) { return $Value }
     $v = $Value.Trim()
@@ -61,7 +59,7 @@ $V8Path = ConvertTo-CleanPath $V8Path '-V8Path'
 $TempBasePath = ConvertTo-CleanPath $TempBasePath '-TempBasePath'
 $ConfigSrc = ConvertTo-CleanPath $ConfigSrc '-ConfigSrc'
 
-# --- Additional platform arguments ---
+
 $script:V8OwnedKeys = @(
     'DESIGNER', 'ENTERPRISE', 'CREATEINFOBASE', 'CONFIG',
     '/F', '/S', '/N', '/P', '/Out', '/DisableStartupDialogs',
@@ -70,11 +68,11 @@ $script:V8OwnedKeys = @(
     '/DumpConfigToFiles', '/LoadConfigFromFiles', '/UpdateDBCfg',
     '/DumpExternalDataProcessorOrReportToFiles', '/LoadExternalDataProcessorOrReportFromFiles'
 )
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 $script:V8BatchKeys = @(
     '/CheckConfig', '/CheckModules', '/CheckCanApplyConfigurationExtensions',
     '/DumpDBCfgList', '/DeleteCfg', '/UpdateCfg', '/CompareCfg', '/MergeCfg',
@@ -90,9 +88,9 @@ $script:V8SecretKeys = @('/P', '/UC', '/WSP', '/AWSP')
 $script:IbcmdSecretKeys = @('--password', '--token', '--db-pwd')
 
 function Test-ArgKeyMatch {
-    # A token matches a key when it equals the key, or starts with it and the next
-    # character is not a letter — catches glued /N"user" and --password=x, while
-    # keeping /ClearCache distinct from /C.
+
+
+
     param([string]$Token, [string]$Key)
     if ($Token.Length -lt $Key.Length) { return $false }
     if (-not $Token.Substring(0, $Key.Length).Equals($Key, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -101,7 +99,7 @@ function Test-ArgKeyMatch {
 }
 
 function Get-ProjectExtraArgs {
-    # v8args / ibcmdargs from .v8-project.json — same upward walk as v8path.
+
     param([string]$Name)
     $dir = (Get-Location).Path
     while ($dir) {
@@ -121,8 +119,8 @@ function Get-ProjectExtraArgs {
 }
 
 function Assert-ExtraArgs {
-    # The platform accepts only one batch operation, and a duplicate connection or
-    # output key fails with an opaque 1C error — reject what the skill owns itself.
+
+
     param([string[]]$ExtraArgs, [string]$Engine, [hashtable]$Hints)
     $paramName = if ($Engine -eq 'ibcmd') { '-AdditionalIbcmdArguments' } else { '-AdditionalV8Arguments' }
     $owned = if ($Engine -eq 'ibcmd') { $script:IbcmdOwnedKeys } else { $script:V8OwnedKeys }
@@ -151,14 +149,14 @@ function Assert-ExtraArgs {
 }
 
 function Resolve-ExtraArgs {
-    # Pick the argument list for the selected engine and validate it. An explicitly passed
-    # parameter for the other engine is an error; the same keys coming from .v8-project.json
-    # simply do not apply — a project may describe both engines.
+
+
+
     param([string]$Engine, [string[]]$V8Extra, [string[]]$IbcmdExtra, [hashtable]$Hints)
-    # powershell.exe -File — how skills are invoked — cannot bind an array parameter:
-    # space-separated values spill into positional ones, a comma-joined list arrives as a
-    # single token. So accept the repo's list convention (comma-separated) and split here;
-    # a native array call keeps working. A value containing a comma is not supported.
+
+
+
+
     $V8Extra = @($V8Extra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     $IbcmdExtra = @($IbcmdExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     if ($Engine -eq 'ibcmd' -and $V8Extra.Count -gt 0) {
@@ -175,15 +173,15 @@ function Resolve-ExtraArgs {
         $extra = @(Get-ProjectExtraArgs 'v8args') + @($V8Extra)
     }
     if ($extra.Count -gt 0) { Assert-ExtraArgs $extra $Engine $Hints }
-    # Plain return, no comma trick: the caller re-collects with @(...), and ,@() there
-    # would nest the array — the tokens would then be glued into one argument.
+
+
     return $extra
 }
 
 function Format-ArgsForDisplay {
-    # Redact values of secret-prone keys in glued, =-joined and separate forms.
-    # Matching here is a plain prefix (no letter rule): over-masking costs nothing,
-    # a leaked password does.
+
+
+
     param([string[]]$ArgList, [string]$Engine)
     $keys = if ($Engine -eq 'ibcmd') { $script:IbcmdSecretKeys } else { $script:V8SecretKeys }
     $res = @()
@@ -203,20 +201,20 @@ function Format-ArgsForDisplay {
 }
 
 
-# Версия формата как число: "2.20" → 220. Строковое сравнение неверно ("2.9" > "2.17").
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# --- 1. Scan XML files for reference types ---
 
-$typeMap = @{}  # MetadataType -> @(Name1, Name2, ...)
 
-# Версия формата заглушечной конфигурации. Платформа грузит формат не новее себя, поэтому зашитая
-# версия ломала бы сборку исходников более старого формата на соответствующей ей платформе. Берём
-# версию из корня собираемого объекта (ExternalDataProcessor/ExternalReport); вложенные файлы —
-# запасной вариант, если корень почему-то не попался.
+$typeMap = @{}
+
+
+
+
+
 $srcRootVersion = ""
 $srcAnyVersion = ""
 
@@ -232,7 +230,7 @@ foreach ($f in $xmlFiles) {
 		}
 	}
 
-	# Ref types: cfg:CatalogRef.XXX or d5p1:CatalogRef.XXX (and similar depth prefixes d4p1, d3p1, etc.)
+
 	$refPattern = '(?:cfg:|d\dp1:)(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|ExchangePlanRef|BusinessProcessRef|TaskRef)\.([A-Za-z\u0400-\u04FF\d_]+)'
 	foreach ($m in [regex]::Matches($content, $refPattern)) {
 		$prefix = $m.Groups[1].Value
@@ -252,7 +250,7 @@ foreach ($f in $xmlFiles) {
 		$typeMap[$metaType][$name] = $true
 	}
 
-	# Object types: cfg:CatalogObject.XXX etc.
+
 	$objPattern = '(?:cfg:|d\dp1:)(CatalogObject|DocumentObject|ChartOfAccountsObject|ChartOfCharacteristicTypesObject|ChartOfCalculationTypesObject|ExchangePlanObject|BusinessProcessObject|TaskObject)\.([A-Za-z\u0400-\u04FF\d_]+)'
 	foreach ($m in [regex]::Matches($content, $objPattern)) {
 		$prefix = $m.Groups[1].Value
@@ -271,7 +269,7 @@ foreach ($f in $xmlFiles) {
 		$typeMap[$metaType][$name] = $true
 	}
 
-	# RecordSet types: cfg:InformationRegisterRecordSet.XXX etc.
+
 	$rsPattern = '(?:cfg:|d\dp1:)(InformationRegisterRecordSet|AccumulationRegisterRecordSet|AccountingRegisterRecordSet|CalculationRegisterRecordSet)\.([A-Za-z\u0400-\u04FF\d_]+)'
 	foreach ($m in [regex]::Matches($content, $rsPattern)) {
 		$prefix = $m.Groups[1].Value
@@ -286,7 +284,7 @@ foreach ($f in $xmlFiles) {
 		$typeMap[$metaType][$name] = $true
 	}
 
-	# Characteristic TypeSet: cfg:Characteristic.XXX
+
 	$charPattern = 'cfg:Characteristic\.([A-Za-z\u0400-\u04FF\d_]+)'
 	foreach ($m in [regex]::Matches($content, $charPattern)) {
 		$name = $m.Groups[1].Value
@@ -294,7 +292,7 @@ foreach ($f in $xmlFiles) {
 		$typeMap["ChartOfCharacteristicTypes"][$name] = $true
 	}
 
-	# DefinedType TypeSet: cfg:DefinedType.XXX
+
 	$dtPattern = 'cfg:DefinedType\.([A-Za-z\u0400-\u04FF\d_]+)'
 	foreach ($m in [regex]::Matches($content, $dtPattern)) {
 		$name = $m.Groups[1].Value
@@ -303,23 +301,23 @@ foreach ($f in $xmlFiles) {
 	}
 }
 
-# --- 1b. Scan Form.xml for register record set columns ---
-# When a form attribute has type like InformationRegisterRecordSet.XXX,
-# the form references columns via DataPath "AttrName.ColumnName".
-# We need to create matching dimensions/resources/attributes in stub registers.
 
-$registerColumns = @{}  # "RegisterType.RegisterName" -> @{ col1=$true; col2=$true }
 
-# Standard attributes that don't need explicit declaration
+
+
+
+$registerColumns = @{}
+
+
 $stdRegCols = @("LineNumber","Period","Recorder","Active","RecordType")
 
 foreach ($f in $xmlFiles) {
 	$content = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
 
-	# Find form attributes with register record set types using XmlDocument for reliability
-	$regAttrMap = @{}  # formAttrName -> "RegisterType.RegisterName"
 
-	# Only process Form.xml files (they contain <Attributes> with <Attribute> children)
+	$regAttrMap = @{}
+
+
 	if ($f.Name -eq "Form.xml" -and $content -match '<Attributes>') {
 		try {
 			$xml = New-Object System.Xml.XmlDocument
@@ -352,11 +350,11 @@ foreach ($f in $xmlFiles) {
 				}
 			}
 		} catch {
-			# XML parse failed, skip
+
 		}
 	}
 
-	# Now find DataPath references like "AttrName.ColumnName"
+
 	if ($regAttrMap.Count -gt 0) {
 		$dpPattern = '<DataPath>([A-Za-z\u0400-\u04FF\d_]+)\.([A-Za-z\u0400-\u04FF\d_]+)</DataPath>'
 		foreach ($m in [regex]::Matches($content, $dpPattern)) {
@@ -370,22 +368,22 @@ foreach ($f in $xmlFiles) {
 	}
 }
 
-# --- 1c. Общие модули целевой конфигурации, к которым обращается код ---
-# Проверка модулей (замер 8.3.24, 8.3.27) требует от общего модуля только двух вещей: чтобы он
-# существовал и был доступен в контексте вызова. Методы, их экспорт и число параметров она не
-# сверяет. Поэтому двойнику хватает имени и флагов контекста из настоящей выгрузки, тело пустое,
-# и зависимости модуля за ним не тянутся. Двойник получает только имя, которое есть в выгрузке:
-# неизвестное имя остаётся ошибкой проверки, а не угадывается.
 
-# Код без строковых литералов и комментариев: слова в них — не обращения к модулям.
+
+
+
+
+
+
+
 function Remove-BslNoise {
 	param([string]$Code)
 	$out = New-Object System.Text.StringBuilder
 	foreach ($line in ($Code -split "`r?`n")) {
-		# Продолжение многострочной строки («|ВЫБРАТЬ …»): литерал до закрывающей кавычки, после
-		# неё может идти код («|ГДЕ …"; Х = Модуль.Метод();»).
+
+
 		$l = [regex]::Replace($line, '^\s*\|(?:[^"]|"")*("|$)', '""')
-		# Литерал до закрывающей кавычки или, если строка продолжится ниже, до конца строки.
+
 		$l = [regex]::Replace($l, '"(?:[^"]|"")*("|$)', '""')
 		$ci = $l.IndexOf('//')
 		if ($ci -ge 0) { $l = $l.Substring(0, $ci) }
@@ -395,13 +393,13 @@ function Remove-BslNoise {
 }
 
 $commonModuleFlags = @('Global', 'ClientManagedApplication', 'Server', 'ExternalConnection', 'ClientOrdinaryApplication', 'ServerCall', 'Privileged')
-$commonModules = [ordered]@{}   # имя из выгрузки -> @{ флаг = 'true'|'false' }
+$commonModules = [ordered]@{}
 if ($ConfigSrc) {
 	$cmDir = Join-Path $ConfigSrc "CommonModules"
 	if (-not (Test-Path -LiteralPath $cmDir -PathType Container)) {
 		Write-Host "WARNING: в -ConfigSrc нет каталога CommonModules: $ConfigSrc" -ForegroundColor Yellow
 	} else {
-		# Идентификаторы 1С регистронезависимы — и имена модулей в коде тоже.
+
 		$known = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
 		foreach ($f in (Get-ChildItem -LiteralPath $cmDir -Filter "*.xml" -File)) { $known[$f.BaseName] = $f.FullName }
 		$used = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -428,16 +426,16 @@ if ($ConfigSrc) {
 }
 
 $hasRefTypes = $typeMap.Count -gt 0
-# Конфигурация нужна и тогда, когда ссылочных типов нет: в неё кладётся сам объект.
+
 $embedRequested = -not [string]::IsNullOrWhiteSpace($EmbedSourceFile)
 $needCfg = $hasRefTypes -or $embedRequested -or $commonModules.Count -gt 0
 
-# --- 2. Determine TempBasePath ---
+
 if (-not $TempBasePath) {
 	$TempBasePath = Join-Path ([IO.Path]::GetTempPath()) "epf_stub_db_$(Get-Random)"
 }
 
-# --- 3. If registers need a registrator, add stub document ---
+
 $registratorTypes = @("AccumulationRegister","AccountingRegister","CalculationRegister")
 $needsRegistrator = $false
 foreach ($rt in $registratorTypes) {
@@ -451,33 +449,33 @@ if ($needsRegistrator) {
 	$typeMap["Document"]["ЗаглушкаРегистратора"] = $true
 }
 
-# --- Внедрение проверяемого объекта в конфигурацию-заглушку ---
-# Платформа не умеет проверять внешнюю обработку: /LoadExternalDataProcessorOrReportFromFiles
-# только упаковывает XML и модули не компилирует. Зато она проверяет объект КОНФИГУРАЦИИ, а
-# внешняя обработка отличается от него немногим (замер 8.3.24): корневым тегом, именем
-# порождаемого объектного типа и отсутствием типа менеджера. Правим ровно эти точки и переносим
-# остальное как есть — под проверку попадает всё, что написал автор, включая реквизиты, формы и
-# макеты, а формат может расти без правок здесь.
-#
-# Подстановка типа делается ТОЛЬКО в .xml (это DefaultForm и основной реквизит формы); в .bsl
-# такой же текст был бы кодом, и трогать его нельзя.
+
+
+
+
+
+
+
+
+
+
 function Convert-RefTags {
 	param([string]$Text, [string]$ExtTag, [string]$CfgTag)
 
-	# Только префикс вида объекта в начале квалифицированного имени. Глобальная замена подстроки
-	# резала бы и имя самого объекта, если оно оканчивается так же (ПриёмкаExternalReport), —
-	# ссылка расходилась с именем, и заглушка не грузилась. [regex]::Replace, а не -replace:
-	# оператор регистронезависим, а теги 1С регистрозависимы.
+
+
+
+
 	return [regex]::Replace($Text, "(?<![\w.])$ExtTag(Object)?\.", ($CfgTag + '$1.'))
 }
 
 function Add-SourceObjectToConfig {
 	param([string]$SourceXml, [string]$CfgDir)
 
-	# Копия объекта живёт в конфигурации базы, а следом в ту же базу грузится исходник как ВНЕШНЯЯ
-	# обработка. С одинаковыми идентификаторами платформа путает их и через раз отвечает «Исключение
-	# XDTO при чтении файла» на исправном исходнике — поэтому у копии все GUID свои, но согласованные
-	# между её файлами (ссылки внутри объекта идут по идентификатору).
+
+
+
+
 	$guidMap = @{}
 	$reGuid = [regex]'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 	$reissue = {
@@ -502,8 +500,8 @@ function Add-SourceObjectToConfig {
 	$conv = $conv.Replace("<$extTag ", "<$cfgTag ").Replace("<$extTag>", "<$cfgTag>").Replace("</$extTag>", "</$cfgTag>")
 	$conv = Convert-RefTags $conv $extTag $cfgTag
 
-	# Тип менеджера у внешней обработки не объявлен, а объекту конфигурации он обязателен:
-	# без него платформа отвечает «отсутствует один или более типов объекта».
+
+
 	$mgr = "`t`t`t<xr:GeneratedType name=`"${cfgTag}Manager.$name`" category=`"Manager`">`r`n" +
 	       "`t`t`t`t<xr:TypeId>$([guid]::NewGuid().ToString())</xr:TypeId>`r`n" +
 	       "`t`t`t`t<xr:ValueId>$([guid]::NewGuid().ToString())</xr:ValueId>`r`n" +
@@ -523,12 +521,12 @@ function Add-SourceObjectToConfig {
 	$encBom = New-Object System.Text.UTF8Encoding($true)
 	[IO.File]::WriteAllText((Join-Path $objDir "$name.xml"), $conv, $encBom)
 
-	# Содержимое объекта — как есть; в XML та же подстановка типа, .bsl копируются байт в байт.
+
 	$srcContent = Join-Path (Split-Path $SourceXml -Parent) $name
 	if (Test-Path $srcContent) {
-		# Длину префикса берём у РАЗРЕШЁННОГО пути, а не у переданной строки: путь может
-		# прийти с коротким именем (C:\Users\NSHIRO~1\…), а Get-ChildItem отдаёт полное — тогда
-		# отрезание по длине исходной строки оставляет в относительном пути чужие символы.
+
+
+
 		$srcRoot = (Get-Item -LiteralPath $srcContent).FullName.TrimEnd('\', '/')
 		$dstContent = Join-Path $objDir $name
 		foreach ($f in (Get-ChildItem -LiteralPath $srcRoot -Recurse -File)) {
@@ -549,7 +547,7 @@ function Add-SourceObjectToConfig {
 	return @{ Tag = $cfgTag; Name = $name }
 }
 
-# --- 4. Generate configuration XML ---
+
 
 if ($needCfg) {
 	$enc = New-Object System.Text.UTF8Encoding($true)
@@ -565,26 +563,26 @@ if ($needCfg) {
 		}
 	}
 
-	# Заглушке нужна САМАЯ НИЗКАЯ работающая версия, а не версия исходников: ограничение платформы
-	# одностороннее — она читает формат не новее себя. Отсюда min(версия исходников, 2.17): на 2.17+
-	# заглушка остаётся 2.17 (как было), а под исходники 2.13-2.16 опускается до их версии, иначе
-	# конфигурация не загрузится платформой, которая эти исходники и выгрузила («Неизвестная версия
-	# формата 2.17 загружаемого файла», замерено на 8.3.20).
-	#
+
+
+
+
+
+
 	$srcVersion = if ($srcRootVersion) { $srcRootVersion } elseif ($srcAnyVersion) { $srcAnyVersion } else { "2.17" }
 	$srcRank = Get-FormatRank $srcVersion
 	$stubFormatVersion = if ($srcRank -gt 0 -and $srcRank -lt (Get-FormatRank "2.17")) { $srcVersion } else { "2.17" }
-	# Режим совместимости заглушки — по той же логике. Платформа отказывается работать с
-	# конфигурацией, чей режим выше её самой («Для работы с конфигурацией необходима версия
-	# платформы не меньше, чем 8.3.24»), и тогда объекты заглушки в базу не попадают: загрузка
-	# рапортует успех, а сборка падает на «Неизвестное имя типа». Ступени — лестница версий
-	# формата из docs/1c-configuration-spec.md.
+
+
+
+
+
 	$compatByFormat = @{ "2.13" = "Version8_3_20"; "2.14" = "Version8_3_21"; "2.15" = "Version8_3_22"; "2.16" = "Version8_3_23" }
 	$stubCompatMode = if ($compatByFormat.ContainsKey($stubFormatVersion)) { $compatByFormat[$stubFormatVersion] } else { "Version8_3_24" }
 
 	$ns = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="' + $stubFormatVersion + '"'
 
-	# GeneratedType definitions per metadata type
+
 	$gtDefs = @{
 		"Catalog" = @(
 			@{p="CatalogObject";c="Object"},@{p="CatalogRef";c="Ref"},@{p="CatalogSelection";c="Selection"},
@@ -648,7 +646,7 @@ if ($needCfg) {
 		)
 	}
 
-	# Metadata type -> XML tag and directory
+
 	$metaInfo = @{
 		"Catalog"                      = @{tag="Catalog";dir="Catalogs"}
 		"Document"                     = @{tag="Document";dir="Documents"}
@@ -666,7 +664,7 @@ if ($needCfg) {
 		"DefinedType"                  = @{tag="DefinedType";dir="DefinedTypes"}
 	}
 
-	# StandardAttribute boilerplate
+
 	$stdAttrXml = @'
 				<xr:LinkByType/>
 				<xr:FillChecking>DontCheck</xr:FillChecking>
@@ -724,7 +722,7 @@ if ($needCfg) {
 		return $sb.ToString()
 	}
 
-	# --- 4a. Configuration.xml ---
+
 	$uuidCfg = [guid]::NewGuid().ToString()
 	$uuidLang = [guid]::NewGuid().ToString()
 
@@ -745,7 +743,7 @@ if ($needCfg) {
 		$coXml += "`r`n`t`t`t<xr:ContainedObject>`r`n`t`t`t`t<xr:ClassId>$($classIds[$i])</xr:ClassId>`r`n`t`t`t`t<xr:ObjectId>$($coIds[$i])</xr:ObjectId>`r`n`t`t`t</xr:ContainedObject>"
 	}
 
-	# ChildObjects entries
+
 	$childXml = "`r`n`t`t`t<Language>Русский</Language>"
 	foreach ($cmName in $commonModules.Keys) { $childXml += "`r`n`t`t`t<CommonModule>$cmName</CommonModule>" }
 	foreach ($metaType in $typeMap.Keys) {
@@ -830,7 +828,7 @@ if ($needCfg) {
 
 	[System.IO.File]::WriteAllText((Join-Path $cfgDir "Configuration.xml"), $cfgXml, $enc)
 
-	# --- 4b. Language ---
+
 	$langDir = Join-Path $cfgDir "Languages"
 	New-Item -ItemType Directory -Path $langDir -Force | Out-Null
 
@@ -854,7 +852,7 @@ if ($needCfg) {
 "@
 	[System.IO.File]::WriteAllText((Join-Path $langDir "Русский.xml"), $langXml, $enc)
 
-	# --- 4b'. Common modules: пустые двойники с флагами контекста из выгрузки ---
+
 	if ($commonModules.Count -gt 0) {
 		$cmOutDir = Join-Path $cfgDir "CommonModules"
 		New-Item -ItemType Directory -Path $cmOutDir -Force | Out-Null
@@ -882,7 +880,7 @@ if ($needCfg) {
 		}
 	}
 
-	# --- 4c. Metadata object stubs ---
+
 	foreach ($metaType in $typeMap.Keys) {
 		if (-not $metaInfo.ContainsKey($metaType)) { continue }
 		$info = $metaInfo[$metaType]
@@ -892,7 +890,7 @@ if ($needCfg) {
 		foreach ($objName in $typeMap[$metaType].Keys) {
 			$uuid = [guid]::NewGuid().ToString()
 
-			# InternalInfo with GeneratedTypes
+
 			$internalXml = ""
 			$gts = $gtDefs[$metaType]
 			if ($gts) {
@@ -912,7 +910,7 @@ if ($needCfg) {
 				$internalXml += "`r`n`t`t</InternalInfo>"
 			}
 
-			# Properties + ChildObjects depending on type
+
 			$propsXml = ""
 			$childObjXml = ""
 
@@ -978,7 +976,7 @@ $stdAttrs			<Characteristics/>
 				"Document" {
 					$stdAttrs = Build-StdAttrs "Document"
 					$regRecordsXml = "<RegisterRecords/>"
-					# If this is the stub registrator, set register records
+
 					if ($objName -eq "ЗаглушкаРегистратора") {
 						$rrLines = @()
 						foreach ($rt in $registratorTypes) {
@@ -1469,14 +1467,14 @@ $stdAttrs			<Characteristics/>
 		if ($metaType -eq "DefinedType") {
 			$childObjLine = ""
 		} elseif ($metaType -eq "InformationRegister") {
-			# Check if we have actual column names from form scanning
+
 			$regKey = "InformationRegister.$objName"
 			$cols = if ($registerColumns.ContainsKey($regKey) -and $registerColumns[$regKey].Count -gt 0) {
 				$registerColumns[$regKey].Keys
 			} else {
 				@("Заглушка")
 			}
-			# First column as Dimension (for MainFilter), rest as Attributes (no index pressure)
+
 			$dimXmlParts = @()
 			$isFirst = $true
 			foreach ($colName in $cols) {
@@ -1569,7 +1567,7 @@ $stdAttrs			<Characteristics/>
 			}
 			$childObjLine = "`r`n`t`t<ChildObjects>`r`n$($dimXmlParts -join "`r`n")`r`n`t`t</ChildObjects>"
 		} elseif ($metaType -in @("AccumulationRegister","AccountingRegister","CalculationRegister")) {
-			# Check if we have actual column names from form scanning
+
 			$regKey = "$metaType.$objName"
 			$cols = if ($registerColumns.ContainsKey($regKey) -and $registerColumns[$regKey].Count -gt 0) {
 				$registerColumns[$regKey].Keys
@@ -1577,7 +1575,7 @@ $stdAttrs			<Characteristics/>
 				@()
 			}
 			$childParts = @()
-			# AccumulationRegister requires at least one Resource
+
 			$stubResUuid = [guid]::NewGuid().ToString()
 			$childParts += @"
 			<Resource uuid="$stubResUuid">
@@ -1616,7 +1614,7 @@ $stdAttrs			<Characteristics/>
 				</Properties>
 			</Resource>
 "@
-			# Add all form-referenced columns as Dimensions (short strings to avoid index overflow)
+
 			foreach ($colName in $cols) {
 				$dimUuid = [guid]::NewGuid().ToString()
 				$childParts += @"
@@ -1677,11 +1675,11 @@ $propsXml		</Properties>$childObjLine
 	}
 }
 
-# --- 5a. Stub via ibcmd (one call: create [--import --apply]) ---
+
 function ConvertFrom-PlatformBytes {
-    # ibcmd writes UTF-8 (checked on 8.3.24, 8.3.27, 8.5), a crashing 1cv8 may still emit
-    # OEM text. Decode strictly as UTF-8 and fall back to cp866 on invalid bytes — guessing
-    # one of them outright mangles Cyrillic.
+
+
+
     param([byte[]]$Bytes)
     if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
     try {
@@ -1693,15 +1691,15 @@ function ConvertFrom-PlatformBytes {
 }
 
 function Invoke-PlatformProcess {
-    # Run the platform non-interactively and capture its console output. A closed stdin pipe
-    # (EOF) makes an auth prompt fast-fail instead of hanging; capturing keeps the child's
-    # text out of our stream until we print it labelled (and out of the wrong encoding).
-    # Returns @{ Output; ExitCode }.
-    #
-    # Quoting differs by engine, so the caller says which it built:
-    #   ibcmd    — tokens are bare (--db-path=C:\a b), the whole token gets quoted here;
-    #   1cv8     — -PreQuoted: the caller already put quotes inside the token (File="C:\a b"),
-    #              which is where 1C's own parser expects them; quoting again breaks the value.
+
+
+
+
+
+
+
+
+
     param([string]$Exe, [string[]]$ProcArgs, [switch]$PreQuoted)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -1717,8 +1715,8 @@ function Invoke-PlatformProcess {
     $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
-    # stderr is drained in parallel: reading the streams one after another deadlocks
-    # as soon as the other one fills its pipe buffer.
+
+
     $errMs = New-Object System.IO.MemoryStream
     $errTask = $p.StandardError.BaseStream.CopyToAsync($errMs)
     $outMs = New-Object System.IO.MemoryStream
@@ -1732,8 +1730,8 @@ function Invoke-PlatformProcess {
 }
 
 function Write-PlatformOutput {
-    # Print what the platform wrote to the console as its own labelled block. Silence stays
-    # silent: in batch mode 1cv8 reports through /Out and prints nothing here.
+
+
     param([string]$Text)
     if (-not $Text) { return }
     $t = $Text.TrimEnd()
@@ -1750,12 +1748,12 @@ function Write-PlatformOutput {
 
 $stubEngine = if ((Split-Path $V8Path -Leaf) -match '^ibcmd') { "ibcmd" } else { "1cv8" }
 
-# --- Resolve additional arguments for the selected engine ---
+
 $argHints = @{ '/F' = '-TempBasePath'; '--db-path' = '-TempBasePath' }
 $extraArgs = @(Resolve-ExtraArgs $stubEngine $AdditionalV8Arguments $AdditionalIbcmdArguments $argHints)
 
 function Format-ArgToken {
-	# Start-Process takes these argument lists as one string, so quote each token that needs it.
+
 	param([string]$Token)
 	if ($Token -match '[\s"]') { return ' "' + ($Token -replace '"', '\"') + '"' }
 	return " $Token"
@@ -1784,7 +1782,7 @@ if ($stubEngine -eq "ibcmd") {
 	exit 0
 }
 
-# --- 5. Create infobase ---
+
 Write-Host "Creating infobase: $TempBasePath"
 $createArgs = "CREATEINFOBASE File=`"$TempBasePath`" /DisableStartupDialogs" + $extraArgString
 $proc = Invoke-PlatformProcess $V8Path @($createArgs) -PreQuoted
@@ -1794,10 +1792,10 @@ if ($proc.ExitCode -ne 0) {
 	exit 1
 }
 
-# --- 6. Load config and update DB if there is one ---
+
 if ($needCfg) {
 	$cfgDir = Join-Path $TempBasePath "cfg"
-	# LoadConfigFromFiles
+
 	Write-Host "Loading configuration from files..."
 	$loadLog = Join-Path $TempBasePath "load_log.txt"
 	$loadArgs = "DESIGNER /F`"$TempBasePath`" /LoadConfigFromFiles `"$cfgDir`" /Out `"$loadLog`" /DisableStartupDialogs" + $extraArgString
@@ -1809,7 +1807,7 @@ if ($needCfg) {
 		exit 1
 	}
 
-	# UpdateDBCfg
+
 	Write-Host "Updating database configuration..."
 	$updateLog = Join-Path $TempBasePath "update_log.txt"
 	$updateArgs = "DESIGNER /F`"$TempBasePath`" /UpdateDBCfg /Out `"$updateLog`" /DisableStartupDialogs" + $extraArgString
@@ -1821,10 +1819,10 @@ if ($needCfg) {
 		exit 1
 	}
 
-	# Cleanup cfg dir
+
 	Remove-Item -Path $cfgDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# --- 7. Output base path ---
+
 Write-Host "[OK] Stub database created: $TempBasePath"
 Write-Host $TempBasePath

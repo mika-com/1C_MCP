@@ -1,33 +1,7 @@
-﻿# db-cfe-admin v1.2 — Configuration extensions in a 1C infobase: list, check, properties, delete
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# NB: *nix-раскладку платформы (/opt/1cv8/<ver>/1cv8, без .exe) знает только .py-порт — PS на *nix не исполняется.
-<#
-.SYNOPSIS
-    Расширения конфигурации в информационной базе 1С
-
-.DESCRIPTION
-    list — что за расширения в базе и в каком они состоянии
-    check — применимость и синтаксический контроль
-    set-properties — активность, безопасный режим, защита от опасных действий и прочие свойства
-    delete — удаление расширения из базы
-
-.PARAMETER Command
-    list | check | set-properties | delete
-
-.EXAMPLE
-    .\db-cfe-admin.ps1 -Command list -InfoBasePath "C:\Bases\MyDB"
-
-.EXAMPLE
-    .\db-cfe-admin.ps1 -Command check -InfoBasePath "C:\Bases\MyDB" -Name "МоёРасширение"
-
-.EXAMPLE
-    .\db-cfe-admin.ps1 -Command set-properties -InfoBasePath "C:\Bases\MyDB" -Name "МоёРасширение" -SafeMode "-"
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
-    # Не Mandatory: обязательный параметр PowerShell запрашивает интерактивно, а в пакетном
-    # запуске это зависание. Пустое значение проверяем сами.
+
+
     [Parameter(Mandatory=$false)]
     [string]$Command,
 
@@ -61,9 +35,9 @@ param(
     [Parameter(Mandatory=$false)]
     [string]$Context,
 
-    # Тристабильные флаги: on включить, off выключить, не указан — не трогать.
-    # Значение "-" через powershell.exe -File парсер съедает молча (проверено), поэтому
-    # каноническая форма словесная; "+"/"-" принимаются, но в инструкции не значатся.
+
+
+
     [Parameter(Mandatory=$false)]
     [ValidateSet("on", "off", "yes", "no", "+", "-")]
     [string]$SafeMode,
@@ -102,7 +76,7 @@ param(
     [Parameter(Mandatory=$false)]
     [string[]]$AdditionalIbcmdArguments = @()
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -110,22 +84,22 @@ try {
 	$OutputEncoding = $utf8
 } catch {}
 
-# Необработанная ошибка (напр. привязка параметра) внутри try/finally без catch завершала
-# скрипт с кодом 0 — ложный успех без запуска платформы. Любая такая ошибка — код 1.
-# py-порт: необработанное исключение и так даёт код 1.
+
+
+
 trap { Write-Host "Error: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Red; exit 1 }
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# Общий блок группы db-*: реквизиты хранилища, дополнительные аргументы, запуск платформы.
-# Копии держит одинаковыми tests/skills/check-inline-drift.mjs — правку вносить в навык-эталон.
+
+
 $Extension = $Name
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.ps1 (сопоставление по configSrc).
+
+
+
+
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 20 -and $d; $i++) {
@@ -148,7 +122,7 @@ function Test-SamePath {
 }
 
 function Find-ProjectDatabase {
-    # Запись базы в реестре, соответствующая переданному соединению. $null, если не найдена.
+
     $pf = Find-V8Project (Get-Location).Path
     if (-not $pf) { return $null }
     try { $proj = Get-Content $pf -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
@@ -163,8 +137,8 @@ function Find-ProjectDatabase {
     return $null
 }
 
-# OpenCode: пользователь и пароль — из .v8-project.json или V8_DB_USER / V8_DB_PASSWORD,
-# если их не передали в командной строке. Явные -UserName/-Password сильнее. Значение пароля не печатаем.
+
+
 if (-not $UserName -or -not $Password) {
     $dbRecCred = Find-ProjectDatabase
     $credFrom = @()
@@ -181,13 +155,13 @@ if (-not $UserName -or -not $Password) {
 
 
 function Resolve-RepositorySettings {
-    # Возвращает @{ Path; User; Password; FromRegistry }. Явные -Repository* всегда сильнее реестра.
+
     $dbRec = Find-ProjectDatabase
     $rec = $null
     if ($dbRec) {
         if ($Extension) {
-            # У расширения СВОЁ хранилище со своим путём (проверено): выбирается парой
-            # /ConfigurationRepositoryF"<путь расширения>" + -Extension "<Имя>".
+
+
             if ($dbRec.extensions) {
                 foreach ($ext in $dbRec.extensions) {
                     if ($ext.name -and $ext.name.Equals($Extension, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -202,7 +176,7 @@ function Resolve-RepositorySettings {
     }
     $path = if ($RepositoryPath) { $RepositoryPath } elseif ($rec -and $rec.path) { [string]$rec.path } else { $null }
     $user = if ($RepositoryUser) { $RepositoryUser } elseif ($rec -and $rec.user) { [string]$rec.user } else { $null }
-    # Пустой пароль = отсутствующий: 1С требует опускать ключ целиком, а не передавать пустое значение.
+
     $pwd  = if ($RepositoryPassword) { $RepositoryPassword } elseif ($rec -and $rec.password) { [string]$rec.password } else { $null }
     return @{
         Path         = if ($path) { $path.Trim().Trim('"') } else { $null }
@@ -214,7 +188,7 @@ function Resolve-RepositorySettings {
 }
 
 function Get-RepositoryArgs {
-    # Ключи доступа к хранилищу. Форма — кавычки ВНУТРИ токена, как у /N и /P.
+
     param([hashtable]$Repo)
     $a = @()
     if (-not $Repo -or -not $Repo.Path) { return $a }
@@ -225,17 +199,17 @@ function Get-RepositoryArgs {
 }
 
 function Protect-Secrets {
-    # Redact literal secret values from a display string (String.Replace is literal, not regex).
+
     param([string]$Text, [string[]]$Secrets)
     foreach ($s in $Secrets) { if ($s) { $Text = $Text.Replace($s, '***') } }
     return $Text
 }
 
 function Get-ExitAnnotation {
-    # Annotate an abnormal process exit code so a crash isn't reported as a bare number.
-    # A batch DESIGNER that crashes (e.g. missing license) may leave the infobase locked or
-    # half-updated — surface that instead of a plain code. (Windows exception codes only;
-    # POSIX signals are handled in the .py port.)
+
+
+
+
     param([int]$Code)
     $win = @{
         -1073741819 = "0xC0000005 (access violation)"
@@ -248,7 +222,7 @@ function Get-ExitAnnotation {
     return ""
 }
 
-# --- Additional platform arguments ---
+
 $script:V8OwnedKeys = @(
     'DESIGNER', 'ENTERPRISE', 'CREATEINFOBASE', 'CONFIG',
     '/F', '/S', '/N', '/P', '/Out', '/DisableStartupDialogs',
@@ -257,11 +231,11 @@ $script:V8OwnedKeys = @(
     '/DumpConfigToFiles', '/LoadConfigFromFiles', '/UpdateDBCfg',
     '/DumpExternalDataProcessorOrReportToFiles', '/LoadExternalDataProcessorOrReportFromFiles'
 )
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 $script:V8BatchKeys = @(
     '/CheckConfig', '/CheckModules', '/CheckCanApplyConfigurationExtensions',
     '/DumpDBCfgList', '/DeleteCfg', '/UpdateCfg', '/CompareCfg', '/MergeCfg',
@@ -277,9 +251,9 @@ $script:V8SecretKeys = @('/P', '/UC', '/WSP', '/AWSP', '/ConfigurationRepository
 $script:IbcmdSecretKeys = @('--password', '--token', '--db-pwd')
 
 function Test-ArgKeyMatch {
-    # A token matches a key when it equals the key, or starts with it and the next
-    # character is not a letter — catches glued /N"user" and --password=x, while
-    # keeping /ClearCache distinct from /C.
+
+
+
     param([string]$Token, [string]$Key)
     if ($Token.Length -lt $Key.Length) { return $false }
     if (-not $Token.Substring(0, $Key.Length).Equals($Key, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -288,7 +262,7 @@ function Test-ArgKeyMatch {
 }
 
 function Get-ProjectExtraArgs {
-    # v8args / ibcmdargs from .v8-project.json — same upward walk as v8path.
+
     param([string]$Name)
     $dir = (Get-Location).Path
     while ($dir) {
@@ -308,8 +282,8 @@ function Get-ProjectExtraArgs {
 }
 
 function Assert-ExtraArgs {
-    # The platform accepts only one batch operation, and a duplicate connection or
-    # output key fails with an opaque 1C error — reject what the skill owns itself.
+
+
     param([string[]]$ExtraArgs, [string]$Engine, [hashtable]$Hints)
     $paramName = if ($Engine -eq 'ibcmd') { '-AdditionalIbcmdArguments' } else { '-AdditionalV8Arguments' }
     $owned = if ($Engine -eq 'ibcmd') { $script:IbcmdOwnedKeys } else { $script:V8OwnedKeys }
@@ -338,14 +312,14 @@ function Assert-ExtraArgs {
 }
 
 function Resolve-ExtraArgs {
-    # Pick the argument list for the selected engine and validate it. An explicitly passed
-    # parameter for the other engine is an error; the same keys coming from .v8-project.json
-    # simply do not apply — a project may describe both engines.
+
+
+
     param([string]$Engine, [string[]]$V8Extra, [string[]]$IbcmdExtra, [hashtable]$Hints)
-    # powershell.exe -File — how skills are invoked — cannot bind an array parameter:
-    # space-separated values spill into positional ones, a comma-joined list arrives as a
-    # single token. So accept the repo's list convention (comma-separated) and split here;
-    # a native array call keeps working. A value containing a comma is not supported.
+
+
+
+
     $V8Extra = @($V8Extra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     $IbcmdExtra = @($IbcmdExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     if ($Engine -eq 'ibcmd' -and $V8Extra.Count -gt 0) {
@@ -362,15 +336,15 @@ function Resolve-ExtraArgs {
         $extra = @(Get-ProjectExtraArgs 'v8args') + @($V8Extra)
     }
     if ($extra.Count -gt 0) { Assert-ExtraArgs $extra $Engine $Hints }
-    # Plain return, no comma trick: the caller re-collects with @(...), and ,@() there
-    # would nest the array — the tokens would then be glued into one argument.
+
+
     return $extra
 }
 
 function Format-ArgsForDisplay {
-    # Redact values of secret-prone keys in glued, =-joined and separate forms.
-    # Matching here is a plain prefix (no letter rule): over-masking costs nothing,
-    # a leaked password does.
+
+
+
     param([string[]]$ArgList, [string]$Engine)
     $keys = if ($Engine -eq 'ibcmd') { $script:IbcmdSecretKeys } else { $script:V8SecretKeys }
     $res = @()
@@ -390,10 +364,10 @@ function Format-ArgsForDisplay {
 }
 
 function ConvertTo-CleanPath {
-    # Forgive what is unambiguous in a path the caller passed: surrounding whitespace,
-    # surrounding quotes that survived shell parsing, a trailing separator. A quote left
-    # inside afterwards cannot be part of a real path — reject it by name instead of letting
-    # 1C answer with its opaque "Неверные или отсутствующие параметры соединения".
+
+
+
+
     param([string]$Value, [string]$ParamName)
     if (-not $Value) { return $Value }
     $v = $Value.Trim()
@@ -412,8 +386,8 @@ $V8Path = ConvertTo-CleanPath $V8Path '-V8Path'
 $InfoBasePath = ConvertTo-CleanPath $InfoBasePath '-InfoBasePath'
 
 function Assert-InfoBaseExists {
-    # These skills work on a ready infobase. Saying so up front beats the platform's
-    # "Неверные или отсутствующие параметры соединения" after a launch.
+
+
     param([string]$Path)
     if (-not $Path) { return }
     if (-not (Test-Path (Join-Path $Path "1Cv8.1CD"))) {
@@ -424,10 +398,10 @@ function Assert-InfoBaseExists {
 
 Assert-InfoBaseExists $InfoBasePath
 
-# --- Resolve V8Path ---
+
 function Find-ProjectV8Path {
-    # v8path записи базы сильнее корневого: в одном проекте базы живут на разных версиях
-    # платформы, а версию формата выгрузки задаёт та платформа, которая выгружает.
+
+
     $dbRec = Find-ProjectDatabase
     if ($dbRec -and $dbRec.v8path) { return [string]$dbRec.v8path }
     $dir = (Get-Location).Path
@@ -471,11 +445,11 @@ if (-not (Test-Path $V8Path)) {
     exit 1
 }
 
-# --- Detect engine (ibcmd vs 1cv8) by exe name ---
+
 function ConvertFrom-PlatformBytes {
-    # ibcmd writes UTF-8 (checked on 8.3.24, 8.3.27, 8.5), a crashing 1cv8 may still emit
-    # OEM text. Decode strictly as UTF-8 and fall back to cp866 on invalid bytes — guessing
-    # one of them outright mangles Cyrillic.
+
+
+
     param([byte[]]$Bytes)
     if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
     try {
@@ -487,15 +461,15 @@ function ConvertFrom-PlatformBytes {
 }
 
 function Invoke-PlatformProcess {
-    # Run the platform non-interactively and capture its console output. A closed stdin pipe
-    # (EOF) makes an auth prompt fast-fail instead of hanging; capturing keeps the child's
-    # text out of our stream until we print it labelled (and out of the wrong encoding).
-    # Returns @{ Output; ExitCode }.
-    #
-    # Quoting differs by engine, so the caller says which it built:
-    #   ibcmd    — tokens are bare (--db-path=C:\a b), the whole token gets quoted here;
-    #   1cv8     — -PreQuoted: the caller already put quotes inside the token (File="C:\a b"),
-    #              which is where 1C's own parser expects them; quoting again breaks the value.
+
+
+
+
+
+
+
+
+
     param([string]$Exe, [string[]]$ProcArgs, [switch]$PreQuoted)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -511,8 +485,8 @@ function Invoke-PlatformProcess {
     $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
-    # stderr is drained in parallel: reading the streams one after another deadlocks
-    # as soon as the other one fills its pipe buffer.
+
+
     $errMs = New-Object System.IO.MemoryStream
     $errTask = $p.StandardError.BaseStream.CopyToAsync($errMs)
     $outMs = New-Object System.IO.MemoryStream
@@ -526,8 +500,8 @@ function Invoke-PlatformProcess {
 }
 
 function Write-PlatformOutput {
-    # Print what the platform wrote to the console as its own labelled block. Silence stays
-    # silent: in batch mode 1cv8 reports through /Out and prints nothing here.
+
+
     param([string]$Text)
     if (-not $Text) { return }
     $t = $Text.TrimEnd()
@@ -541,11 +515,11 @@ function Write-PlatformOutput {
     Write-Host "--- End ---"
 }
 
-# --- Утилиты платформы: нужны обе, выбор по команде ---
-# -V8Path указывает на каталог bin либо на любой из двух исполняемых файлов; второй берётся соседом.
+
+
 $binDir = Split-Path $V8Path -Parent
 $exeLeaf = Split-Path $V8Path -Leaf
-# Расширение файла сохраняем: на Windows это .exe, на *nix его нет, в тестах — .cmd/.sh.
+
 $exeSuffix = [System.IO.Path]::GetExtension($V8Path)
 if ($exeLeaf -match '^ibcmd') {
     $ibcmdExe = $V8Path
@@ -557,7 +531,7 @@ if ($exeLeaf -match '^ibcmd') {
 $hasV8 = Test-Path $v8Exe
 $hasIbcmd = Test-Path $ibcmdExe
 
-# --- Разбор и проверка команды ---
+
 $knownCommands = @('list', 'check', 'set-properties', 'delete')
 $cmd = if ($Command) { $Command.Trim().ToLower() } else { '' }
 if (-not $cmd) {
@@ -569,8 +543,8 @@ if ($knownCommands -notcontains $cmd) {
     exit 1
 }
 
-# Пустое имя платформа трактует разрушительно: /DeleteCfg -Extension "" удаляет первое расширение
-# из списка и рапортует успех. Поэтому пустое значение не доходит до платформы ни в одной команде.
+
+
 if ($PSBoundParameters.ContainsKey('Name') -and [string]::IsNullOrWhiteSpace($Name)) {
     Write-Host "Error: -Name is empty; omit it to address all extensions, or pass a name" -ForegroundColor Red
     exit 1
@@ -597,7 +571,7 @@ if ($cmd -eq 'set-properties' -and -not $hasName) {
     exit 1
 }
 
-# --- Проверки (-Checks) и контексты (-Context) ---
+
 $knownChecks = @('apply', 'modules', 'config')
 $checkList = @()
 if ($Checks) {
@@ -632,7 +606,7 @@ if ($Context -and $checkList.Count -gt 0 -and $checkList -notcontains 'modules')
 }
 if ($contextList.Count -eq 0) { $contextList = @('ThinClient', 'Server') }
 
-# --- Свойства для set-properties ---
+
 $script:propRu = @{
     'safe-mode' = 'безопасный режим'
     'active' = 'активно'
@@ -667,13 +641,13 @@ if ($cmd -eq 'set-properties' -and $propFlags.Count -eq 0) {
     exit 1
 }
 
-# --- Соединение ---
+
 if (-not $InfoBasePath -and (-not $InfoBaseServer -or -not $InfoBaseRef)) {
     Write-Host "Error: specify -InfoBasePath or -InfoBaseServer + -InfoBaseRef" -ForegroundColor Red
     exit 1
 }
 
-# --- Дополнительные аргументы: у каждой утилиты свои ---
+
 $argHints = @{ '/F' = '-InfoBasePath'; '/S' = '-InfoBaseServer + -InfoBaseRef'; '/N' = '-UserName'; '/P' = '-Password'; '--db-path' = '-InfoBasePath'; '--user' = '-UserName'; '--password' = '-Password' }
 $v8Extra = @(Resolve-ExtraArgs '1cv8' $AdditionalV8Arguments @() $argHints)
 $ibExtra = @(Resolve-ExtraArgs 'ibcmd' @() $AdditionalIbcmdArguments $argHints)
@@ -685,7 +659,7 @@ if ($AdditionalIbcmdArguments.Count -gt 0 -and @('check', 'delete') -contains $c
 $script:repoSettings = Resolve-RepositorySettings
 $baseLabel = if ($InfoBasePath) { $InfoBasePath } else { "$InfoBaseServer/$InfoBaseRef" }
 
-# --- Запуск Конфигуратора: соединение, реквизиты хранилища и /Out навык держит сам ---
+
 function Invoke-Designer {
     param([string[]]$OpArgs)
     if (-not $hasV8) {
@@ -703,7 +677,7 @@ function Invoke-Designer {
         }
         if ($UserName) { $arguments += "/N`"$UserName`"" }
         if ($Password) { $arguments += "/P`"$Password`"" }
-        # База под хранилищем не примет НИ ОДНОЙ операции конфигуратора без этих реквизитов.
+
         $arguments += Get-RepositoryArgs $script:repoSettings
         $arguments += $OpArgs
         $outFile = Join-Path $tempDir "out.txt"
@@ -740,7 +714,7 @@ function Invoke-Ibcmd {
 }
 
 function Write-PlatformFailure {
-    # Единый разбор неуспеха: что запускали, чем ответила платформа.
+
     param($Result, [string]$What)
     Write-Host "Error: $What (code: $($Result.ExitCode))$(Get-ExitAnnotation $Result.ExitCode)" -ForegroundColor Red
     if ($Result.Log) {
@@ -751,7 +725,7 @@ function Write-PlatformFailure {
     Write-PlatformOutput $Result.Output
 }
 
-# --- Свойства расширений: только ibcmd, и только для файловой базы ---
+
 function Get-PropertiesUnavailableReason {
     if (-not $InfoBasePath) { return "свойства читает ibcmd, а он подключается к файловой базе (--db-path)" }
     if (-not $hasIbcmd) { return "рядом с 1cv8 нет ibcmd ($ibcmdExe) - эта установка платформы его не содержит" }
@@ -759,7 +733,7 @@ function Get-PropertiesUnavailableReason {
 }
 
 function ConvertFrom-IbcmdRecords {
-    # Вывод ibcmd: строки «ключ : значение», записи разделены пустой строкой.
+
     param([string]$Text)
     $records = @()
     $cur = [ordered]@{}
@@ -779,7 +753,7 @@ function ConvertFrom-IbcmdRecords {
 }
 
 function Get-ExtensionProperties {
-    # Хеш «имя расширения» -> запись свойств. Пустой, если ibcmd недоступен.
+
     if (Get-PropertiesUnavailableReason) { return @{} }
     $r = Invoke-Ibcmd @('infobase', 'config', 'extension', 'list')
     if ($r.ExitCode -ne 0) { return @{} }
@@ -791,7 +765,7 @@ function Get-ExtensionProperties {
 }
 
 function Get-ExtensionNames {
-    # Имена расширений базы - Конфигуратором, чтобы работало и без ibcmd, и на серверной базе.
+
     $r = Invoke-Designer @('/DumpDBCfgList', '-AllExtensions')
     if ($r.ExitCode -ne 0) {
         Write-PlatformFailure $r "cannot list extensions"
@@ -800,7 +774,7 @@ function Get-ExtensionNames {
     return @($r.Log -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
-# --- Человекочитаемые значения свойств ---
+
 $script:flagRu = @{ 'yes' = 'да'; 'no' = 'нет' }
 $script:scopeRu = @{ 'infobase' = 'Информационная база'; 'data-separation' = 'Область данных' }
 $script:purposeRu = @{ 'customization' = 'Адаптация'; 'add-on' = 'Дополнение'; 'patch' = 'Исправление' }
@@ -816,7 +790,7 @@ function Format-PropValue {
 }
 
 function Get-PropCell {
-    # Значение свойства для таблицы: «—», когда свойства вообще не читались.
+
     param($Record, [string]$Key)
     if (-not $Record) { return '—' }
     if ($Record[$Key]) { return (Format-PropValue $Key $Record[$Key]) }
@@ -841,9 +815,9 @@ function Write-Table {
     }
 }
 
-# ============================================================================
-# Команды
-# ============================================================================
+
+
+
 
 if ($cmd -eq 'list') {
     $names = @(Get-ExtensionNames)
@@ -879,8 +853,8 @@ if ($cmd -eq 'list') {
 }
 
 if ($cmd -eq 'check') {
-    # Список расширений заранее не запрашиваем: платформа сама отвечает «расширение не найдено»,
-    # а лишний запуск конфигуратора стоит дороже, чем разница в формулировке.
+
+
     $target = if ($hasName) { $Name } else { $null }
     if ($target) {
         Write-Host "[ПРОВЕРКА] $baseLabel · $target"
@@ -892,9 +866,9 @@ if ($cmd -eq 'check') {
     $done = 0
     $rows = @()
 
-    # Тот же вопрос платформе задаёт постусловие загрузчиков (семья Invoke-ApplyCheck в
-    # db-load-xml): там ответ нужен одной строкой предупреждения, здесь — строкой отчёта
-    # рядом с остальными проверками, поэтому запуск идёт своим Invoke-Designer.
+
+
+
     if ($checkList -contains 'apply') {
         $opArgs = @('/CheckCanApplyConfigurationExtensions')
         if ($target) { $opArgs += '-Extension', "`"$target`"" }
@@ -912,9 +886,9 @@ if ($cmd -eq 'check') {
         }
     }
 
-    # modules и config - одна и та же команда платформы с разным набором флагов, поэтому при
-    # запросе обеих делается ОДИН запуск. Без флагов контекста платформа рапортует «ошибок не
-    # обнаружено» на заведомо сломанном модуле - набор всегда явный.
+
+
+
     $wantModules = $checkList -contains 'modules'
     $wantConfig = $checkList -contains 'config'
     if ($wantModules -or $wantConfig) {
@@ -940,8 +914,8 @@ if ($cmd -eq 'check') {
         }
     }
 
-    # Сообщения платформы печатаются построчно под своей проверкой: они называют расширение и
-    # место ошибки, и при нескольких расширениях склейка в одну строку нечитаема.
+
+
     $w = 0
     foreach ($row in $rows) { if ($row.Label.Length -gt $w) { $w = $row.Label.Length } }
     foreach ($row in $rows) {
@@ -977,7 +951,7 @@ if ($cmd -eq 'set-properties') {
         Write-PlatformOutput $r.Output
         exit 1
     }
-    # Постусловие: состояние перечитывается, а не берётся из кода возврата.
+
     $after = Get-ExtensionProperties
     if (-not $after.ContainsKey($Name)) {
         Write-Host "Error: extension '$Name' disappeared after the update" -ForegroundColor Red
@@ -1027,7 +1001,7 @@ if ($cmd -eq 'delete') {
     }
     Write-Host "[УДАЛЕНИЕ] $baseLabel   (будет удалено: $($targets.Count))"
     foreach ($t in $targets) {
-        # Имя непустое по построению: пустое отбито разбором параметров, список получен от платформы.
+
         $r = Invoke-Designer @('/DeleteCfg', '-Extension', "`"$t`"")
         if ($r.ExitCode -ne 0) {
             Write-PlatformFailure $r "cannot delete extension '$t'"
@@ -1035,7 +1009,7 @@ if ($cmd -eq 'delete') {
         }
         Write-Host "  удалено: $t"
     }
-    # Постусловие: список перечитывается - код возврата платформы сам по себе ничего не доказывает.
+
     $rest = @(Get-ExtensionNames)
     foreach ($t in $targets) {
         if ($rest | Where-Object { $_.Equals($t, [System.StringComparison]::OrdinalIgnoreCase) }) {

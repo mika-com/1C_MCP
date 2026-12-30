@@ -1,6 +1,4 @@
-﻿# form-validate v1.24 — Validate 1C managed form
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -10,7 +8,7 @@ param(
 
 	[int]$MaxErrors = 30
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -21,12 +19,12 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve path ---
-# A: Directory → Ext/Form.xml
+
+
 if (Test-Path $FormPath -PathType Container) {
 	$FormPath = Join-Path (Join-Path $FormPath "Ext") "Form.xml"
 }
-# B1: Missing Ext/ (e.g. Forms/Форма/Form.xml → Forms/Форма/Ext/Form.xml)
+
 if (-not (Test-Path $FormPath)) {
 	$fn = [System.IO.Path]::GetFileName($FormPath)
 	if ($fn -eq "Form.xml") {
@@ -34,7 +32,7 @@ if (-not (Test-Path $FormPath)) {
 		if (Test-Path $c) { $FormPath = $c }
 	}
 }
-# B2: Descriptor (Forms/Форма.xml → Forms/Форма/Ext/Form.xml)
+
 if (-not (Test-Path $FormPath) -and $FormPath.EndsWith(".xml")) {
 	$stem = [System.IO.Path]::GetFileNameWithoutExtension($FormPath)
 	$dir = Split-Path $FormPath
@@ -42,7 +40,7 @@ if (-not (Test-Path $FormPath) -and $FormPath.EndsWith(".xml")) {
 	if (Test-Path $c) { $FormPath = $c }
 }
 
-# --- Load XML ---
+
 
 if (-not (Test-Path $FormPath)) {
 	Write-Error "File not found: $FormPath"
@@ -68,8 +66,8 @@ $nsMgr.AddNamespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
 
 $root = $xmlDoc.DocumentElement
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья
-# support-guard: is_external_root, авторитет — cf-edit).
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -81,8 +79,8 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 	return $false
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -96,8 +94,8 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 function Find-DumpAnchor([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 15 -and $d; $i++) {
@@ -111,8 +109,8 @@ function Find-DumpAnchor([string]$startDir) {
 	return $null
 }
 
-# Владелец тела X/Ext/<файл>.xml — дескриптор X.xml рядом с каталогом X. У тел конфигурации (и
-# расширения) соседа-дескриптора нет, владелец — Configuration.xml внутри X. Иначе — не определён.
+
+
 function Get-ExtBodyOwner([string]$bodyPath) {
 	$extDir = [System.IO.Path]::GetDirectoryName($bodyPath)
 	if ([System.IO.Path]::GetFileName($extDir) -cne "Ext") { return $null }
@@ -123,15 +121,15 @@ function Get-ExtBodyOwner([string]$bodyPath) {
 	return $null
 }
 
-# --- Detect context: config vs EPF/ERF ---
-# Ближайший якорь выгрузки вверх от формы. Configuration.xml → конфигурация; корень EPF/ERF → внешняя
-# обработка/отчёт. Ближайший побеждает: автономная обработка остаётся автономной, даже если её
-# исходники лежат внутри дерева с Configuration.xml (типовая раскладка проекта: src/cf рядом с
-# src/epf). Иначе её собственные External*-типы считались бы ошибкой.
+
+
+
+
+
 $script:dumpAnchor = Find-DumpAnchor (Split-Path (Resolve-Path $FormPath) -Parent)
 $script:isConfigContext = [bool]($script:dumpAnchor -and [System.IO.Path]::GetFileName($script:dumpAnchor) -eq "Configuration.xml")
 
-# --- Counters ---
+
 
 $errors = 0
 $warnings = 0
@@ -159,20 +157,20 @@ function Report-Warn {
 	Write-Host "[WARN]  $msg"
 }
 
-# --- Format version ---
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 $formatVerifiedMin = "2.17"
 $formatVerifiedMax = "2.21"
-# Версия формата как число: "2.20" → 220. Строковое сравнение неверно ("2.9" > "2.17").
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# --- Form name from path ---
+
 
 $formName = [System.IO.Path]::GetFileNameWithoutExtension($FormPath)
 $parentDir = [System.IO.Path]::GetDirectoryName($FormPath)
@@ -189,10 +187,10 @@ if ($Detailed) {
 	Write-Host ""
 }
 
-# Early BaseForm detection (used in Check 5 to skip base element DataPath validation)
+
 $hasBaseForm = ($root.SelectSingleNode("f:BaseForm", $nsMgr) -ne $null)
 
-# --- Check 1: Root element and version ---
+
 
 if ($root.LocalName -ne "Form") {
 	Report-Error "Root element is '$($root.LocalName)', expected 'Form'"
@@ -212,16 +210,16 @@ if ($root.LocalName -ne "Form") {
 	}
 }
 
-# --- Check 2: AutoCommandBar ---
+
 
 if (-not $stopped) {
 	$acb = $root.SelectSingleNode("f:AutoCommandBar", $nsMgr)
 	if ($acb) {
 		$acbName = $acb.GetAttribute("name")
 		$acbId = $acb.GetAttribute("id")
-		# id=-1 — соглашение, а не требование: в корпусе УТ/БП/ERP так у 21 094 форм из 21 097,
-		# но три формы платформа выгружает с обычным id и грузит их без нареканий. Поэтому
-		# предупреждение; ошибка — только если id вовсе не число.
+
+
+
 		if ($acbId -eq "-1") {
 			Report-OK "AutoCommandBar: name='$acbName', id=$acbId"
 		} elseif ($acbId -match '^-?\d+$') {
@@ -234,11 +232,11 @@ if (-not $stopped) {
 	}
 }
 
-# --- Collect all elements with IDs ---
 
-$elementIds = @{}    # id -> name (element ID pool)
-$elementNames = @{}  # name -> id (имена элементов уникальны в пределах формы)
-$allElements = @() # @{Name; Tag; Id; ParentName; Node}
+
+$elementIds = @{}
+$elementNames = @{}
+$allElements = @()
 
 function Collect-Elements {
 	param($node, [string]$parentName)
@@ -260,7 +258,7 @@ function Collect-Elements {
 				Node       = $child
 			}
 
-			# Track element IDs (skip AutoCommandBar which has -1)
+
 			if ($id -ne "-1") {
 				if ($elementIds.ContainsKey($id)) {
 					Report-Error "Duplicate element id=${id}: '$name' and '$($elementIds[$id])'"
@@ -268,7 +266,7 @@ function Collect-Elements {
 					$elementIds[$id] = $name
 				}
 
-				# Имена элементов уникальны (требование 1С)
+
 				if ($elementNames.ContainsKey($name)) {
 					Report-Error "Duplicate element name '$name': id=${id} and id=$($elementNames[$name])"
 				} else {
@@ -276,7 +274,7 @@ function Collect-Elements {
 				}
 			}
 
-			# Recurse into ChildItems
+
 			$childItems = $child.SelectSingleNode("f:ChildItems", $nsMgr)
 			if ($childItems) {
 				Collect-Elements -node $childItems -parentName $name
@@ -285,13 +283,13 @@ function Collect-Elements {
 	}
 }
 
-# Collect from ChildItems
+
 $childItemsRoot = $root.SelectSingleNode("f:ChildItems", $nsMgr)
 if ($childItemsRoot) {
 	Collect-Elements -node $childItemsRoot -parentName "(root)"
 }
 
-# Also collect from AutoCommandBar's ChildItems
+
 $acb = $root.SelectSingleNode("f:AutoCommandBar", $nsMgr)
 if ($acb) {
 	$acbChildren = $acb.SelectSingleNode("f:ChildItems", $nsMgr)
@@ -300,7 +298,7 @@ if ($acb) {
 	}
 }
 
-# --- Check 3: Unique element IDs ---
+
 
 if (-not $stopped) {
 	$dupCount = ($allElements | Group-Object { $_.Id } | Where-Object { $_.Count -gt 1 -and $_.Name -ne "-1" }).Count
@@ -309,16 +307,16 @@ if (-not $stopped) {
 	}
 }
 
-# --- Collect attributes (separate ID pool) ---
 
-$attrMap = @{}    # name -> node
-$attrIds = @{}    # id -> name
+
+$attrMap = @{}
+$attrIds = @{}
 $attrNodes = $root.SelectNodes("f:Attributes/f:Attribute", $nsMgr)
 foreach ($attr in $attrNodes) {
 	$attrName = $attr.GetAttribute("name")
 	$attrId = $attr.GetAttribute("id")
 	if ($attrName) {
-		# Имена реквизитов уникальны среди реквизитов (отдельный неймспейс от элементов)
+
 		if ($attrMap.ContainsKey($attrName)) {
 			Report-Error "Duplicate attribute name '$attrName': id=${attrId} and id=$($attrMap[$attrName].GetAttribute('id'))"
 		}
@@ -332,9 +330,9 @@ foreach ($attr in $attrNodes) {
 		}
 	}
 
-	# Column IDs are a separate sub-pool per attribute — check uniqueness within parent
+
 	$colIds = @{}
-	$colNames = @{}  # имена колонок уникальны в пределах своего реквизита
+	$colNames = @{}
 	foreach ($col in $attr.SelectNodes("f:Columns/f:Column", $nsMgr)) {
 		$colId = $col.GetAttribute("id")
 		$colName = $col.GetAttribute("name")
@@ -362,16 +360,16 @@ if (-not $stopped) {
 	}
 }
 
-# --- Collect commands (separate ID pool) ---
 
-$cmdMap = @{}   # name -> node
-$cmdIds = @{}   # id -> name
+
+$cmdMap = @{}
+$cmdIds = @{}
 $cmdNodes = $root.SelectNodes("f:Commands/f:Command", $nsMgr)
 foreach ($cmd in $cmdNodes) {
 	$cmdName = $cmd.GetAttribute("name")
 	$cmdId = $cmd.GetAttribute("id")
 	if ($cmdName) {
-		# Имена команд уникальны среди команд (отдельный неймспейс)
+
 		if ($cmdMap.ContainsKey($cmdName)) {
 			Report-Error "Duplicate command name '$cmdName': id=${cmdId} and id=$($cmdMap[$cmdName].GetAttribute('id'))"
 		}
@@ -395,9 +393,9 @@ if (-not $stopped) {
 	}
 }
 
-# --- Collect parameters (separate name pool, без id) ---
 
-$paramNames = @{}  # name -> $true (имена параметров уникальны среди параметров)
+
+$paramNames = @{}
 foreach ($param in $root.SelectNodes("f:Parameters/f:Parameter", $nsMgr)) {
 	$paramName = $param.GetAttribute("name")
 	if ($paramName) {
@@ -409,9 +407,9 @@ foreach ($param in $root.SelectNodes("f:Parameters/f:Parameter", $nsMgr)) {
 	}
 }
 
-# --- Check 4: Companion elements ---
 
-# Define required companions per element type
+
+
 $companionRules = @{
 	"InputField"        = @("ContextMenu", "ExtendedTooltip")
 	"CheckBoxField"     = @("ContextMenu", "ExtendedTooltip")
@@ -456,14 +454,14 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 5: DataPath -> Attribute references ---
+
 
 if (-not $stopped) {
 	$pathErrors = 0
 	$pathChecked = 0
 	$pathBaseSkipped = 0
 
-	# All data-binding tags whose value is an attribute path (root must exist in <Attributes>).
+
 	$bindingTags = @('DataPath','TitleDataPath','FooterDataPath','HeaderDataPath',
 		'MultipleValueDataPath','MultipleValuePresentDataPath','RowPictureDataPath','MultipleValuePictureDataPath')
 
@@ -473,12 +471,12 @@ if (-not $stopped) {
 		$elName = $el.Name
 		$node = $el.Node
 
-		# Skip companion elements
+
 		if ($tag -in @("ContextMenu", "ExtendedTooltip", "AutoCommandBar", "SearchStringAddition", "ViewStatusAddition", "SearchControlAddition")) {
 			continue
 		}
 
-		# In borrowed forms, skip DataPath check for base elements (id < 1000000)
+
 		if ($hasBaseForm -and $el.Id) {
 			try { if ([int]$el.Id -lt 1000000) { $pathBaseSkipped++; continue } } catch {}
 		}
@@ -491,31 +489,31 @@ if (-not $stopped) {
 			$dataPath = $dpNode.InnerText.Trim()
 			if (-not $dataPath) { continue }
 
-			# Opaque platform-internal shapes — not validatable from Form.xml alone:
-			#   - bare numeric (e.g. "10", "1000003") — internal index
-			#   - "N/M:<uuid>" — metadata reference by UUID
+
+
+
 			if ($dataPath -match '^\d+$' -or $dataPath -match '^\d+/\d+:[0-9a-fA-F-]+$') {
 				continue
 			}
 
 			$pathChecked++
 
-			# Extract root segment of path, strip array indices like [0]
+
 			$cleanPath = $dataPath -replace '\[\d+\]', ''
-			# Strip leading '~' (current row of DynamicList: ~Список.Поле)
+
 			if ($cleanPath.StartsWith('~')) { $cleanPath = $cleanPath.Substring(1) }
 			$segments = $cleanPath -split '\.'
 			$rootAttr = $segments[0]
 
-			# Resolve Items.<TableName>.CurrentData.<Field>... — table element, not attribute.
-			# Разрешаем ЦЕПОЧКОЙ: таблица во вложенной таблице сама привязана через Items.*, и один
-			# шаг оставлял корнем литерал «Items» — форма платформы объявлялась битой (типовые
-			# НастройкаПравилОбработкиЗаявокСотрудников в БП и ERP).
+
+
+
+
 			$itemsHops = 0
 			$itemsBroken = $false
 			while ($rootAttr -eq 'Items') {
 				$itemsHops++
-				if ($itemsHops -gt 10) { $itemsBroken = $true; break }   # страховка от кольца ссылок
+				if ($itemsHops -gt 10) { $itemsBroken = $true; break }
 				if ($segments.Count -lt 3 -or $segments[2] -ne 'CurrentData') {
 					Report-Warn "[$tag] '$elName': $bTag='$dataPath' — unknown Items.* shape, expected Items.<Table>.CurrentData.*"
 					$itemsBroken = $true
@@ -537,7 +535,7 @@ if (-not $stopped) {
 				}
 				$tableDpNode = $tableEl.Node.SelectSingleNode("f:DataPath", $nsMgr)
 				if (-not $tableDpNode -or -not $tableDpNode.InnerText.Trim()) {
-					# Table without DataPath — can't resolve further, accept silently
+
 					$itemsBroken = $true
 					break
 				}
@@ -568,7 +566,7 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 6: Button command references ---
+
 
 if (-not $stopped) {
 	$cmdErrors = 0
@@ -588,7 +586,7 @@ if (-not $stopped) {
 		$cmdRef = $cmdNode.InnerText.Trim()
 		if (-not $cmdRef) { continue }
 
-		# Form.Command.XXX -> check command XXX exists
+
 		if ($cmdRef -match '^Form\.Command\.(.+)$') {
 			$cmdName = $Matches[1]
 			$cmdChecked++
@@ -597,7 +595,7 @@ if (-not $stopped) {
 				$cmdErrors++
 			}
 		}
-		# Form.StandardCommand.XXX — skip, standard commands always exist
+
 	}
 
 	if ($cmdErrors -eq 0 -and $cmdChecked -gt 0) {
@@ -607,13 +605,13 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 7: Events have handler names ---
+
 
 if (-not $stopped) {
 	$eventErrors = 0
 	$eventChecked = 0
 
-	# Form-level events
+
 	$formEvents = $root.SelectSingleNode("f:Events", $nsMgr)
 	if ($formEvents) {
 		foreach ($evt in $formEvents.SelectNodes("f:Event", $nsMgr)) {
@@ -627,7 +625,7 @@ if (-not $stopped) {
 		}
 	}
 
-	# Element-level events
+
 	foreach ($el in $allElements) {
 		if ($stopped) { break }
 		$tag = $el.Tag
@@ -655,17 +653,17 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 8: Command actions ---
+
 
 if (-not $stopped) {
 	$actionErrors = 0
 	$actionChecked = 0
 
-	# Предупреждение, а не ошибка: <Action> может назначаться в рантайме
-	# (`Команда.Действие = "Подключаемый_…"` в ПриСозданииНаСервере) — приём типовых конфигураций
-	# там, где обработчик существует не во всякой сборке. Назначать может и чужой модуль
-	# (переопределяемый слой, подключаемые команды), так что по одному Form.xml не решить.
-	# Корпус УТ/БП/ERP: 406 таких команд на 275 формах, произведённых платформой.
+
+
+
+
+
 	foreach ($cmd in $cmdNodes) {
 		if ($stopped) { break }
 		$cmdName = $cmd.GetAttribute("name")
@@ -684,7 +682,7 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 9: MainAttribute count ---
+
 
 if (-not $stopped) {
 	$mainCount = 0
@@ -703,7 +701,7 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 10: Title must be multilingual XML (not plain text) ---
+
 
 if (-not $stopped) {
 	$titleNode = $root.SelectSingleNode("f:Title", $nsMgr)
@@ -717,13 +715,13 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 11: Extension-specific validations ---
+
 
 $baseFormNode = $root.SelectSingleNode("f:BaseForm", $nsMgr)
 $isExtension = ($baseFormNode -ne $null)
 
 if (-not $stopped -and $isExtension) {
-	# 11a. BaseForm version
+
 	$bfVersion = $baseFormNode.GetAttribute("version")
 	if ($bfVersion) {
 		Report-OK "BaseForm: version=$bfVersion"
@@ -731,12 +729,12 @@ if (-not $stopped -and $isExtension) {
 		Report-Warn "BaseForm: version attribute missing"
 	}
 
-	# 11b. callType values validation (Before, After, Override)
+
 	$validCallTypes = @("Before", "After", "Override")
 	$ctErrors = 0
 	$ctChecked = 0
 
-	# Check form-level events
+
 	$formEventsNode = $root.SelectSingleNode("f:Events", $nsMgr)
 	if ($formEventsNode) {
 		foreach ($evt in $formEventsNode.SelectNodes("f:Event", $nsMgr)) {
@@ -751,7 +749,7 @@ if (-not $stopped -and $isExtension) {
 		}
 	}
 
-	# Check element-level events
+
 	foreach ($el in $allElements) {
 		if ($stopped) { break }
 		$eventsNode = $el.Node.SelectSingleNode("f:Events", $nsMgr)
@@ -768,7 +766,7 @@ if (-not $stopped -and $isExtension) {
 		}
 	}
 
-	# Check command actions
+
 	foreach ($cmd in $cmdNodes) {
 		if ($stopped) { break }
 		$cmdName = $cmd.GetAttribute("name")
@@ -788,8 +786,8 @@ if (-not $stopped -and $isExtension) {
 		Report-OK "callType values: $ctChecked checked"
 	}
 
-	# 11c. Extension ID ranges — warn if extension-added attrs/commands have id < 1000000
-	# Collect BaseForm attribute names to distinguish added ones
+
+
 	$baseAttrNames = @{}
 	$baseCmdNames = @{}
 	$bfNs = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
@@ -840,14 +838,14 @@ if (-not $stopped -and $isExtension) {
 		}
 	}
 
-	# 11d. Пути на основной реквизит, которого форма не объявляет.
-	# Check 5 такое пропускает: у заимствованной формы он не проверяет базовые элементы (id < 1000000),
-	# а привязки в <xr:Link> вообще вне его списка тегов. Между тем это ровно тот случай, на котором
-	# платформа отвергает загрузку: «Неверный путь к полю - Объект.X». Правило: если основной реквизит
-	# не объявлен в <Attributes> формы, любой путь с его корнем не разрешится.
-	# Корень берётся из основного реквизита BaseForm: «Объект» он только у формы объекта, у формы
-	# списка это «Список», у формы записи регистра «Запись». С зашитым «Объект» проверка на таких
-	# формах молча не срабатывала — валидатор рапортовал «чисто» на форме, которую платформа не примет.
+
+
+
+
+
+
+
+
 	$mainAttrDeclared = $false
 	foreach ($attr in $attrNodes) {
 		$maNode = $attr.SelectSingleNode("f:MainAttribute", $nsMgr)
@@ -855,8 +853,8 @@ if (-not $stopped -and $isExtension) {
 	}
 
 	if (-not $mainAttrDeclared) {
-		# Значения привязок ищем текстом: интересуют и обычные теги, и <xr:DataPath> внутри
-		# <ChoiceParameterLinks>, а те живут в чужом пространстве имён.
+
+
 		$rawForm = [System.IO.File]::ReadAllText($FormPath, [System.Text.Encoding]::UTF8)
 		$mainBase = $baseFormNode.SelectSingleNode("f:Attributes/f:Attribute[f:MainAttribute='true']", $bfNs)
 		$rootName = if ($mainBase -and $mainBase.GetAttribute("name")) { $mainBase.GetAttribute("name") } else { "Объект" }
@@ -876,7 +874,7 @@ if (-not $stopped -and $isExtension) {
 	}
 }
 
-# Check callType without BaseForm (structural warning)
+
 if (-not $stopped -and -not $isExtension) {
 	$callTypeWithoutBase = $false
 	$feNode = $root.SelectSingleNode("f:Events", $nsMgr)
@@ -898,7 +896,7 @@ if (-not $stopped -and -not $isExtension) {
 	}
 }
 
-# --- Check 12: Type values validation ---
+
 
 $knownInvalidTypes = @(
 	"FormDataStructure","FormDataCollection","FormDataTree","FormDataTreeItem","FormDataCollectionItem"
@@ -951,13 +949,13 @@ if (-not $stopped) {
 		if ($tv -in $validClosedTypes) { continue }
 		if ($tv -match '^cfg:(.+)$') {
 			$cfgVal = $Matches[1]
-			# Тип без имени объекта: динамический список, набор констант, любой отчёт — ровно те три,
-			# что встречаются в формах корпуса (УТ, ERP, БП, УНФ); иное без имени — вероятная опечатка
+
+
 			if ($cfgVal -cin @("DynamicList", "ConstantsSet", "ReportObject")) { continue }
 			if ($cfgVal -match '^([^.]+)\.') {
 				$pfx = $Matches[1]
 				if ($pfx -in $validCfgPrefixes) {
-					# ExternalDataProcessorObject/ExternalReportObject valid only for EPF/ERF, not config
+
 					if ($script:isConfigContext -and ($pfx -eq "ExternalDataProcessorObject" -or $pfx -eq "ExternalReportObject")) {
 						Report-Error "12. Type '$tv': External* type in configuration context (use DataProcessorObject/ReportObject instead)"
 						$typeOk = $false; $typeInvalid++
@@ -980,20 +978,20 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 13: префиксы в значениях объявлены в самом файле ---
-# `cfg:DataProcessorObject.X` в <v8:Type> при незадекларированном xmlns:cfg — валидный XML, который
-# платформа не читает вовсе: «Исключение XDTO произошло при чтении файла». Ошибка типична для
-# рукописного XML: префикс скопирован из чужой формы, а объявление в корне забыто. Область видимости
-# считаем по узлу (GetNamespaceOfPrefix), а не по корню: локальная xmlns на элементе законна.
+
+
+
+
+
 
 if (-not $stopped) {
 	$prefixErrors = 0
 	$prefixChecked = 0
 
 	$prefixPattern = '^([A-Za-z_][A-Za-z0-9_.-]*):.+$'
-	# Значения, где префикс обязан резолвиться: тип реквизита/колонки и xsi:type
-	# Только листовые узлы: под local-name()='Type' подходит и обёртка <Type>, и вложенный <v8:Type>,
-	# а InnerText обёртки — то же значение, иначе одна ошибка сообщалась бы дважды.
+
+
+
 	foreach ($node in $xmlDoc.SelectNodes("//*[local-name()='Type' or local-name()='TypeSet']", $nsMgr)) {
 		if ($node.SelectSingleNode("*")) { continue }
 		$val = $node.InnerText.Trim()
@@ -1026,11 +1024,11 @@ if (-not $stopped) {
 	}
 }
 
-# --- Check 14: версия формата формы — как у её дескриптора; сверка с выгрузкой ---
-# Тело формы и дескриптор Forms/<Имя>.xml (у общей формы — CommonForms/<Имя>.xml) платформа загружает
-# только в одной версии: «Версия формата загружаемого файла … отличается от версии формата ранее
-# загруженных файлов». С остальной выгрузкой форма может расходиться — платформа такое грузит, это
-# лишь неоднородность выгрузки (типично после мержа веток, выгруженных разными платформами).
+
+
+
+
+
 
 if (-not $stopped) {
 	$formVer = $root.GetAttribute("version")
@@ -1039,7 +1037,7 @@ if (-not $stopped) {
 	$ownerVer = if ($ownerPath) { Get-RootVersion $ownerPath } else { $null }
 	$dumpVer = if ($script:dumpAnchor) { Get-RootVersion $script:dumpAnchor } else { $null }
 
-	# У заимствованной формы расширения второй штамп — <BaseForm version=…>; платформа сверяет с дескриптором и его.
+
 	$baseFormEl = $null
 	foreach ($ch in $root.ChildNodes) { if ($ch.NodeType -eq 'Element' -and $ch.LocalName -eq 'BaseForm') { $baseFormEl = $ch; break } }
 	$baseFormVer = if ($baseFormEl) { $baseFormEl.GetAttribute("version") } else { "" }
@@ -1058,10 +1056,10 @@ if (-not $stopped) {
 }
 
 
-# --- Перечисления свойств формы (генерируется) ---
-# Значения свойств-перечислений элементов формы и корня (ключ «Тип.Свойство» или общий «Свойство»).
-# Источник — XSD xcf-logform 2.10–2.21, сверено с корпусом БП/ERP 8.3.24 (17036 форм, расхождений нет)
-# и загрузкой в 8.3.24. Перегенерировать: python debug/form-dsl-revision/gen_enum_table.py
+
+
+
+
 $script:validEnumValues = @{
 	"AppearanceInCard" = @("Auto","Extended")
 	"AppearanceMode" = @("Auto","CommandBar","UsualGroup")
@@ -1263,7 +1261,7 @@ $script:validEnumValues = @{
 	"WidthInCard" = @("Auto","Full","Half")
 	"WindowOpeningMode" = @("Auto","DontBlock","LockOwner","LockWholeInterface","Independent","LockOwnerWindow")
 }
-# Старые имена значений, которые платформа принимает и переводит в современные (замер выгрузки 8.3.24)
+
 $script:enumValueAliases = @{
 	"TitlesLeftDataLeft" = "ItemsLeftTitlesLeft"
 	"TitlesLeftDataRight" = "ItemsRightTitlesLeft"
@@ -1273,8 +1271,8 @@ $script:enumValueAliases = @{
 	"Margin" = "NormalSeparation"
 	"Square" = "Rect"
 }
-# Умолчания: значение, которое платформа у этого типа не пишет (выброшено при загрузке-выгрузке 8.3.24
-# и ни разу не встречается в корпусе) — тег с ним не пишется
+
+
 $script:enumDefaultValues = @{
 	"AutoCommandBar.GroupHorizontalAlign" = "Auto"
 	"AutoCommandBar.GroupVerticalAlign" = "Auto"
@@ -1691,9 +1689,9 @@ $script:enumDefaultValues = @{
 	"UsualGroup.VerticalSpacing" = "Auto"
 	"UsualGroup.VerticalStretch" = "auto"
 }
-# --- /Перечисления свойств формы ---
 
-# Порядок дочерних тегов элемента (копия form-compile; держат check-enum-drift и check-inline-drift)
+
+
 $script:childTagOrder = @{
 	'AutoCommandBar' = 'HorizontalAlign Autofill ChildItems'
 	'Button' = 'Type Visible TitleHeight UserVisible Representation DefaultButton SkipOnInput Enabled DefaultItem Width AutoMaxWidth MaxWidth Height AutoMaxHeight HorizontalStretch MaxHeight VerticalStretch GroupHorizontalAlign Check GroupVerticalAlign CommandName Parameter DataPath TextColor BackColor BorderColor Font Picture Title Shape ToolTipRepresentation RepresentationInContextMenu ShapeRepresentation PictureLocation LocationInCommandBar CommandUniqueness ExtendedTooltip'
@@ -1741,11 +1739,11 @@ function Get-ChildRank([string]$parentTag, [string]$childTag) {
 	return -1
 }
 
-# Вывод эмиттера (тег на строке, вложенность — табами) — в порядок корпуса: дети каждого элемента
-# переставляются целыми блоками строк, содержимое блоков не меняется. Незнакомый тег идёт за
-# предыдущим знакомым.
 
-# Элементы формы, которые сверяются: корень и элементы известных типов (вне <BaseForm> — его пишет платформа)
+
+
+
+
 function Get-EnumCheckNodes {
 	$out = @(@{ Node = $root; Type = 'Form' })
 	foreach ($n in $root.SelectNodes("//*[@name]")) {
@@ -1757,9 +1755,9 @@ function Get-EnumCheckNodes {
 	return $out
 }
 
-# --- Check 15: значения свойств-перечислений ---
-# Платформа читает перечисление по точному имени: значение в другом регистре или вне списка — ошибка
-# загрузки XDTO. Старое имя (синоним) платформа примет и переведёт в современное — предупреждение.
+
+
+
 if (-not $stopped) {
 	$enumChecked = 0
 	$check15Ok = $true
@@ -1791,9 +1789,9 @@ if (-not $stopped) {
 	if ($check15Ok) { Report-OK "15. Enum values: $enumChecked checked" }
 }
 
-# --- Check 16: порядок свойств элемента ---
-# Платформа пишет дочерние теги в своём порядке (таблица — по корпусу выгрузок). Чужой порядок она
-# принимает и переставляет при выгрузке — предупреждение, а не ошибка.
+
+
+
 if (-not $stopped) {
 	$orderBad = 0
 	foreach ($it in (Get-EnumCheckNodes)) {
@@ -1814,7 +1812,7 @@ if (-not $stopped) {
 	if ($orderBad -eq 0) { Report-OK "16. Property order: matches the platform" }
 }
 
-# --- Summary ---
+
 
 $checks = $script:okCount + $errors + $warnings
 

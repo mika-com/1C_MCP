@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Тесты 1c-help (mcp/help.mjs, mcp/lib/hbk.mjs) на СИНТЕТИЧЕСКИХ .hbk (tests/mcp/lib/make-hbk.mjs):
-// контейнер с цепочками блоков, FileStorage с центральным каталогом и без, PackBlock; выбор платформы;
-// кэш индекса; таймаут сборки и уборка дочернего процесса; MCP через stdio.
-//   node tests/mcp/help.mjs
+
+
+
+
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -65,7 +65,7 @@ console.log('платформа:');
 
 function rpc(proc) {
   const lines = [];
-  createInterface({ input: proc.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch { /* */ } });
+  createInterface({ input: proc.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch {   } });
   let id = 0;
   const call = async (name, args, ms = 20000) => {
     const my = ++id;

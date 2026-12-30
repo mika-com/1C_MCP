@@ -1,6 +1,4 @@
-﻿# mxl-decompile v1.31 — Decompile 1C spreadsheet to JSON
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[Alias('Path')]
@@ -8,7 +6,7 @@ param(
 
 	[string]$OutputPath
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -19,7 +17,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- 1. Load and parse XML ---
+
 
 if (-not (Test-Path $TemplatePath)) {
 	Write-Error "File not found: $TemplatePath"
@@ -27,8 +25,8 @@ if (-not (Test-Path $TemplatePath)) {
 }
 
 $xmlDoc = New-Object System.Xml.XmlDocument
-# PreserveWhitespace = $false схлопывает узел из одних пробелов в пустой, и текст ячейки
-# вида "  " терялся молча (25 макетов пилота). Значащие пробелы в тексте надписи есть.
+
+
 $xmlDoc.PreserveWhitespace = $true
 $xmlDoc.Load((Resolve-Path $TemplatePath).Path)
 
@@ -39,11 +37,11 @@ $ns.AddNamespace("v8", "http://v8.1c.ru/8.1/data/core")
 $ns.AddNamespace("v8ui", "http://v8.1c.ru/8.1/data/ui")
 $ns.AddNamespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
 
-# Тип значения каждого тега формата — выведен из корпуса, а не выписан на глаз.
-# line — ссылка в палитру <line>; color — #RRGGBB / style: / web: / win:
-# ml — многоязычная строка; enum — замкнутый список.
-# containsValue / valueType / controlType сюда НЕ входят: это свойства конкретной ячейки,
-# а стиль — сущность общая, один на многие ячейки.
+
+
+
+
+
 function Get-FormatTagKind {
 	return @{
 		'autoIndent' = 'int'; 'autoMarkIncomplete' = 'bool'; 'autoWidthCalculation' = 'bool'
@@ -66,20 +64,20 @@ function Get-FormatTagKind {
 
 $RU_NAME = 'Русский'
 
-# Теги, значение которых — многоязычная строка (<v8:item> на язык), а не скаляр.
+
 function Get-FormatMlTags {
 	return @{ 'format' = $true; 'editFormat' = $true; 'mask' = $true }
 }
 
-# Цвет платформа хранит значением с префиксом пространства имён. style: объявлен в корне
-# документа и читается как есть; web/win объявлены прямо на узле сгенерированным префиксом
-# (d3p1), поэтому его надо разрешить в URI и вернуть привычное web:/win:.
+
+
+
 function ConvertTo-DslColor {
 	param($node, [string]$val)
 	if ($val -notlike '*:*' -or $val -like 'style:*') { return $val }
 	$prefix = $val.Substring(0, $val.IndexOf(':'))
 	$name = $val.Substring($val.IndexOf(':') + 1)
-	# get_*(): XML-адаптер PowerShell перекрывает .NET-члены одноимёнными атрибутами узла.
+
 	$uri = $node.GetNamespaceOfPrefix($prefix)
 	if ($uri -ceq 'http://v8.1c.ru/8.1/data/ui/colors/web') { return "web:$name" }
 	if ($uri -ceq 'http://v8.1c.ru/8.1/data/ui/colors/windows') { return "win:$name" }
@@ -88,22 +86,22 @@ function ConvertTo-DslColor {
 
 $CFG_NS = 'http://v8.1c.ru/8.1/data/enterprise/current-config'
 
-# Элемент управления ячейки: в выгрузке это GUID, имён у платформы в XML нет.
+
 $valueControlNames = @{
 	'381ed624-9217-4e63-85db-c4c3cb87daae' = 'input'
 	'35af3d93-d7c7-4a2e-a8eb-bac87a1a3f26' = 'checkbox'
 }
 
-# Обратная функция к эмиттеру типа компилятора: <valueType> → строка DSL в КРАТЧАЙШЕЙ форме
-# (Boolean, String, String(10,fixed), Number(15,3,nonneg), DateTime, CatalogRef.X, AnyRef),
-# из которой компилятор восстановит тот же XML. Пустой тег → пустая строка: «содержит
-# значение» без указания типа — самостоятельное состояние.
-# Префикс ссылочного типа разрешаем по URI, а не по имени: локальное объявление платформа
-# называет сгенерированным dNpM. Чужое пространство имён оставляем как есть.
-# Значение ячейки-поля ввода → литерал DSL. Тип значения выражается самим литералом:
-# число → числом, булево → true/false, строка и дата → строкой. Пустое значение пишем
-# как есть (0, false, пустая дата), а не схлопываем: так оно собирается обратно тем же
-# типом независимо от того, какой тип объявлен у ячейки.
+
+
+
+
+
+
+
+
+
+
 function ConvertTo-DslValue {
 	param([string]$xsiType, [string]$text)
 	if ($null -eq $text) { $text = '' }
@@ -148,7 +146,7 @@ function ConvertFrom-ValueTypeNode {
 		if ($val -like '*:*') {
 			$prefix = $val.Substring(0, $val.IndexOf(':'))
 			$name = $val.Substring($val.IndexOf(':') + 1)
-			# get_*(): XML-адаптер PowerShell перекрывает .NET-члены одноимёнными атрибутами узла.
+
 			$uri = $child.GetNamespaceOfPrefix($prefix)
 			if ($uri -ceq $CFG_NS) { $val = $name }
 			elseif ($uri -ceq 'http://www.w3.org/2001/XMLSchema') { $val = "xs:$name" }
@@ -177,11 +175,11 @@ function ConvertFrom-ValueTypeNode {
 	return ($parts -join ' + ')
 }
 
-# --- 2. Extract font palette ---
 
-# Размер шрифта бывает дробным (8.3, 11.3 — в корпусе ERP это треть макетов). [int] его
-# ТИХО округлял, а py-порт падал на int(). Читаем инвариантной культурой и держим целым,
-# когда дробной части нет, — иначе "10" превратилось бы в "10.0".
+
+
+
+
 function ConvertTo-FontSize {
 	param($raw)
 	$s = [string]$raw
@@ -196,8 +194,8 @@ function ConvertTo-FontSize {
 $rawFonts = @()
 foreach ($fNode in $root.SelectNodes("d:font", $ns)) {
 	$rawFonts += @{
-		# Шрифт бывает ссылкой на элемент стиля (style:) или системный шрифт (sys:) —
-		# тогда своих атрибутов у него нет, и без этого он превращался в пустую запись.
+
+
 		Ref       = $fNode.GetAttribute("ref")
 		Face      = $fNode.GetAttribute("faceName")
 		Size      = ConvertTo-FontSize $fNode.GetAttribute("height")
@@ -208,7 +206,7 @@ foreach ($fNode in $root.SelectNodes("d:font", $ns)) {
 	}
 }
 
-# --- 3. Extract line palette ---
+
 
 $rawLines = @()
 foreach ($lNode in $root.SelectNodes("d:line", $ns)) {
@@ -220,16 +218,16 @@ foreach ($lNode in $root.SelectNodes("d:line", $ns)) {
 	}
 }
 
-# --- 4. Extract format palette ---
-# Формат читаем целиком — «тег → значение», а не выборочные девять полей. Тип значения
-# берём из общей таблицы, она же у компилятора.
+
+
+
 $formatKinds = Get-FormatTagKind
 $formatMl = Get-FormatMlTags
 
 $rawFormats = @()
 foreach ($fmtNode in $root.SelectNodes("d:format", $ns)) {
-	# Совместимость с прежними полями: ими пользуются ширина колонки, высота строки и
-	# признак заполнения — они не часть стиля.
+
+
 	$fmt = @{
 		FontIdx = -1; Width = 0; Height = 0; FillType = ""
 		Props = [ordered]@{}
@@ -243,15 +241,15 @@ foreach ($fmtNode in $root.SelectNodes("d:format", $ns)) {
 			if ($item -and $item.InnerText) { $fmt.Props[$tag] = $item.InnerText }
 			continue
 		}
-		# Тип значения ячейки — единственный тег со СВОЕЙ структурой: разбираем его до обеих
-		# отсечек ниже. Пустой <valueType/> тоже значим — это «содержит значение» без
-		# указания типа.
+
+
+
 		if ($tag -ceq 'valueType') {
 			$fmt.Props[$tag] = ConvertFrom-ValueTypeNode $child
 			continue
 		}
-		# Вложенный элемент скаляром не является: InnerText склеил бы всё поддерево вместе
-		# с переводами строк. py-порт брал .text и получал пустоту — отсюда расхождение портов.
+
+
 		if ($child.SelectNodes('*').Count -gt 0) { continue }
 		$val = $child.InnerText
 		if ([string]::IsNullOrWhiteSpace($val)) { continue }
@@ -273,9 +271,9 @@ function Get-Format {
 	return $rawFormats[$idx - 1]
 }
 
-# --- 4-bis. Палитра картинок и рисунки ---
-# Картинка хранится ссылкой на библиотеку либо данными base64; ссылки на палитру (у рисунка
-# pictureIndex, у ячейки picIndex) — 1-based, сам <index> — 0-based.
+
+
+
 $picturesOut = [ordered]@{}
 $pictureKey = @{}
 $picI = 0
@@ -288,12 +286,12 @@ foreach ($picNode in $root.SelectNodes("d:picture", $ns)) {
 	if ($inner.GetAttribute('ref')) {
 		$entry["ref"] = $inner.GetAttribute('ref')
 	} elseif (($inner.InnerText).Trim()) {
-		# System.Xml переводы строк в тексте не нормализует, а lxml нормализует: без этой
-		# замены порты дали бы разный JSON на одном и том же файле.
+
+
 		$entry["data"] = ($inner.InnerText -replace "`r`n", "`n").Trim()
 	}
-	# Прозрачность живёт и у ссылочной картинки (в БП 8.3.27 таких записей 67), поэтому
-	# читаем её вне ветвления. Пиксель прозрачного цвета — координата внутри картинки.
+
+
 	if ($entry.Count -gt 0 -and $inner.HasAttribute('t')) {
 		$entry["transparent"] = ($inner.GetAttribute('t') -ceq 'true')
 	}
@@ -345,8 +343,8 @@ foreach ($dr in $root.SelectNodes("d:drawing", $ns)) {
 		}
 		$item["text"] = $byLang
 	}
-	# Оформление разбирается позже: линию нужно развернуть в описание, а помощник для
-	# этого появляется вместе с палитрой стилей.
+
+
 	$fN = $dr.SelectSingleNode("d:formatIndex", $ns)
 	foreach ($pair in @(@('begin', 'beginRowOffset', 'beginColumnOffset'), @('end', 'endRowOffset', 'endColumnOffset'))) {
 		$prefix = $pair[0]
@@ -367,10 +365,10 @@ foreach ($dr in $root.SelectNodes("d:drawing", $ns)) {
 	$drawingsOut += , $item
 }
 
-# --- 4a. Колонтитулы и параметры печати ---
-# Слот колонтитула устроен как ячейка: ссылка на формат плюс текст. Признак вывода и стартовую
-# страницу читаем только у записи, где есть <height>: палитра дедуплицирована, и колонтитул без
-# своих настроек ссылается на чужую запись, где <width> — ширина колонки, а не номер страницы.
+
+
+
+
 function Read-HeaderPart {
 	param([string]$suffix)
 	$out = [ordered]@{}
@@ -429,9 +427,9 @@ if ($psNode) {
 	}
 }
 
-# --- 4b. Группировки строк и колонок ---
-# Платформа хранит их плоским списком диапазонов, родитель раньше детей. Число уровней
-# (<vgLevels>) не читаем: оно выводится из вложенности — совпало на всех 1797 макетах.
+
+
+
 function Read-Groups {
 	param([string]$tag, [string]$axis)
 	$out = @()
@@ -464,13 +462,13 @@ function Read-Groups {
 $rowGroups = Read-Groups 'vg' 'rows'
 $colGroups = Read-Groups 'hg' 'cols'
 
-# --- 5. Extract columns and default width ---
 
-# Колоночная раскладка («индивидуальная ширина колонок» для группы строк) — элемент <columns>.
-# Их бывает несколько: раскладка БЕЗ <id> — умолчание (ровно одна в каждом макете корпуса),
-# остальные адресуются GUID из <id>, на который ссылаются строки (<row><columnsID>) и
-# области (<area><columnsID>). Раньше читался только первый <columns> — отсюда терялись
-# ширины и вылезал columns: 0.
+
+
+
+
+
+
 
 $defaultFmtIdx = 0
 $n = $root.SelectSingleNode("d:defaultFormatIndex", $ns)
@@ -490,7 +488,7 @@ function Read-ColumnSet {
 		$fmtIdx = [int]$ci.SelectSingleNode("d:column/d:formatIndex", $ns).InnerText
 		$byIdx[$colIdx] = $fmtIdx
 	}
-	# Карта ширин (1-based колонка → ширина), только отличные от умолчания.
+
 	$widths = [ordered]@{}
 	foreach ($col0 in ($byIdx.Keys | Sort-Object)) {
 		$fmt = Get-Format $byIdx[$col0]
@@ -498,8 +496,8 @@ function Read-ColumnSet {
 			$widths.Add([string]($col0 + 1), $fmt.Width)
 		}
 	}
-	# Формат колонки несёт не только ширину — имя стиля подставим ниже, когда стили
-	# будут поименованы.
+
+
 	$fmtIdx = [ordered]@{}
 	foreach ($col0 in ($byIdx.Keys | Sort-Object)) { $fmtIdx.Add([string]($col0 + 1), $byIdx[$col0]) }
 	$sizeNode = $node.SelectSingleNode("d:size", $ns)
@@ -520,7 +518,7 @@ if (-not $defaultSet -and $columnSets.Count -gt 0) { $defaultSet = $columnSets[0
 $totalColumns = if ($defaultSet) { $defaultSet.Size } else { 0 }
 $colWidthMap = if ($defaultSet) { $defaultSet.Widths } else { [ordered]@{} }
 
-# --- 6. Extract merges ---
+
 
 $mergeMap = @{}
 foreach ($mNode in $root.SelectNodes("d:merge", $ns)) {
@@ -532,10 +530,10 @@ foreach ($mNode in $root.SelectNodes("d:merge", $ns)) {
 	$mergeMap["$r,$c"] = @{ W = $w; H = $h }
 }
 
-# --- 7. Extract named items ---
 
-# Захватываем области ВСЕХ типов. Раньше здесь стоял `if ($areaType -ne "Rows") { continue }`,
-# из-за чего терялись Rectangle и Columns — а они есть у 61% макетов корпуса.
+
+
+
 $namedAreas = @()
 foreach ($niNode in $root.SelectNodes("d:namedItem", $ns)) {
 	$xsiType = $niNode.GetAttribute("type", "http://www.w3.org/2001/XMLSchema-instance")
@@ -551,9 +549,9 @@ foreach ($niNode in $root.SelectNodes("d:namedItem", $ns)) {
 	}
 
 	$namedAreas += @{
-		# Порядок в исходнике: Sort-Object в PowerShell 5.1 НЕстабилен (-Stable появился
-		# в 6.2), поэтому области с одинаковыми границами получали произвольный порядок,
-		# и вывод расходился с py-портом от запуска к запуску.
+
+
+
 		Ord      = $namedAreas.Count
 		Name     = $niNode.SelectSingleNode("d:name", $ns).InnerText
 		Type     = $areaNode.SelectSingleNode("d:type", $ns).InnerText
@@ -561,16 +559,16 @@ foreach ($niNode in $root.SelectNodes("d:namedItem", $ns)) {
 		EndRow   = & $getCoord 'endRow'
 		BeginCol = & $getCoord 'beginColumn'
 		EndCol   = & $getCoord 'endColumn'
-		# Привязка области к колоночной раскладке: у 913 483 прямоугольных областей корпуса
-		# она есть, и из накрытых строк выводится не всегда.
+
+
 		ColumnsId = $(if ($areaNode.SelectSingleNode("d:columnsID", $ns)) { $areaNode.SelectSingleNode("d:columnsID", $ns).InnerText } else { '' })
 	}
 }
 
-# --- 8. Extract rows ---
+
 
 $rowData = @{}
-# Языки, на которых в макете вообще есть текст. Порядок — первого появления.
+
 $docLangs = [ordered]@{}
 foreach ($riNode in $root.SelectNodes("d:rowsItem", $ns)) {
 	$rowIdx = [int]$riNode.SelectSingleNode("d:index", $ns).InnerText
@@ -611,22 +609,22 @@ foreach ($riNode in $root.SelectNodes("d:rowsItem", $ns)) {
 			$dNode = $cContent.SelectSingleNode("d:detailParameter", $ns)
 			if ($dNode) { $detail = $dNode.InnerText }
 
-			# Имя параметра, которым подставляют картинку. Сама картинка сидит в
-			# оформлении (picIndex), поэтому этот тег живёт отдельно от неё.
+
+
 			$picParam = $null
 			$ppNode = $cContent.SelectSingleNode("d:pictureParameter", $ns)
 			if ($ppNode) { $picParam = $ppNode.InnerText }
 
-			# Значение ячейки-поля ввода. Тип значения свой, из объявленного не выводится,
-			# поэтому читаем и его.
+
+
 			$value = $null
 			$vNode = $cContent.SelectSingleNode("d:v", $ns)
 			if ($vNode) {
 				$value = @{ Type = $vNode.GetAttribute("type", "http://www.w3.org/2001/XMLSchema-instance"); Text = $vNode.InnerText }
 			}
 
-			# Примечание к ячейке. Якоря не читаем как данные: конец — координаты самой
-			# ячейки, начало — 1/1 у 1085 примечаний корпуса из 1087; остальное авторское.
+
+
 			$note = $null
 			$noteNode = $cContent.SelectSingleNode("d:note", $ns)
 			if ($noteNode) {
@@ -658,22 +656,22 @@ foreach ($riNode in $root.SelectNodes("d:rowsItem", $ns)) {
 				}
 			}
 
-			# Настройки элемента управления — сериализованный base64 у самой ячейки.
-			# Структуру не разбираем, возим дословно.
+
+
 			$control = $null
 			$ctlNode = $cContent.SelectSingleNode("d:control", $ns)
-			# Переводы строк внутри блоба приводим к LF: XML-парсеры нормализуют их
-			# по-разному, и без этого порты давали разный JSON на одном файле.
+
+
 			if ($ctlNode -and $ctlNode.InnerText) { $control = $ctlNode.InnerText -replace "`r`n", "`n" }
 
-			# Текст ячейки платформа хранит по элементу на язык. Раньше брался ПЕРВЫЙ, и всё
-			# остальное терялось — в корпусе ERP 98% макетов держат текст и под ru, и под en.
-			# Здесь собираем «язык → текст» как есть; свернётся в строку позже, когда станет
-			# известен набор языков всего макета (Get-DslText).
+
+
+
+
 			$text = $null
 			$hasText = $false
-			# Пустой <tl/> — отдельное состояние: тег текста есть, языков в нём нет. Без
-			# этого ветвления такая ячейка теряла текст вовсе (1 из 15 ячеек с тегом текста).
+
+
 			$tlNode = $cContent.SelectSingleNode("d:tl", $ns)
 			$items = $cContent.SelectNodes("d:tl/v8:item", $ns)
 			if ($tlNode -and (-not $items -or $items.Count -eq 0)) {
@@ -689,8 +687,8 @@ foreach ($riNode in $root.SelectNodes("d:rowsItem", $ns)) {
 					$docLangs[$lang] = $true
 				}
 				$text = $byLang
-				# Единственный пустой русский текст содержимым не считается — такая ячейка
-				# уходит в заполнители строки.
+
+
 				$hasText = -not ($byLang.Count -eq 1 -and $byLang.Contains('ru') -and "$($byLang['ru'])" -eq '')
 			}
 
@@ -709,7 +707,7 @@ foreach ($riNode in $root.SelectNodes("d:rowsItem", $ns)) {
 		}
 	}
 
-	# Ссылка строки на колоночную раскладку; пусто = раскладка по умолчанию.
+
 	$rowColumnsId = $null
 	$cidNode = $rowNode.SelectSingleNode("d:columnsID", $ns)
 	if ($cidNode) { $rowColumnsId = $cidNode.InnerText }
@@ -724,16 +722,16 @@ foreach ($riNode in $root.SelectNodes("d:rowsItem", $ns)) {
 	}
 }
 
-# Языки текстов макета и языки, объявленные в конфигурации, — разные вещи: у типовых они не
-# совпадают. Строкой пишем текст, одинаковый на ВСЁМ наборе языков макета; остальное — объектом.
+
+
 $textLanguages = @($docLangs.Keys)
 
 function Get-DslText {
 	param($byLang)
 	if ($byLang -isnot [System.Collections.IDictionary]) { return $byLang }
-	# Пустой текст (<tl/>) записывается в DSL пустой строкой — той же формой, что
-	# авторская. Без этой ветки макет, где ДРУГОГО текста нет вовсе, отдавал $null,
-	# и ячейка с пустым текстом теряла содержимое.
+
+
+
 	if ($byLang.Count -eq 0) { return '' }
 	if ($byLang.Count -ne $textLanguages.Count) { return $byLang }
 	$common = $null
@@ -745,24 +743,24 @@ function Get-DslText {
 	return $common
 }
 
-# --- 9. Build style key (ignoring fillType) ---
 
-# Свойства формата, которые стилем НЕ являются: ширина принадлежит колонке, высота —
-# строке, вид заполнения выводится из того, чем задано содержимое ячейки.
-# containsValue/valueType/controlType — свойства ЗНАЧЕНИЯ ячейки, а не оформления: стиль
-# общий на многие ячейки, а они индивидуальны. Компилятор таких ключей не знает, так что
-# в DSL они были чистым шумом.
+
+
+
+
+
+
 $nonStyleTags = @('width', 'height', 'fillType', 'font',
 	'containsValue', 'valueType', 'controlType',
-	# Линия рисунка и её стороны — свойства рисунка, а не общего оформления:
-	# на корпусе все 2 135 записей с ними принадлежат только рисункам.
+
+
 	'drawingBorder', 'drawingHaveLeftBorder', 'drawingHaveTopBorder',
 	'drawingHaveRightBorder', 'drawingHaveBottomBorder')
 $borderTags = @('border', 'leftBorder', 'topBorder', 'rightBorder', 'bottomBorder')
 
 function ConvertTo-DslLine {
-	# Ссылку в палитру разворачиваем в описание линии. Ширина 1 подразумевается, поэтому
-	# обычная линия пишется просто именем стиля.
+
+
 	param($idx)
 	$i = [int]$idx
 	if ($i -lt 0 -or $i -ge $rawLines.Count) { return "Solid" }
@@ -775,7 +773,7 @@ function ConvertTo-DslLine {
 }
 
 function Get-StyleProps {
-	# Свойства формата, попадающие в стиль, — в каноническом порядке тегов.
+
 	param($fmt)
 	$out = [ordered]@{}
 	if (-not $fmt) { return $out }
@@ -798,8 +796,8 @@ function Get-StyleProps {
 function Get-StyleKey {
 	param($fmt)
 	if (-not $fmt) { return "empty" }
-	# «шрифта нет» и «шрифт с индексом 0» — разные форматы: нулевой шрифт вовсе не обязан
-	# быть обычным, в макете он бывает курсивным или жирным.
+
+
 	$parts = @("f=" + $(if ($fmt.FontIdx -ge 0) { "$($fmt.FontIdx)" } else { "none" }))
 	$props = Get-StyleProps $fmt
 	foreach ($tag in $props.Keys) {
@@ -812,7 +810,7 @@ function Get-StyleKey {
 	return ($parts -join '|')
 }
 
-# --- 10. Name fonts ---
+
 
 $fontNames = @{}
 $fontDefs = [ordered]@{}
@@ -835,7 +833,7 @@ for ($i = 1; $i -lt $rawFonts.Count; $i++) {
 	$f = $rawFonts[$i]
 	$df = $rawFonts[0]
 
-	# Dedup: if identical font already named, reuse
+
 	$fKey = Get-FontKey $f
 	if ($fontKeyMap.ContainsKey($fKey)) {
 		$fontNames[$i] = $fontKeyMap[$fKey]
@@ -845,8 +843,8 @@ for ($i = 1; $i -lt $rawFonts.Count; $i++) {
 	$name = $null
 
 	if ($f.Ref) {
-		# Имя из ссылки: style:SmallTextFont → small-text-font-подобное читаемое имя не даёт
-		# ничего сверх самой ссылки, поэтому берём часть после префикса.
+
+
 		$name = ($f.Ref -replace '^[^:]+:', '').ToLowerInvariant()
 	} elseif ($f.Face -eq $df.Face -and $f.Size -eq $df.Size) {
 		if ($f.Bold -and -not $df.Bold -and -not $f.Italic -and -not $f.Underline -and -not $f.Strikeout) {
@@ -881,15 +879,15 @@ for ($i = 1; $i -lt $rawFonts.Count; $i++) {
 	$fontKeyMap[$fKey] = $name
 }
 
-# --- 11. Collect and name styles ---
+
 
 $styleKeys = [ordered]@{}
 $formatToStyleKey = @{}
 
-# Обход по ВОЗРАСТАНИЮ номера строки: у обычной хэш-таблицы порядок в PowerShell не
-# определён, и стили обнаруживались в порядке хэшей. Платформа же кладёт записи палитры
-# в порядке документа, поэтому порядок обхода здесь — часть верности вывода.
-# ([ordered] с целочисленными ключами не годится: он индексируется по позиции, а не по ключу.)
+
+
+
+
 foreach ($r in ($rowData.Keys | Sort-Object { [int]$_ } | ForEach-Object { $rowData[$_] })) {
 	foreach ($cell in $r.Cells) {
 		$fmt = Get-Format $cell.FormatIdx
@@ -897,8 +895,8 @@ foreach ($r in ($rowData.Keys | Sort-Object { [int]$_ } | ForEach-Object { $rowD
 		$key = Get-StyleKey $fmt
 		if (-not $styleKeys.Contains($key)) { $styleKeys[$key] = $fmt }
 		$formatToStyleKey[$cell.FormatIdx] = $key
-		# Формат примечания живёт в той же палитре и тоже заслуживает имени: иначе
-		# оформление подсказки терялось бы при обратной сборке.
+
+
 		if ($cell.Note) {
 			$nfmt = Get-Format $cell.Note.FormatIdx
 			if ($nfmt) {
@@ -910,8 +908,8 @@ foreach ($r in ($rowData.Keys | Sort-Object { [int]$_ } | ForEach-Object { $rowD
 	}
 }
 
-# Формат рисунка — ещё один владелец записи палитры, наравне с ячейкой, строкой, колонкой
-# и примечанием: без этого оформление рисунка теряло имя и вырезалось как неиспользуемое.
+
+
 foreach ($item in $drawingsOut) {
 	$fi = [int]$item['_fmt']
 	if ($fi -le 0) { continue }
@@ -924,15 +922,15 @@ foreach ($item in $drawingsOut) {
 	}
 }
 
-# Оформление строки без её собственных свойств: скрытие уезжает инлайном к height,
-# поэтому в именованный стиль попадать не должно.
+
+
 function Get-RowStyleFmt {
 	param($fmt)
 	if (-not $fmt) { return $null }
 	$props = Get-StyleProps $fmt
 	$props.Remove('hidden') | Out-Null
-	# Шрифт в Get-StyleProps не входит (он адресуется именем), поэтому формат строки,
-	# несущий ТОЛЬКО шрифт, здесь выглядел пустым и терялся.
+
+
 	if ($props.Count -eq 0 -and $fmt.FontIdx -lt 0) { return $null }
 	$reduced = [ordered]@{}
 	foreach ($tag in $fmt.Props.Keys) {
@@ -941,7 +939,7 @@ function Get-RowStyleFmt {
 	return @{ FontIdx = $fmt.FontIdx; Width = 0; Height = 0; FillType = ""; Props = $reduced }
 }
 
-# Строка — тоже владелец формата: её оформление становится именованным стилем.
+
 foreach ($rd in ($rowData.Keys | Sort-Object { [int]$_ } | ForEach-Object { $rowData[$_] })) {
 	if ($rd.FormatIdx -le 0) { continue }
 	$rf = Get-RowStyleFmt (Get-Format $rd.FormatIdx)
@@ -950,7 +948,7 @@ foreach ($rd in ($rowData.Keys | Sort-Object { [int]$_ } | ForEach-Object { $row
 	if (-not $styleKeys.Contains($key)) { $styleKeys[$key] = $rf }
 }
 
-# Колонка — третий владелец формата, её оформление тоже становится именованным стилем.
+
 foreach ($cs in $columnSets) {
 	foreach ($fi in $cs.FmtIdx.Values) {
 		$fmt = Get-Format $fi
@@ -962,8 +960,8 @@ foreach ($cs in $columnSets) {
 	}
 }
 
-# Имя стиля — читаемая метка по самым заметным свойствам. Полнота тут не нужна:
-# различает стили ключ, имя лишь помогает автору ориентироваться.
+
+
 function Name-Style {
 	param($fmt)
 	if (-not $fmt) { return "default" }
@@ -993,12 +991,12 @@ function Name-Style {
 	if ($props.Contains('backColor')) { $parts += "bg" }
 	if ($props.Contains('format')) { $parts += "fmt" }
 
-	# Имя "default" зарезервировано за стилем БЕЗ свойств: под ним компилятор понимает
-	# отсутствие оформления. Набор из одних неприметных свойств (отступ, защита) обязан
-	# получить своё имя, иначе он потеряется.
-	# Имя "default" зарезервировано за стилем БЕЗ свойств: под ним компилятор понимает
-	# отсутствие оформления, и ячейка такой стиль не записывает. Набор из одних неприметных
-	# свойств или из одного шрифта обязан получить своё имя, иначе он потеряется.
+
+
+
+
+
+
 	if ($parts.Count -eq 0) {
 		$hasContent = ($props.Count -gt 0) -or ($fmt.FontIdx -ge 0)
 		return $(if ($hasContent) { "style" } else { "default" })
@@ -1035,15 +1033,15 @@ function Get-StyleName {
 	return "default"
 }
 
-# Колонки раскладки, у которых формат несёт не только ширину, — «колонка → стиль».
+
 function Get-ColumnStyles {
 	param($cs)
 	$out = [ordered]@{}
 	foreach ($col in $cs.FmtIdx.Keys) {
 		$fi = $cs.FmtIdx[$col]
 		if ($fi -eq 0) {
-			# Колонка перечислена, формата у неё нет. Для авторинга бесполезно, но без
-			# этого раундтрип теряет элемент целиком.
+
+
 			$out[$col] = $null
 			continue
 		}
@@ -1053,9 +1051,9 @@ function Get-ColumnStyles {
 	return $out
 }
 
-# Список позиционный, если позиция в нём НЕ записана: ни у одного элемента нет col.
-# Прежняя проверка искала элемент-строку, поэтому строка из одних многоязычных текстов
-# позиционной не признавалась и оставалась объектной.
+
+
+
 function Test-PositionalList {
 	param($cells)
 	foreach ($el in $cells) {
@@ -1064,11 +1062,11 @@ function Test-PositionalList {
 	return $true
 }
 
-# Custom JSON serializer — компактный, 2-пробельный indent, массивы примитивов inline.
-# В отличие от ConvertTo-Json (PS5.1):
-#   - не выравнивает ключи объекта по самому длинному
-#   - не разворачивает массивы примитивов на отдельные строки
-#   - кириллица в UTF-8 (без \uXXXX-escapes)
+
+
+
+
+
 function Convert-StringToJsonLiteral {
 	param([string]$s)
 	if ($null -eq $s) { return 'null' }
@@ -1090,8 +1088,8 @@ function Convert-StringToJsonLiteral {
 	return $sb.ToString()
 }
 
-# Попробовать сериализовать значение полностью inline (одна строка).
-# Возвращает строку либо $null, если содержимое не помещается.
+
+
 function Try-InlineJson {
 	param($obj)
 	if ($null -eq $obj) { return 'null' }
@@ -1149,7 +1147,7 @@ function ConvertTo-CompactJson {
 		return ([System.Convert]::ToString($obj, [System.Globalization.CultureInfo]::InvariantCulture))
 	}
 
-	# Try inline для объектов и массивов с объектами — если помещается в lineLimit с учётом текущего indent.
+
 	$isContainer = ($obj -is [System.Collections.IDictionary]) -or ($obj -is [System.Management.Automation.PSCustomObject]) -or ($obj -is [array]) -or ($obj -is [System.Collections.IList])
 	if ($isContainer) {
 		$inlineAttempt = Try-InlineJson $obj
@@ -1158,7 +1156,7 @@ function ConvertTo-CompactJson {
 		}
 	}
 
-	# Hashtable / OrderedDictionary — объект multi-line
+
 	if ($obj -is [System.Collections.IDictionary]) {
 		$keys = @($obj.Keys)
 		if ($keys.Count -eq 0) { return '{}' }
@@ -1179,39 +1177,39 @@ function ConvertTo-CompactJson {
 		}
 		return "{`n" + ($parts -join ",`n") + "`n$indent}"
 	}
-	# Array / IList multi-line
+
 	if ($obj -is [array] -or $obj -is [System.Collections.IList]) {
 		$items = @($obj)
 		if ($items.Count -eq 0) { return '[]' }
 		$parts = @($items | ForEach-Object { "$childIndent$(ConvertTo-CompactJson -obj $_ -depth ($depth + 1) -indentUnit $indentUnit -lineLimit $lineLimit)" })
 		return "[`n" + ($parts -join ",`n") + "`n$indent]"
 	}
-	# Fallback
+
 	return (Convert-StringToJsonLiteral "$obj")
 }
 
-# Позиционная запись списка ячеек: позиция берётся из порядка, `col` не пишется.
-# Ячейка, у которой кроме текста или параметра ничего нет, пишется значением; span
-# раскрывается маркерами ">"; пропуск колонки — null; всё прочее — объектным элементом
-# без col. Выбираем ту запись, которая КОРОЧЕ.
+
+
+
+
 function ConvertTo-PositionalCells {
 	param($cells)
-	# Пропуск колонки — null. Выбираем ту запись, которая КОРОЧЕ: раньше позиционная форма
-	# отбрасывалась, как только первая ячейка стояла не в первой колонке, хотя один-два null
-	# впереди обычно короче объектной записи с `col`.
+
+
+
 	if ($cells.Count -eq 0) { return @() }
 
 	$out = @()
 	$expected = 1
 	foreach ($c in $cells) {
 		$col = [int]$c["col"]
-		if ($col -lt $expected) { return $cells }   # перекрытие — позиционно не выразить
+		if ($col -lt $expected) { return $cells }
 		while ($expected -lt $col) { $out += $null; $expected++ }
 
 		$span = if ($c.Contains("span")) { [int]$c["span"] } else { 1 }
 		$keys = @($c.Keys | Where-Object { $_ -notin @("col", "span") })
-		# Текст — единственное содержимое: пишем значением. Оно бывает строкой либо
-		# объектом «язык → текст», и в позиционной записи элемент И ЕСТЬ это значение.
+
+
 		$plainText = ($keys.Count -eq 1 -and $keys[0] -eq "text")
 		$plainParam = ($keys.Count -eq 1 -and $keys[0] -eq "param")
 
@@ -1222,28 +1220,28 @@ function ConvertTo-PositionalCells {
 			foreach ($k in $c.Keys) { if ($k -ne "col") { $obj[$k] = $c[$k] } }
 			$out += $obj
 		}
-		# span раскрываем маркерами — кроме объектного элемента, он несёт span сам.
+
 		if (($plainText -or $plainParam) -and $span -gt 1) {
 			for ($i = 1; $i -lt $span; $i++) { $out += ">" }
 		}
 		$expected = $col + $span
 	}
-	# Позиционная форма ценна компактностью: если она длиннее объектной, смысла в ней нет.
+
 	$a = Try-InlineJson $out
 	$b = Try-InlineJson $cells
 	if ($null -ne $a -and $null -ne $b -and $a.Length -gt $b.Length) { return ,$cells }
-	# Запятая обязательна: без неё список из одной ячейки разворачивается в саму ячейку,
-	# а список из одного $null — в $null, и строка целиком уходила в пустые.
+
+
 	return ,$out
 }
 
-# --- 12. Build areas ---
 
-# Сетка нарезается на блоки: непересекающиеся области типа Rows задают границы, строки вне
-# них становятся БЕЗЫМЯННЫМИ блоками. Раньше строки вне областей просто терялись — в корпусе
-# такие дыры у 34% макетов, а макетов вовсе без Rows-областей 21%.
-# Всё, что блоком не выражается (области не-Rows и пересекающиеся Rows), уходит в namedAreas
-# координатами. Правило детерминированное — иначе раундтрип поехал бы.
+
+
+
+
+
+
 
 $maxRowIdx = -1
 foreach ($k in $rowData.Keys) { if ([int]$k -gt $maxRowIdx) { $maxRowIdx = [int]$k } }
@@ -1254,8 +1252,8 @@ function Get-RowColumnsId {
 	return $null
 }
 
-# Область годится в качестве области-диапазона, только если у всех её строк ОДНА раскладка:
-# иначе её пришлось бы резать, а имя резать нельзя — такая уходит в координатный список.
+
+
 function Test-UniformColumnSet {
 	param([int]$from, [int]$to)
 	$first = Get-RowColumnsId $from
@@ -1267,7 +1265,7 @@ function Test-UniformColumnSet {
 
 $blockAreas = @()
 $overlayAreas = @()
-$claimed = @{}   # строка → занята областью-диапазоном
+$claimed = @{}
 foreach ($a in @($namedAreas | Sort-Object @{ Expression = { $_.BeginRow } }, @{ Expression = { $_.EndRow } }, @{ Expression = { $_.Ord } })) {
 	$fitsBlock = ($a.Type -eq 'Rows' -and $a.BeginRow -ge 0 -and $a.EndRow -ge $a.BeginRow)
 	if ($fitsBlock) {
@@ -1277,8 +1275,8 @@ foreach ($a in @($namedAreas | Sort-Object @{ Expression = { $_.BeginRow } }, @{
 	}
 	if ($fitsBlock) { $fitsBlock = Test-UniformColumnSet $a.BeginRow $a.EndRow }
 	if ($fitsBlock) {
-		# Блок задаёт раскладку строкам, и область наследует её же. Когда область несёт ДРУГУЮ
-		# привязку, блоком её не выразить — уводим в namedAreas, где привязка пишется явным ключом.
+
+
 		$rowSet = Get-RowColumnsId $a.BeginRow
 		if ($null -eq $rowSet) { $rowSet = '' }
 		$fitsBlock = ($a.ColumnsId -ceq $rowSet)
@@ -1291,8 +1289,8 @@ foreach ($a in @($namedAreas | Sort-Object @{ Expression = { $_.BeginRow } }, @{
 	}
 }
 
-# Безымянный промежуток режем на куски с одной раскладкой: границы наборов не совпадают
-# с границами именованных областей, а у области должна быть ровно одна раскладка.
+
+
 function Split-GapByColumnSet {
 	param([int]$from, [int]$to)
 	$out = @()
@@ -1310,7 +1308,7 @@ function Split-GapByColumnSet {
 	return $out
 }
 
-# Области в порядке строк + безымянные заполнители дыр.
+
 $blocks = @()
 $cursor = 0
 foreach ($a in @($blockAreas | Sort-Object @{ Expression = { $_.BeginRow } })) {
@@ -1339,25 +1337,25 @@ foreach ($area in $blocks) {
 
 		$dslRow = [ordered]@{}
 
-		# Формат самой строки: высота и скрытие — её собственные свойства (у ячейки таких
-		# нет), остальное — оформление, оно же может лежать и на ячейках.
+
+
 		$rowFmt = if ($rd.FormatIdx -gt 0) { Get-Format $rd.FormatIdx } else { $null }
 		$rowOwn = if ($rowFmt) { Get-StyleProps $rowFmt } else { [ordered]@{} }
 		$rowHidden = ($rowOwn['hidden'] -eq $true)
 		if ($rowFmt -and $rowFmt.Height -gt 0) { $dslRow["height"] = $rowFmt.Height }
 		if ($rowHidden) { $dslRow["hidden"] = $true }
 
-		# Separate content cells from gap-fill cells
+
 		$contentCells = @()
 		$gapCells = @()
 
 		foreach ($cell in $rd.Cells) {
-			# Ячейка-поле ввода — содержательная, даже когда ни текста, ни параметра в ней нет:
-			# значение задаёт её формат. Без этого такая строка уходила бы в пустые.
+
+
 			$cf = Get-Format $cell.FormatIdx
 			$hasValue = ($cf -and $cf.Props['containsValue'] -ceq 'true')
-			# Расшифровка сама по себе делает ячейку содержательной: в корпусе 12 653 ячейки
-			# несут только её. Без этого такая ячейка уходила в заполнители и терялась.
+
+
 			$hasContent = $cell.Param -or $cell.HasText -or $hasValue -or $cell.Detail -or $cell.Note -or $cell.PictureParam
 			$hasMerge = $mergeMap.ContainsKey("$globalRow,$($cell.Col)")
 
@@ -1368,7 +1366,7 @@ foreach ($area in $blocks) {
 			}
 		}
 
-		# Detect rowStyle
+
 		$rowStyleName = $null
 		$rowStyleKey = $null
 
@@ -1387,8 +1385,8 @@ foreach ($area in $blocks) {
 			}
 		}
 
-		# Стиль строки и стиль ячеек — независимые вещи: платформа их часто, но не всегда
-		# пишет одинаковыми. Один ключ с модификатором apply покрывает все три случая.
+
+
 		$ownFmt = Get-RowStyleFmt $rowFmt
 		$ownKey = if ($ownFmt) { Get-StyleKey $ownFmt } else { $null }
 		$ownName = if ($ownKey -and $styleNames.Contains($ownKey)) { $styleNames[$ownKey] } else { $null }
@@ -1401,20 +1399,20 @@ foreach ($area in $blocks) {
 		} elseif ($cellsName -and -not $ownName) {
 			$dslRow["rowStyle"] = [ordered]@{ style = $cellsName; apply = "cells" }
 		} elseif ($ownName -and $cellsName) {
-			# Стили разные — строке своё, ячейкам своё; ячейкам стиль раздаётся поячеечно.
+
 			$dslRow["rowStyle"] = [ordered]@{ style = $ownName; apply = "row" }
 			$rowStyleName = $null
 			$rowStyleKey = $null
 			$cellsName = $null
 		}
 
-		# Build cell list
+
 		$dslCells = @()
 
 		foreach ($cell in ($contentCells | Sort-Object { $_.Col })) {
 			$dslCell = [ordered]@{ col = $cell.Col + 1 }
 
-			# Span/rowspan from merge
+
 			$mk = "$globalRow,$($cell.Col)"
 			if ($mergeMap.ContainsKey($mk)) {
 				$m = $mergeMap[$mk]
@@ -1422,38 +1420,38 @@ foreach ($area in $blocks) {
 				if ($m.H -gt 0) { $dslCell["rowspan"] = $m.H + 1 }
 			}
 
-			# Style
+
 			$cellFmt = Get-Format $cell.FormatIdx
 			$cellStyleKey = Get-StyleKey $cellFmt
 
 			if ($rowStyleKey -and $cellStyleKey -eq $rowStyleKey) {
-				# Inherits rowStyle
+
 			} else {
-				# Стиль пишем, только когда он отличается от того, что подставит компилятор:
-				# без rowStyle умолчание и есть "default", поэтому такой ключ — шум (56% ячеек).
-				# А при заданном rowStyle стиль "default" писать ОБЯЗАТЕЛЬНО: раньше здесь стояло
-				# `-not $rowStyleName`, и такая ячейка теряла стиль вовсе — при обратной сборке
-				# она наследовала rowStyle.
+
+
+
+
+
 				$sn = Get-StyleName $cell.FormatIdx
 				if ($sn -ne "default" -or $cellsName) {
 					$dslCell["style"] = $sn
 				}
 			}
 
-			# Значение (ячейка-поле ввода). Свойство живёт в формате, но принадлежит ячейке:
-			# на корпусе на такие записи ссылаются только <f>.
+
+
 			if ($cellFmt -and $cellFmt.Props['containsValue'] -ceq 'true') {
 				$dslCell["valueType"] = if ($cellFmt.Props.Contains('valueType')) { $cellFmt.Props['valueType'] } else { "" }
 				if (-not $cellFmt.Props.Contains('controlType')) {
-					# Формат без <controlType> вовсе — так пишут машинно-сгенерированные макеты
-					# регламентированной отчётности; компилятор такое повторит только по
-					# явному указанию.
+
+
+
 					$dslCell["controlType"] = "none"
 				} else {
 					$ctl = "$($cellFmt.Props['controlType'])"
 					$name = if ($valueControlNames.ContainsKey($ctl.ToLowerInvariant())) { $valueControlNames[$ctl.ToLowerInvariant()] } else { $ctl }
-					# input — умолчание компилятора, писать его значит шуметь на 63 629
-					# форматах корпуса.
+
+
 					if ($name -cne 'input') { $dslCell["controlType"] = $name }
 				}
 				if ($null -ne $cell.Value) {
@@ -1462,7 +1460,7 @@ foreach ($area in $blocks) {
 				if ($cell.Control) { $dslCell["control"] = $cell.Control }
 			}
 
-			# Content
+
 			$fillType = if ($cellFmt) { $cellFmt.FillType } else { "" }
 
 			if ($cell.Param) {
@@ -1472,9 +1470,9 @@ foreach ($area in $blocks) {
 			} elseif ($cell.HasText) {
 				$dslCell["text"] = Get-DslText $cell.Text
 			}
-			# Расшифровка живёт отдельно от параметра заполнения: на корпусе 20 404 ячейки
-			# несут её без параметра против 8 582 с ним. Пока она читалась только вместе
-			# с параметром, две трети расшифровок терялись молча.
+
+
+
 			if ($cell.Detail) { $dslCell["detail"] = $cell.Detail }
 			if ($cell.PictureParam) { $dslCell["pictureParameter"] = $cell.PictureParam }
 
@@ -1496,8 +1494,8 @@ foreach ($area in $blocks) {
 		}
 
 		if ($dslCells.Count -gt 0) { $dslRow["cells"] = [array](ConvertTo-PositionalCells $dslCells) }
-		# Самая короткая из применимых форм: если у строки нет своих свойств, а список ячеек
-		# позиционный — строка пишется просто массивом, без ключа cells.
+
+
 		if ($dslRow.Count -eq 1 -and $dslRow.Contains("cells") -and (Test-PositionalList $dslRow["cells"])) {
 			$areaRows += ,([array]$dslRow["cells"])
 		} else {
@@ -1505,7 +1503,7 @@ foreach ($area in $blocks) {
 		}
 	}
 
-	# Compress consecutive empty rows ({}) into { empty = N }
+
 	$compressedRows = @()
 	$emptyRun = 0
 	foreach ($r in $areaRows) {
@@ -1517,7 +1515,7 @@ foreach ($area in $blocks) {
 				else { $compressedRows += [ordered]@{ empty = $emptyRun } }
 				$emptyRun = 0
 			}
-			# Запятая обязательна: строка-массив иначе развернётся в список строк.
+
 			$compressedRows += ,$r
 		}
 	}
@@ -1527,16 +1525,16 @@ foreach ($area in $blocks) {
 	}
 
 	$dslBlock = [ordered]@{}
-	# Область без имени — просто кусок сетки, ключ name у неё не пишем.
+
 	if (-not [string]::IsNullOrEmpty($area.Name)) { $dslBlock["name"] = $area.Name }
-	# Ссылка на колоночную раскладку по имени из columnSets — как style у ячейки на styles.
-	# Умолчание (раскладка без id) не пишем.
+
+
 	if (-not [string]::IsNullOrEmpty($area.ColumnsId)) { $dslBlock["columnSet"] = $area.ColumnsId }
 	$dslBlock["rows"] = [array]$compressedRows
 	$dslAreas += $dslBlock
 }
 
-# --- 13. Compress columnWidths ---
+
 
 $compressedWidths = [ordered]@{}
 if ($colWidthMap.Count -gt 0) {
@@ -1564,7 +1562,7 @@ if ($colWidthMap.Count -gt 0) {
 	}
 }
 
-# --- 14. Build fonts output ---
+
 
 $fontsOut = [ordered]@{}
 foreach ($name in $fontDefs.Keys) {
@@ -1578,7 +1576,7 @@ foreach ($name in $fontDefs.Keys) {
 	$fontsOut[$name] = $fOut
 }
 
-# --- 15. Assemble result ---
+
 
 $result = [ordered]@{
 	columns      = $totalColumns
@@ -1589,13 +1587,13 @@ if ($defaultSet) {
 	$defaultColStyles = Get-ColumnStyles $defaultSet
 	if ($defaultColStyles.Count -gt 0) { $result["columnStyles"] = $defaultColStyles }
 }
-# Набор языков объявляем, только если он отличается от умолчания компилятора (один ru).
+
 if ($textLanguages.Count -gt 0 -and -not ($textLanguages.Count -eq 1 -and $textLanguages[0] -ceq 'ru')) {
 	$result["textLanguages"] = [array]$textLanguages
 }
 
-# Объявление языков МАКЕТА — не то же, что языки текста: почти во всех макетах ERP объявлен
-# один ru, а текст лежит и под ru, и под en. Пишем, только если отличается от умолчания.
+
+
 $lsNode = $root.SelectSingleNode("d:languageSettings", $ns)
 if ($lsNode) {
 	$langs = @()
@@ -1618,17 +1616,17 @@ if ($lsNode) {
 	$dfltN = $lsNode.SelectSingleNode("d:defaultLanguage", $ns)
 	if ($dfltN -and $dfltN.InnerText -cne 'ru') { $result["defaultLanguage"] = $dfltN.InnerText }
 }
-# Remove empty "default" style
+
 if ($styleDefs.Contains("default") -and $styleDefs["default"].Count -eq 0) {
 	$styleDefs.Remove("default")
 }
 
-# Remove unused styles
+
 $usedStyles = @{}
 foreach ($a in $dslAreas) {
 	foreach ($r in $a.rows) {
-		# Строка может быть массивом (короткая форма) — у неё нет свойства cells, и без этой
-		# ветки стиль, использованный только внутри такой строки, вырезался как «неиспользуемый».
+
+
 		$cellList = if ($r -is [array]) { $r } else { $r.cells }
 		if ($r -isnot [array] -and $r.rowStyle) {
 			$rs = $r.rowStyle
@@ -1637,25 +1635,25 @@ foreach ($a in $dslAreas) {
 		if ($cellList) {
 			foreach ($c in $cellList) {
 				if ($c -isnot [string] -and $c.style) { $usedStyles[$c.style] = $true }
-				# Четвёртый владелец формата — примечание: его стиль тоже держит ссылку,
-				# иначе он вырезается как неиспользуемый и ссылка остаётся висячей.
+
+
 				if ($c -isnot [string] -and $c.note -and $c.note['style']) { $usedStyles[$c.note['style']] = $true }
 			}
 		}
 	}
 }
-# Стиль бывает не только у ячейки и строки: колонка — третий владелец формата. Берём стили
-# ИЗ САМИХ РАСКЛАДОК, а не из $result: columnSets попадает в результат ПОЗЖЕ этой проверки,
-# и стиль, на который ссылается только дополнительная раскладка, был бы отсечён, а ссылка
-# на него осталась бы висячей.
+
+
+
+
 foreach ($cs in $columnSets) {
 	foreach ($name in (Get-ColumnStyles $cs).Values) {
 		if ($name) { $usedStyles[$name] = $true }
 	}
 }
-# Рисунок — пятый владелец формата. Имя ему присваивается позже, при сборке результата,
-# поэтому здесь считаем его из ссылки на палитру: иначе стиль рисунка вырежется как
-# неиспользуемый, а ссылка на него останется висячей.
+
+
+
 foreach ($item in $drawingsOut) {
 	$fi = [int]$item['_fmt']
 	if ($fi -le 0) { continue }
@@ -1669,9 +1667,9 @@ foreach ($s in $toRemove) { $styleDefs.Remove($s)
 $result["fonts"] = $fontsOut
 $result["styles"] = $styleDefs
 
-# Колоночные раскладки помимо умолчания: ключ — идентификатор из макета, на него ссылаются
-# области. Содержимое раскладку не опознаёт (в корпусе полно наборов с одинаковым
-# содержимым и разными id), поэтому склейки по содержимому нет.
+
+
+
 $extraSets = @($columnSets | Where-Object { $_.Id })
 if ($extraSets.Count -gt 0) {
 	$setsOut = [ordered]@{}
@@ -1685,25 +1683,25 @@ if ($extraSets.Count -gt 0) {
 	$result["columnSets"] = $setsOut
 }
 
-# Имя группировки — та же мультиязычная строка, что текст ячейки, и сворачивается так же.
+
 foreach ($g in ($rowGroups + $colGroups)) {
 	if ($g.Contains("name")) { $g["name"] = Get-DslText $g["name"] }
 }
 if ($rowGroups.Count -gt 0) { $result["rowGroups"] = [array]$rowGroups }
 if ($colGroups.Count -gt 0) { $result["columnGroups"] = [array]$colGroups }
 
-# Читаем здесь, а не в разделе 4a: тексту колонтитула нужен свод языков макета, который
-# становится известен только после разбора строк.
+
+
 $headerPart = Read-HeaderPart 'Header'
 $footerPart = Read-HeaderPart 'Footer'
-# Пустой словарь в PowerShell истинен, поэтому проверяем именно наполнение: макет со ссылкой
-# на общую запись палитры, но без своих настроек колонтитула, иначе получал в DSL пустой ключ.
+
+
 if ($headerPart -and $headerPart.Count -gt 0) { $result["header"] = $headerPart }
 if ($footerPart -and $footerPart.Count -gt 0) { $result["footer"] = $footerPart }
 if ($printSettings) { $result["printSettings"] = $printSettings }
 
-# Оформление рисунка: линия и её стороны — его собственные ключи, общее — именованный стиль.
-# Порядок ключей задаём здесь же, чтобы он не зависел от того, что разбиралось раньше.
+
+
 $drawingsOrdered = @()
 foreach ($item in $drawingsOut) {
 	$fmtIdx = [int]$item['_fmt']
@@ -1736,8 +1734,8 @@ if ($drawingsOrdered.Count -gt 0) { $result["drawings"] = [array]$drawingsOrdere
 
 $result["areas"] = [array]$dslAreas
 
-# Именованные области, не выразимые блоком, — координатами. Тип не пишем: он выводится
-# из указанных осей (как в ТабличныйДокумент.Область()). DSL 1-based, XML 0-based.
+
+
 if ($overlayAreas.Count -gt 0) {
 	$naOut = @()
 	foreach ($a in $overlayAreas) {
@@ -1748,7 +1746,7 @@ if ($overlayAreas.Count -gt 0) {
 		if ($a.BeginCol -ge 0) {
 			$entry["cols"] = if ($a.EndCol -gt $a.BeginCol) { "$($a.BeginCol + 1)-$($a.EndCol + 1)" } else { $a.BeginCol + 1 }
 		}
-		# Привязку пишем, только когда она не выводится из накрытых строк.
+
 		$derived = ''
 		if ($a.BeginRow -ge 0) {
 			$covered = @()
@@ -1765,16 +1763,16 @@ if ($overlayAreas.Count -gt 0) {
 	$result["namedAreas"] = [array]$naOut
 }
 
-# --- 16. Convert to JSON ---
+
 
 
 $json = ConvertTo-CompactJson $result
 
-# --- 17. Output ---
+
 
 if ($OutputPath) {
-	# Путь принимаем и относительным, и абсолютным: безусловная склейка с текущим каталогом
-	# давала "C:\cwd\C:\out.json" и роняла WriteAllText сообщением про формат пути.
+
+
 	$outAbs = if ([System.IO.Path]::IsPathRooted($OutputPath)) { $OutputPath }
 	          else { Join-Path (Get-Location).Path $OutputPath }
 	$enc = New-Object System.Text.UTF8Encoding($false)

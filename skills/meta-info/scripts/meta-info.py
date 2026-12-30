@@ -1,5 +1,3 @@
-# meta-info v1.15 — Compact summary of 1C metadata object (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
 import re
@@ -10,8 +8,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +17,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -32,7 +30,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# ── arg parsing ──────────────────────────────────────────────
+
 
 parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument("-ObjectPath", "-Path", required=True)
@@ -50,7 +48,7 @@ limit = args.Limit
 offset = args.Offset
 out_file = args.OutFile
 
-# ── output helper ────────────────────────────────────────────
+
 lines = []
 
 
@@ -58,7 +56,7 @@ def out(text):
     lines.append(text)
 
 
-# ── resolve path ─────────────────────────────────────────────
+
 
 if not os.path.isabs(object_path):
     object_path = os.path.join(os.getcwd(), object_path)
@@ -92,7 +90,7 @@ if not os.path.exists(object_path):
     print(f"[ERROR] File not found: {object_path}")
     sys.exit(1)
 
-# ── Load XML ─────────────────────────────────────────────────
+
 
 NS = {
     "md":  "http://v8.1c.ru/8.3/MDClasses",
@@ -147,7 +145,7 @@ else:
     print("[ERROR] Not a valid 1C metadata XML file")
     sys.exit(1)
 
-# ── Detect object type ───────────────────────────────────────
+
 
 type_node = None
 md_type = ""
@@ -163,7 +161,7 @@ if type_node is None:
     print("[ERROR] Cannot detect metadata type")
     sys.exit(1)
 
-# ── Type name maps ───────────────────────────────────────────
+
 
 type_name_map = {
     "Catalog": "Справочник", "Document": "Документ", "Enum": "Перечисление",
@@ -180,9 +178,9 @@ type_name_map = {
     "ExternalDataSource": "Внешний источник данных", "Table": "Таблица внешнего источника",
 }
 
-# Долгие виды сокращаем (ПВХ, РС/РН/РБ/РР): в списке на сорок реквизитов повторяющийся префикс
-# съедает колонку и прячет отличающуюся часть — имя объекта. Аббревиатуры приняты как ВВОД в
-# meta-compile/meta-edit (словарь typeSynonyms), поэтому строку из вывода можно подать обратно.
+
+
+
 ref_type_map = {
     "CatalogRef": "СправочникСсылка", "DocumentRef": "ДокументСсылка",
     "EnumRef": "ПеречислениеСсылка", "ChartOfAccountsRef": "ПланСчетовСсылка",
@@ -231,8 +229,8 @@ object_type_map = {
     "CalculationRegisterRecordSet": "НаборЗаписейРР",
     "SequenceRecordSet": "НаборЗаписейПоследовательности",
     "RecalculationRecordSet": "НаборЗаписейПерерасчета",
-    # Менеджеры встречаются в источниках подписок. Сиблинга-аббревиатуры у них нет
-    # (единственный ориентир — КонстантаМенеджерЗначения), поэтому имена полные.
+
+
     "CatalogManager": "СправочникМенеджер", "DocumentManager": "ДокументМенеджер",
     "DocumentJournalManager": "ЖурналДокументовМенеджер",
     "EnumManager": "ПеречислениеМенеджер",
@@ -257,7 +255,7 @@ number_period_map = {
 
 ru_type_name = type_name_map.get(md_type, md_type)
 
-# ── Helpers ──────────────────────────────────────────────────
+
 
 
 def get_ml_text(node):
@@ -275,9 +273,9 @@ def get_ml_text(node):
     return ""
 
 
-# Корень конфигурации — ближайший каталог выше объекта, где лежит Configuration.xml (или
-# Ext/ParentConfigurations.bin у выгрузки на поддержке). Фиксированное «на два уровня выше» тут
-# неверно: объект бывает подан из другого места дерева, а у внешней обработки корня нет вовсе.
+
+
+
 def find_config_root_dir():
     d = os.path.dirname(object_path)
     for _ in range(8):
@@ -293,17 +291,17 @@ def find_config_root_dir():
     return None
 
 
-# Множество типов (v8:TypeSet) — индирекция: в строке типа стоит имя, а состав лежит в другом
-# файле (определяемый тип) или определяется данными (характеристика ПВХ). Раскрывать состав в
-# строке типа нельзя дважды: один псевдоним встречается в объекте десятками раз (в АвансовомОтчете
-# `ДенежнаяСумма*` — 12 раз), а в корпусе есть определяемые типы на 596 типов — вывод упёрся бы в
-# постраничник и съел хвост объекта. Поэтому имя стоит встроенно, а раскрытие идёт ровно одной
-# записью на уникальное множество, глоссарием в конце вывода.
+
+
+
+
+
+
 type_set_glossary = {}
 defined_type_cache = {}
 _config_root_state = {"probed": False, "dir": None}
-# Состав определяемого типа сам может содержать множество. Внутрь раскрытия не углубляемся: там
-# имя уже достаточно, а рекурсия по самоссылочному типу не завершилась бы.
+
+
 _in_type_set_expansion = {"on": False}
 
 
@@ -317,8 +315,8 @@ def get_config_root_dir():
 def resolve_defined_type(dt_name):
     if dt_name in defined_type_cache:
         return defined_type_cache[dt_name]
-    # broken отличаем от found: файл на месте, но не разобрался — сказать «файла нет» было бы
-    # враньём, а молчать — тем же тихим отказом, от которого лечим.
+
+
     res = {"found": False, "broken": False, "members": []}
     root = get_config_root_dir()
     if root:
@@ -339,8 +337,8 @@ def resolve_defined_type(dt_name):
                     finally:
                         _in_type_set_expansion["on"] = False
                     res["members"] = members
-                    # found только после успешного разбора: иначе упавшее раскрытие
-                    # печаталось бы как «состав пуст» — ложь вместо «не разобран».
+
+
                     res["found"] = True
             except Exception:
                 res["broken"] = True
@@ -358,10 +356,10 @@ def register_type_set(label, kind, name):
     type_set_glossary[label] = {"kind": kind, "name": name}
 
 
-# Тип-множество: голое имя метатипа без `.Имя` означает ВСЕ объекты этого класса
-# (см. docs/meta-dsl-spec.md §«Тип-множество»). Конкретный тип всегда пишется с точкой, но
-# отличать «все» от «один» по наличию точки посреди длинного имени — сигнал низкой различимости,
-# поэтому обобщённый метатип получает суффикс «(все)»: разница становится словом, а не пунктуацией.
+
+
+
+
 def format_single_type_set(raw):
     raw = re.sub(r'^d\d+p\d+:', 'cfg:', raw)
     m = re.match(r'^cfg:DefinedType\.(.+)$', raw)
@@ -390,7 +388,7 @@ def format_single_type_set(raw):
     return raw
 
 
-# Глоссарий множеств: одна запись на уникальное множество, в порядке первого упоминания.
+
 def get_type_set_glossary_lines():
     lines = []
     for label, e in type_set_glossary.items():
@@ -459,40 +457,40 @@ def format_single_type(raw, parent_node):
     if raw == "v8:UUID":
         return "УникальныйИдентификатор"
     if raw == "xs:base64Binary":
-        # xs:base64Binary — всегда ДвоичныеДанные, и без квалификаторов тоже: замерено
-        # на 8.3.24.1691 — такой узел платформа загружает и выгружает обратно как безлимитные
-        # двоичные данные (Length 0, AllowedLength Variable), а не как ХранилищеЗначения.
+
+
+
         return "ДвоичныеДанные"
     if raw == "v8:Null":
         return "Null"
-    # Normalize d5p1:/dNpN: → cfg: (both map to same namespace)
+
     raw = re.sub(r'^d\d+p\d+:', 'cfg:', raw)
-    # cfg:CatalogRef.Xxx -> СправочникСсылка.Xxx
+
     m = re.match(r'^cfg:(\w+)Ref\.(.+)$', raw)
     if m:
         prefix = f"{m.group(1)}Ref"
         objn = m.group(2)
         if prefix in ref_type_map:
             return f"{ref_type_map[prefix]}.{objn}"
-    # cfg:EnumRef.Xxx
+
     m = re.match(r'^cfg:EnumRef\.(.+)$', raw)
     if m:
         return f"ПеречислениеСсылка.{m.group(1)}"
-    # cfg:Characteristic.Xxx
+
     m = re.match(r'^cfg:Characteristic\.(.+)$', raw)
     if m:
         return f"Характеристика.{m.group(1)}"
-    # cfg:DefinedType.Xxx
+
     m = re.match(r'^cfg:DefinedType\.(.+)$', raw)
     if m:
         return f"ОпределяемыйТип.{m.group(1)}"
-    # cfg:DocumentObject.Xxx / cfg:InformationRegisterRecordSet.Xxx — объектные типы.
-    # Без карты они уходили в ветку «снять cfg:» и печатались по-английски, хотя в
-    # источниках подписки те же типы печатались по-русски: одно понятие двумя видами.
+
+
+
     m = re.match(r'^cfg:(\w+)\.(.+)$', raw)
     if m and m.group(1) in object_type_map:
         return f"{object_type_map[m.group(1)]}.{m.group(2)}"
-    # Strip cfg: prefix
+
     m = re.match(r'^cfg:(.+)$', raw)
     if m:
         return m.group(1)
@@ -530,8 +528,8 @@ def format_flags(a_props, is_dimension=False):
     return f"  [{', '.join(flags)}]"
 
 
-# Ссылка на объект метаданных (`Catalog.Валюты` в Owners и подобных) — не тип значения,
-# но в выводе показываем именно тип, который присваивается: СправочникСсылка.Валюты.
+
+
 def format_md_object_ref(raw):
     m = re.match(r'^(\w+)\.(.+)$', raw)
     if m:
@@ -541,20 +539,20 @@ def format_md_object_ref(raw):
     return raw
 
 
-# ── Стандартные реквизиты ────────────────────────────────────
 
-# Сколько типов состава печатать списком, прежде чем свернуть в счётчик. По корпусу
-# acc/erp/ut/unf состав ПВХ доходит до 151 типа, при этом 20 из 42 ПВХ укладываются в 5.
+
+
+
 COMPOSED_TYPE_THRESHOLD = 5
 
-# Имена полей, состав которых свернули в счётчик, — по ним в конце вывода печатается
-# единственная подсказка, чем состав развернуть.
+
+
 collapsed_names = []
 
-# Блок StandardAttributes в XML опционален: платформа материализует его только когда хотя бы
-# один стандартный реквизит кастомизирован (docs/meta-dsl-spec.md §7.1.1). Когда блока нет,
-# действуют платформенные дефолты — профиль ниже совпадает с $stdAttrProfile в meta-compile
-# (выведен из корпуса acc+erp). Правки держать синхронными, иначе навыки разъедутся молча.
+
+
+
+
 std_attr_required_default = {
     "Catalog": {"Owner": True, "Description": True},
     "Document": {"Date": True},
@@ -578,14 +576,14 @@ def new_std_attr(name, type_str, flags):
     return {"Name": name, "Type": type_str, "Flags": flag_str}
 
 
-# Стандартные реквизиты, наличие и характеристики которых задаются настройками объекта, —
-# их нельзя вывести из остального вывода, поэтому они попадают и в overview. Ссылка,
-# ПометкаУдаления, Родитель и прочее следуют из типа объекта и строки «Иерархический» —
-# они только в full (см. get_standard_attributes_full).
+
+
+
+
 def get_standard_attributes(props_node, obj_type, mode_name):
     result = []
 
-    # Владелец — только у подчинённого справочника; состав типов ниоткуда не выводится
+
     if obj_type == "Catalog":
         owners_node = find(props_node, "md:Owners")
         owner_types = []
@@ -596,8 +594,8 @@ def get_standard_attributes(props_node, obj_type, mode_name):
             req = "обязательный" if test_std_attr_required(props_node, "Owner", obj_type) else None
             result.append(new_std_attr("Владелец", ", ".join(owner_types), [req]))
 
-    # ТипЗначения ПВХ — до полутора сотен типов, полный список раздул бы сводку в обоих
-    # режимах, поэтому сворачиваем в счётчик. Состав смотреть через -Name ТипЗначения.
+
+
     if obj_type == "ChartOfCharacteristicTypes":
         vt = find(props_node, "md:Type")
         if vt is not None:
@@ -610,12 +608,12 @@ def get_standard_attributes(props_node, obj_type, mode_name):
             if type_str:
                 result.append(new_std_attr("ТипЗначения", type_str, []))
 
-    # Дата — есть всегда, ценна флагом обязательности
+
     if obj_type in ("Document", "BusinessProcess", "Task"):
         req = "обязательный" if test_std_attr_required(props_node, "Date", obj_type) else None
         result.append(new_std_attr("Дата", "Дата", [req]))
 
-    # Номер — тип и длина задаются объектом, при NumberLength=0 номера нет
+
     if obj_type in ("Document", "BusinessProcess", "Task"):
         num_len = find(props_node, "md:NumberLength")
         if num_len is not None and inner_text(num_len).isdigit() and int(inner_text(num_len)) > 0:
@@ -635,7 +633,7 @@ def get_standard_attributes(props_node, obj_type, mode_name):
                 flags.append("авто")
             result.append(new_std_attr("Номер", f"{nt_ru}({inner_text(num_len)})", flags))
 
-    # Код — при CodeLength=0 кода у объекта нет вовсе, строку не печатаем
+
     code_len = find(props_node, "md:CodeLength")
     if code_len is not None and inner_text(code_len).isdigit() and int(inner_text(code_len)) > 0:
         code_type = find(props_node, "md:CodeType")
@@ -648,7 +646,7 @@ def get_standard_attributes(props_node, obj_type, mode_name):
             flags.append("фикс. длина")
         result.append(new_std_attr("Код", f"{ct_ru}({inner_text(code_len)})", flags))
 
-    # Наименование — при DescriptionLength=0 наименования нет
+
     desc_len = find(props_node, "md:DescriptionLength")
     if desc_len is not None and inner_text(desc_len).isdigit() and int(inner_text(desc_len)) > 0:
         req = "обязательный" if test_std_attr_required(props_node, "Description", obj_type) else None
@@ -657,8 +655,8 @@ def get_standard_attributes(props_node, obj_type, mode_name):
     return result
 
 
-# Остальные стандартные реквизиты — предсказуемы по типу объекта, но в full полезны
-# как перечень доступных полей для запроса.
+
+
 def get_standard_attributes_full(props_node, obj_type, obj_name):
     self_ref_map = {
         "Catalog": "СправочникСсылка",
@@ -677,7 +675,7 @@ def get_standard_attributes_full(props_node, obj_type, obj_name):
         result.append(new_std_attr("Ссылка", self_ref, []))
     result.append(new_std_attr("ПометкаУдаления", "Булево", []))
 
-    # Родитель и ЭтоГруппа существуют только у иерархических объектов
+
     hier = find(props_node, "md:Hierarchical")
     is_hier = (hier is not None and inner_text(hier) == "true") or obj_type == "ChartOfAccounts"
     if is_hier and self_ref:
@@ -707,7 +705,7 @@ def get_standard_attributes_full(props_node, obj_type, obj_name):
     elif obj_type == "ChartOfCalculationTypes":
         result.append(new_std_attr("ПериодДействияБазовый", "Булево", []))
 
-    # Предопределённые данные есть у всех перечисленных типов, кроме документов и задач
+
     if obj_type in ("Catalog", "ChartOfCharacteristicTypes", "ChartOfAccounts", "ChartOfCalculationTypes"):
         result.append(new_std_attr("Предопределенный", "Булево", []))
         result.append(new_std_attr("ИмяПредопределенныхДанных", "Строка", []))
@@ -754,8 +752,8 @@ def get_max_name_len(attrs):
 def get_simple_children(parent_node, tag):
     result = []
     for child in find_all(parent_node, f"md:{tag}"):
-        # Form/Template в ChildObjects — простые узлы с именем в тексте, а Command — узел
-        # с вложенным Properties: у него inner_text склеил бы всё содержимое в одну строку.
+
+
         name_node = find(child, "md:Properties/md:Name")
         result.append(inner_text(name_node) if name_node is not None else inner_text(child))
     return result
@@ -795,9 +793,9 @@ def format_source_type(raw):
         name = m.group(2)
         if prefix in object_type_map:
             return f"{object_type_map[prefix]}.{name}"
-    # Голый вид без точки тоже бывает источником: meta-compile пишет менеджера (ДокументМенеджер)
-    # обычным v8:Type. Суффикса «(все)» тут НЕ ставим — это сам тип менеджера, а не класс объектов;
-    # множеством голый вид приходит через v8:TypeSet, и его форматирует format_single_type_set.
+
+
+
     m = re.match(r'^cfg:(\w+)$', raw)
     if m and m.group(1) in object_type_map:
         return object_type_map[m.group(1)]
@@ -807,15 +805,15 @@ def format_source_type(raw):
     return raw
 
 
-# Источники подписки задаются и списком типов (v8:Type), и множеством (v8:TypeSet — определяемый
-# тип или целый класс «все документы»). В корпусе множеством задана треть подписок (в erp_8.3.24
-# 151 из 492 — вообще без v8:Type), поэтому чтение только v8:Type оставляло их без строки
-# «Источники»: подписка выглядела так, будто ни на что не срабатывает. Оба узла читаем одним
-# XPath, в порядке документа — так же, как meta-decompile.
-#
-# Множества и явные типы возвращаем врозь: явных бывает много (в корпусе до 1353 в одной
-# подписке), а множеств — не больше восьми. Поэтому в сводке множества называем всегда, а
-# явные типы сворачиваем в счётчик: по одному числу не видно, что подписка бьёт по целому классу.
+
+
+
+
+
+
+
+
+
 def get_subscription_source_list(source_node):
     types = []
     sets = []
@@ -871,9 +869,9 @@ def get_ws_operations(child_objs):
     return result
 
 
-# ── Support status of this object (Ext/ParentConfigurations.bin) ──
-# See docs/1c-support-state-spec.md. Walks up to the config root, decodes the
-# object's support rule. Never throws — degrades to "не на поддержке".
+
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -891,7 +889,7 @@ def get_object_support_status(obj_uuid):
     try:
         if _sg_is_external_root(object_path):
             return None
-        # Корень конфигурации ищем тем же климбом, что и состав определяемых типов.
+
         root = get_config_root_dir()
         bin_path = os.path.join(root, "Ext", "ParentConfigurations.bin") if root else None
         if not bin_path or not os.path.exists(bin_path):
@@ -929,7 +927,7 @@ def get_object_support_status(obj_uuid):
         return "не на поддержке"
 
 
-# ── Extract metadata ─────────────────────────────────────────
+
 
 props = find(type_node, "md:Properties")
 child_objs = find(type_node, "md:ChildObjects")
@@ -937,27 +935,27 @@ obj_name = inner_text(find(props, "md:Name"))
 syn_node = find(props, "md:Synonym")
 synonym = get_ml_text(syn_node)
 
-# Presentations (type-choice dialogs show "Представление объекта" as the ref type name)
+
 obj_presentation = get_ml_text(find(props, "md:ObjectPresentation"))
 ext_obj_presentation = get_ml_text(find(props, "md:ExtendedObjectPresentation"))
 list_presentation = get_ml_text(find(props, "md:ListPresentation"))
 ext_list_presentation = get_ml_text(find(props, "md:ExtendedListPresentation"))
 
-# Reference (ref-typed) metadata objects — those with a ...Ref type
+
 ref_md_types = {"Catalog", "Document", "Enum", "ChartOfAccounts",
                 "ChartOfCharacteristicTypes", "ChartOfCalculationTypes",
                 "ExchangePlan", "BusinessProcess", "Task"}
 is_ref_object = md_type in ref_md_types
 
-# Effective type presentation: ObjectPresentation -> Synonym -> Name
+
 type_presentation = obj_presentation or synonym or obj_name
 
-# ── Handle -Name drill-down ──────────────────────────────────
+
 
 drill_done = False
 
 if drill_name and child_objs is not None:
-    # Search in attributes/dimensions/resources
+
     attr_tags = ["Attribute", "Dimension", "Resource"]
     for tag in attr_tags:
         if drill_done:
@@ -1017,7 +1015,7 @@ if drill_name and child_objs is not None:
                 drill_done = True
                 break
 
-    # Search in tabular sections
+
     if not drill_done:
         for ts in find_all(child_objs, "md:TabularSection"):
             tp = find(ts, "md:Properties")
@@ -1033,7 +1031,7 @@ if drill_name and child_objs is not None:
                 drill_done = True
                 break
 
-    # Search in enum values
+
     if not drill_done:
         for ev in find_all(child_objs, "md:EnumValue"):
             ep = find(ev, "md:Properties")
@@ -1050,7 +1048,7 @@ if drill_name and child_objs is not None:
                 drill_done = True
                 break
 
-    # Search in HTTPService URLTemplates
+
     if not drill_done and md_type == "HTTPService":
         for tpl in find_all(child_objs, "md:URLTemplate"):
             tp = find(tpl, "md:Properties")
@@ -1068,7 +1066,7 @@ if drill_name and child_objs is not None:
                 drill_done = True
                 break
 
-    # Search in WebService Operations
+
     if not drill_done and md_type == "WebService":
         for op in find_all(child_objs, "md:Operation"):
             oprops = find(op, "md:Properties")
@@ -1097,11 +1095,11 @@ if drill_name and child_objs is not None:
                 drill_done = True
                 break
 
-    # Не нашли среди дочерних объектов — пробуем стандартные реквизиты ниже
 
-# Drill-down по стандартному реквизиту — единственный способ увидеть состав типов целиком,
-# когда в сводке он свёрнут в счётчик. Живёт в Properties, а не в ChildObjects, поэтому идёт
-# отдельной веткой и работает даже у объектов без ChildObjects.
+
+
+
+
 if drill_name and not drill_done:
     std_all = get_standard_attributes(props, md_type, "full") + get_standard_attributes_full(props, md_type, obj_name)
     for s in std_all:
@@ -1109,7 +1107,7 @@ if drill_name and not drill_done:
             continue
         out(f"Стандартный реквизит: {s['Name']}")
 
-        # Состав типов разворачиваем списком: ради этого drill-down и нужен
+
         type_list = []
         type_src = find(props, "md:Type") if drill_name == "ТипЗначения" else None
         if type_src is not None:
@@ -1139,10 +1137,10 @@ if drill_name and not drill_done:
         print(f"[ERROR] '{drill_name}' not found in {obj_name}")
         sys.exit(1)
 
-# ── Main output (not drill-down) ─────────────────────────────
+
 
 if not drill_done:
-    # Build header
+
     header = f"=== {ru_type_name}: {obj_name}"
     if synonym and synonym != obj_name:
         header += f' \u2014 "{synonym}"'
@@ -1152,7 +1150,7 @@ if not drill_done:
     if _support is not None:
         out(f"Поддержка: {_support}")
 
-    # Type presentation (ref objects)
+
     if is_ref_object:
         out(f"Представление типа: {type_presentation}")
         if mode == "full":
@@ -1166,9 +1164,9 @@ if not drill_done:
                 out(f"Расширенное представление списка: {ext_list_presentation}")
 
     if mode == "brief":
-        # Подчинённость — единственный факт структуры, который из brief не выводится никак,
-        # а без него код записи элемента падает. Про обязательность здесь намеренно молчим:
-        # обязательными бывают и обычные реквизиты, а их brief не разбирает.
+
+
+
         if md_type == "Catalog":
             owners_node = find(props, "md:Owners")
             owner_names = []
@@ -1178,13 +1176,13 @@ if not drill_done:
             if owner_names:
                 out(f"Подчинён: {', '.join(owner_names)}")
 
-        # Attributes
+
         attrs = get_attributes(child_objs) if child_objs is not None else []
         if attrs:
             names = ", ".join(a["Name"] for a in attrs)
             out(f"Реквизиты ({len(attrs)}): {names}")
 
-        # Dimensions/Resources for registers
+
         if md_type.endswith("Register"):
             dims = get_attributes(child_objs, "Dimension", True) if child_objs is not None else []
             if dims:
@@ -1195,13 +1193,13 @@ if not drill_done:
                 names = ", ".join(r["Name"] for r in res)
                 out(f"Ресурсы ({len(res)}): {names}")
 
-        # Tabular sections
+
         tss = get_tabular_sections(child_objs) if child_objs is not None else []
         if tss:
             ts_parts = [f"{t['Name']}({t['ColCount']})" for t in tss]
             out(f"ТЧ ({len(tss)}): {', '.join(ts_parts)}")
 
-        # Enum values
+
         if md_type == "Enum" and child_objs is not None:
             vals = []
             for ev in find_all(child_objs, "md:EnumValue"):
@@ -1210,15 +1208,15 @@ if not drill_done:
             if vals:
                 out(f"Значения ({len(vals)}): {', '.join(vals)}")
 
-        # DefinedType brief
+
         if md_type == "DefinedType":
             type_node2 = find(props, "md:Type")
             if type_node2 is not None:
-                # Оба узла, одним XPath и в порядке документа. v8:TypeSet внутри определяемого
-                # типа платформа НЕ принимает («Недопустимый тип», замерено на 8.3.24.1691 для
-                # AnyRef, голого CatalogRef, Characteristic.X и вложенного DefinedType.X),
-                # поэтому в выгрузке его не бывает — но в рукотворном файле бывает, и тогда
-                # чтение только v8:Type МОЛЧА теряло узел, а счётчик «Типы (N)» врал.
+
+
+
+
+
                 types = []
                 for t in find_all(type_node2, "v8:Type|v8:TypeSet"):
                     if local_name(t) == "TypeSet":
@@ -1228,7 +1226,7 @@ if not drill_done:
                 if types:
                     out(f"Типы ({len(types)}): {', '.join(types)}")
 
-        # CommonModule brief
+
         if md_type == "CommonModule":
             flags = []
             for flag_name, flag_label in [("Global", "Глобальный"), ("Server", "Сервер"),
@@ -1247,7 +1245,7 @@ if not drill_done:
             if flags:
                 out(" | ".join(flags))
 
-        # ScheduledJob brief
+
         if md_type == "ScheduledJob":
             method = find(props, "md:MethodName")
             if method is not None and inner_text(method):
@@ -1267,7 +1265,7 @@ if not drill_done:
                 sj_parts.append(f"Перезапуск: {inner_text(restart_cnt)} (через {inner_text(restart_int)} сек)")
             out(" | ".join(sj_parts))
 
-        # EventSubscription brief
+
         if md_type == "EventSubscription":
             es_parts = []
             event = find(props, "md:Event")
@@ -1283,8 +1281,8 @@ if not drill_done:
                 es_parts.append(f"Обработчик: {h_name}")
             source = find(props, "md:Source")
             if source is not None:
-                # brief называет множества, а явные типы считает: по одному числу не видно, что
-                # подписка срабатывает на целый класс документов или на состав определяемого типа.
+
+
                 src_types, src_sets = get_subscription_source_list(source)
                 total = len(src_types) + len(src_sets)
                 if total > 0:
@@ -1295,7 +1293,7 @@ if not drill_done:
             if es_parts:
                 out(" | ".join(es_parts))
 
-        # HTTPService brief
+
         if md_type == "HTTPService":
             root_url = find(props, "md:RootURL")
             if root_url is not None and inner_text(root_url):
@@ -1306,7 +1304,7 @@ if not drill_done:
                     total_methods = sum(len(ep["Methods"]) for ep in endpoints)
                     out(f"Шаблоны: {len(endpoints)} | Методы: {total_methods}")
 
-        # WebService brief
+
         if md_type == "WebService":
             ns_url = find(props, "md:Namespace")
             if ns_url is not None and inner_text(ns_url):
@@ -1317,21 +1315,21 @@ if not drill_done:
                     out(f"Операции: {len(ops)}")
 
     else:
-        # mode: overview / full
 
-        # Document-specific header
+
+
         if md_type == "Document":
             posting = find(props, "md:Posting")
             parts = []
-            # Номер уехал в блок стандартных реквизитов — здесь остаются свойства объекта
+
             if posting is not None:
                 parts.append(f"Проведение: {'да' if inner_text(posting) == 'Allow' else 'нет'}")
             if parts:
                 out(" | ".join(parts))
 
-        # Свойства иерархии и подчинения. Иерархия — не только у справочников: свойство
-        # Hierarchical есть и у ПВХ (в корпусе acc/erp/ut/unf их 13), а без этой строки
-        # в full появлялся Родитель, происхождение которого было ниоткуда не видно.
+
+
+
         parts = []
         hier = find(props, "md:Hierarchical")
         if hier is not None and inner_text(hier) == "true":
@@ -1344,8 +1342,8 @@ if not drill_done:
             else:
                 ht_text += ", без ограничения уровней"
             parts.append(f"Иерархический: {ht_text}")
-        # Код и Наименование уехали в блок стандартных реквизитов — здесь только свойства объекта.
-        # Подчинение печатаем лишь когда оно отличается от дефолта ToItems.
+
+
         if md_type == "Catalog":
             sub = find(props, "md:SubordinationUse")
             if sub is not None and inner_text(sub) != "ToItems":
@@ -1355,7 +1353,7 @@ if not drill_done:
         if parts:
             out(" | ".join(parts))
 
-        # Register-specific header
+
         if md_type.endswith("Register"):
             parts = []
             if md_type == "InformationRegister":
@@ -1376,13 +1374,13 @@ if not drill_done:
             if parts:
                 out(" | ".join(parts))
 
-        # Constant
+
         if md_type == "Constant":
             type_str = format_type(find(props, "md:Type"))
             if type_str:
                 out(f"Тип: {type_str}")
 
-        # Report: MainDataCompositionSchema
+
         if md_type == "Report":
             main_dcs = find(props, "md:MainDataCompositionSchema")
             if main_dcs is not None and inner_text(main_dcs):
@@ -1392,15 +1390,15 @@ if not drill_done:
                     dcs_name = m2.group(1)
                 out(f"Основная СКД: {dcs_name}")
 
-        # DefinedType
+
         if md_type == "DefinedType":
             type_node2 = find(props, "md:Type")
             if type_node2 is not None:
-                # Оба узла, одним XPath и в порядке документа. v8:TypeSet внутри определяемого
-                # типа платформа НЕ принимает («Недопустимый тип», замерено на 8.3.24.1691 для
-                # AnyRef, голого CatalogRef, Characteristic.X и вложенного DefinedType.X),
-                # поэтому в выгрузке его не бывает — но в рукотворном файле бывает, и тогда
-                # чтение только v8:Type МОЛЧА теряло узел, а счётчик «Типы (N)» врал.
+
+
+
+
+
                 types = []
                 for t in find_all(type_node2, "v8:Type|v8:TypeSet"):
                     if local_name(t) == "TypeSet":
@@ -1412,7 +1410,7 @@ if not drill_done:
                     for t in types:
                         out(f"  {t}")
 
-        # CommonModule
+
         if md_type == "CommonModule":
             flags = []
             for flag_name, flag_label in [("Global", "Глобальный"), ("Server", "Сервер"),
@@ -1431,7 +1429,7 @@ if not drill_done:
             if flags:
                 out(" | ".join(flags))
 
-        # ScheduledJob
+
         if md_type == "ScheduledJob":
             method = find(props, "md:MethodName")
             if method is not None and inner_text(method):
@@ -1451,7 +1449,7 @@ if not drill_done:
                 sj_parts.append(f"Перезапуск: {inner_text(restart_cnt)} (через {inner_text(restart_int)} сек)")
             out(" | ".join(sj_parts))
 
-        # EventSubscription
+
         if md_type == "EventSubscription":
             event = find(props, "md:Event")
             if event is not None and inner_text(event):
@@ -1470,8 +1468,8 @@ if not drill_done:
                 total = len(src_types) + len(src_sets)
                 if total > 0:
                     out(f"Источники ({total}):")
-                    # full печатает всё: режим для этого и нужен, а длину держит постраничник.
-                    # В overview явные типы сворачиваем в счётчик — их бывает больше тысячи.
+
+
                     list_types = mode == "full" or len(src_types) <= COMPOSED_TYPE_THRESHOLD
                     if list_types:
                         for s in src_types:
@@ -1481,7 +1479,7 @@ if not drill_done:
                     if not list_types:
                         out(f"  явных типов: {len(src_types)} (-Mode full)")
 
-        # HTTPService
+
         if md_type == "HTTPService":
             root_url = find(props, "md:RootURL")
             if root_url is not None and inner_text(root_url):
@@ -1496,7 +1494,7 @@ if not drill_done:
                         for m in ep["Methods"]:
                             out(f"    {m['HTTPMethod'].ljust(6)} \u2192 {m['Handler']}")
 
-        # WebService
+
         if md_type == "WebService":
             ns_url = find(props, "md:Namespace")
             if ns_url is not None and inner_text(ns_url):
@@ -1509,7 +1507,7 @@ if not drill_done:
                     for op in ops:
                         out(f"  {op['Name']}({op['Params']}) \u2192 {op['ReturnType']}")
 
-        # Enum values
+
         if md_type == "Enum" and child_objs is not None:
             vals = []
             for ev in find_all(child_objs, "md:EnumValue"):
@@ -1526,7 +1524,7 @@ if not drill_done:
                     syn_text = f'"{v["Synonym"]}"' if v["Synonym"] and v["Synonym"] != v["Name"] else ""
                     out(f"  {padded} {syn_text}")
 
-        # Standard attributes
+
         std_attrs = get_standard_attributes(props, md_type, mode)
         if mode == "full":
             std_attrs += get_standard_attributes_full(props, md_type, obj_name)
@@ -1537,7 +1535,7 @@ if not drill_done:
             for s in std_attrs:
                 out(format_attr_line(s, ml))
 
-        # Dimensions (registers)
+
         if md_type.endswith("Register") and child_objs is not None:
             dims = get_attributes(child_objs, "Dimension", True)
             if dims:
@@ -1547,7 +1545,7 @@ if not drill_done:
                 for d in dims:
                     out(format_attr_line(d, ml))
 
-        # Resources (registers)
+
         if md_type.endswith("Register") and child_objs is not None:
             res = get_attributes(child_objs, "Resource")
             if res:
@@ -1557,7 +1555,7 @@ if not drill_done:
                 for r in res:
                     out(format_attr_line(r, ml))
 
-        # Внешний источник данных: таблицы и функции
+
         if md_type == "ExternalDataSource":
             dlcm = props.find("md:DataLockControlMode", NS)
             if dlcm is not None:
@@ -1581,7 +1579,7 @@ if not drill_done:
                         expr = (fn_expr.text or "") if fn_expr is not None else ""
                         out(f"  {fn_name} → {expr}" + (f" : {ret}" if ret else ""))
 
-        # Таблица внешнего источника: свойства и поля
+
         if md_type == "Table":
             def _g(tag):
                 n = props.find(f"md:{tag}", NS)
@@ -1636,7 +1634,7 @@ if not drill_done:
                         tail = f"  [{', '.join(marks)}]" if marks else ""
                         out(f"  {f['Name'].ljust(ml)} {f['Type']}{tail}")
 
-        # Attributes
+
         if child_objs is not None and md_type != "Enum":
             attrs = get_attributes(child_objs)
             if attrs:
@@ -1647,7 +1645,7 @@ if not drill_done:
                 for a in sorted_attrs:
                     out(format_attr_line(a, ml))
 
-        # Tabular sections
+
         if child_objs is not None and md_type != "Enum":
             tss = get_tabular_sections(child_objs)
             if tss:
@@ -1665,7 +1663,7 @@ if not drill_done:
                     ts_parts = [f"{t['Name']}({t['ColCount']})" for t in tss]
                     out(f"ТЧ ({len(tss)}): {', '.join(ts_parts)}")
 
-        # Forms/Templates/Commands in overview for Reports & DataProcessors
+
         if mode == "overview" and child_objs is not None and md_type in ("Report", "DataProcessor"):
             forms = get_simple_children(child_objs, "Form")
             if forms:
@@ -1677,9 +1675,9 @@ if not drill_done:
             if commands:
                 out(f"Команды: {', '.join(commands)}")
 
-        # Full mode: additional sections
+
         if mode == "full" and child_objs is not None:
-            # Register records (documents)
+
             if md_type == "Document":
                 reg_recs = []
                 for item in find_all(props, "md:RegisterRecords/xr:Item"):
@@ -1696,7 +1694,7 @@ if not drill_done:
                     out("")
                     out(f"Движения ({len(reg_recs)}): {', '.join(reg_recs)}")
 
-                # BasedOn
+
                 based_on = []
                 for item in find_all(props, "md:BasedOn/xr:Item"):
                     raw = inner_text(item)
@@ -1708,30 +1706,30 @@ if not drill_done:
                 if based_on:
                     out(f"Ввод на основании: {', '.join(based_on)}")
 
-            # Forms
+
             forms = get_simple_children(child_objs, "Form")
             if forms:
                 out(f"Формы: {', '.join(forms)}")
 
-            # Templates
+
             templates = get_simple_children(child_objs, "Template")
             if templates:
                 out(f"Макеты: {', '.join(templates)}")
 
-            # Commands
+
             commands = get_simple_children(child_objs, "Command")
             if commands:
                 out(f"Команды: {', '.join(commands)}")
 
-    # Единственная подсказка на весь вывод — чем развернуть свёрнутый в счётчик состав
+
     if collapsed_names:
         hints = ", ".join(f"-Name {n}" for n in collapsed_names)
         out("")
         out(f"Полный состав типов: {hints}")
 
-# Глоссарий множеств — после всего остального: в строках типов стоят только имена, и это
-# единственное место, где имя превращается в состав. brief не глоссируем: там типов реквизитов
-# нет вовсе, а множества источников подписки он называет прямо в строке.
+
+
+
 if mode != "brief" and type_set_glossary:
     glossary = get_type_set_glossary_lines()
     if glossary:
@@ -1740,7 +1738,7 @@ if mode != "brief" and type_set_glossary:
         for l in glossary:
             out(l)
 
-# ── Pagination and output ────────────────────────────────────
+
 
 total_lines = len(lines)
 out_lines = lines[:]

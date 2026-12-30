@@ -1,11 +1,7 @@
-// web-test dom/forms v1.13 — form detection, content read, click-target/field-button resolution
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { DETECT_FORM_FN, READ_FORM_FN, ROW_CLICK_POINT_FN, TEXT_CLICK_POINT_FN, GROUP_STATE_FN } from './_shared.mjs';
 
-/**
- * Detect the active form number.
- * Picks the form with the most visible elements (excluding form0 = home page).
- */
+
+
 export function detectFormScript() {
   return `(() => {
     ${DETECT_FORM_FN}
@@ -13,29 +9,8 @@ export function detectFormScript() {
   })()`;
 }
 
-/**
- * Id of the cross that closes the topmost closable surface, or null when there is nothing to
- * close — which is exactly how the platform says "this is the desktop": the home page has no
- * cross at all. That `null` is the reset-between-tests "clean" signal; no baseline snapshot and
- * no exception list needed. Measured on a live stand:
- *   desktop, 1 form  → form=0 formCount=1, no cross
- *   desktop, 3 forms → form=5 formCount=3 openForms=[5,6,7], no cross
- *   list open        → cross VW_page2headerTopLine_cmd_CloseButton
- *
- * The id must leak out for the caller to click — Escape is not enough: on a real stand it closed
- * neither a modal nor even a plain list.
- *
- * Order matters, and each step was measured:
- *   1. floating window (`ps<N>`) — a modal sits ON TOP of the form that opened it, so its cross
- *      wins. The index grows per window (ps0 → ps1 → …): a literal `ps0` breaks on the second
- *      modal of a session.
- *   2. the form's own page cross — works whether or not the tab panel is switched on, which is
- *      why it beats the tab cross. With the panel hidden it is the ONLY path.
- *   3. the ACTIVE tab's cross — last resort. `select` marks the active tab (same signal as
- *      dom/form-state.mjs); NOT `querySelector('.openedClose')` like closeModals does — that
- *      grabs the first tab in the DOM and would close someone else's form.
- * Anchored on ids rather than title="Закрыть", so a non-Russian locale keeps working.
- */
+
+
 export function closeCrossScript() {
   return `(() => {
     const vis = (e) => e.offsetWidth > 0;
@@ -51,10 +26,8 @@ export function closeCrossScript() {
   })()`;
 }
 
-/**
- * Read full form state for a given form number.
- * Uses shared READ_FORM_FN.
- */
+
+
 export function readFormScript(formNum) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -63,12 +36,8 @@ export function readFormScript(formNum) {
   })()`;
 }
 
-/**
- * Find a clickable element on the current form (button, hyperlink, tab, frame button).
- * Returns { id, kind, name } for Playwright page.click(), or { error, available }.
- * Supports synonym matching: visible text AND internal name from DOM ID.
- * Fuzzy order: exact name -> exact label -> includes name -> includes label.
- */
+
+
 export function findClickTargetScript(formNum, text, { tableName, gridSelector } = {}) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -324,20 +293,8 @@ export function findClickTargetScript(formNum, text, { tableName, gridSelector }
   })()`;
 }
 
-/**
- * Scroll a collapsible group's title into view and return the FRESH click point for it.
- *
- * A group's title is clicked by coordinates (its click target is a nested label, not the
- * element with the id), and `mouse.click` outside the viewport lands nowhere — the toggle
- * silently did nothing. Seen live: the second «Показать детализацию» on a long form sat at
- * y=848 with a viewport of 834. Playwright's own auto-scroll does not apply here because
- * that path is selector-based, not coordinate-based.
- *
- * Same target choice as findClickTargetScript: the caret `#titleBtn` when visible (compact,
- * aim at its centre), otherwise the title text via textClickPoint.
- *
- * @returns `{ x, y }` after scrolling, or `null` when the group is not on the form.
- */
+
+
 export function scrollGroupIntoViewScript(formNum, groupName) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -357,10 +314,8 @@ export function scrollGroupIntoViewScript(formNum, groupName) {
   })()`;
 }
 
-/**
- * Find a field's action button (DLB, OB, CLR, CB) by fuzzy field name.
- * Returns { fieldName, buttonId, buttonType } or { error, available }.
- */
+
+
 export function findFieldButtonScript(formNum, fieldName, buttonSuffix = 'DLB') {
   const p = `form${formNum}_`;
   return `(() => {
@@ -431,12 +386,8 @@ export function findFieldButtonScript(formNum, fieldName, buttonSuffix = 'DLB') 
   })()`;
 }
 
-/**
- * Resolve field names to element IDs for Playwright page.fill().
- * Returns [{ field, inputId, name, label }] or [{ field, error, available }].
- * Supports synonym matching: internal name AND visible label.
- * Fuzzy order: exact name -> exact label -> includes name -> includes label.
- */
+
+
 export function resolveFieldsScript(formNum, fields) {
   const p = `form${formNum}_`;
   return `(() => {
@@ -561,15 +512,8 @@ export function resolveFieldsScript(formNum, fields) {
   })()`;
 }
 
-/**
- * Detect a new form opened above `prevFormNum`. Two modes:
- *   default (broad) — counts any visible `[id]` element; finds dialogs whose
- *     `a.press` buttons have empty IDs. Used by selectValue / fillTableRow.
- *   `{ strict: true }` — only counts visible interactive elements
- *     (`input.editInput[id], a.press[id]`); used by fillReferenceField.
- *
- * Returns the highest new form number or `null`.
- */
+
+
 export function detectNewFormScript(prevFormNum, { strict = false } = {}) {
   const selector = strict ? 'input.editInput[id], a.press[id]' : '[id]';
   const visibleCheck = strict
@@ -587,10 +531,8 @@ export function detectNewFormScript(prevFormNum, { strict = false } = {}) {
   })()`;
 }
 
-/**
- * Find the search input on a list form (matches `SearchString` / `ПоискаСтроки` id).
- * Returns `{ id, value } | null`.
- */
+
+
 export function findSearchInputScript(formNum) {
   return `(() => {
     const p = 'form${formNum}_';
@@ -600,12 +542,8 @@ export function findSearchInputScript(formNum) {
   })()`;
 }
 
-/**
- * Find a visible `a.press` button by its exact innerText (after trim).
- * Returns `{ x, y } | null` for `page.mouse.click(x, y)`.
- *
- * Used for modal dialog buttons (Найти, OK) where page.click may be blocked.
- */
+
+
 export function findNamedButtonScript(buttonText) {
   return `(() => {
     const btns = [...document.querySelectorAll('a.press')].filter(el => el.offsetWidth > 0);
@@ -616,14 +554,8 @@ export function findNamedButtonScript(buttonText) {
   })()`;
 }
 
-/**
- * Find a CompareType radio button by index (1 = "contains", 2 = "exact", etc.)
- * on a search/filter dialog.
- *
- * Returns:
- *   - `{ already: true }`        — the group is disabled OR the radio is already selected
- *   - `{ x, y } | null`          — coords to click, or null if radio not present
- */
+
+
 export function findCompareTypeRadioScript(dialogForm, radioIndex) {
   return `(() => {
     const p = 'form' + ${JSON.stringify(String(dialogForm))} + '_';
@@ -637,10 +569,8 @@ export function findCompareTypeRadioScript(dialogForm, radioIndex) {
   })()`;
 }
 
-/**
- * Is any element of `form{dialogForm}_` currently visible?
- * Used to poll dialog dismissal after Escape.
- */
+
+
 export function isFormVisibleScript(dialogForm) {
   return `(() => {
     const p = 'form${dialogForm}_';
@@ -648,9 +578,8 @@ export function isFormVisibleScript(dialogForm) {
   })()`;
 }
 
-/**
- * Find the Pattern input id on a search/filter dialog. Returns `id | null`.
- */
+
+
 export function findPatternInputIdScript(dialogForm) {
   return `(() => {
     const p = 'form${dialogForm}_';
@@ -660,16 +589,8 @@ export function findPatternInputIdScript(dialogForm) {
   })()`;
 }
 
-/**
- * Is the given form a type selection dialog ("Выбор типа данных")?
- *
- * Detection signals (any one is sufficient):
- *   - `form{N}_OK` element exists      (selection forms use "Выбрать", not "OK")
- *   - `form{N}_ValueList` grid exists  (specific to type/value list dialogs)
- *   - window title contains "Выбор типа" on a visible `.toplineBoxTitle`
- *
- * Returns boolean.
- */
+
+
 export function isTypeDialogScript(formNum) {
   return `(() => {
     const p = 'form' + ${formNum} + '_';
@@ -681,10 +602,8 @@ export function isTypeDialogScript(formNum) {
   })()`;
 }
 
-/**
- * Click the "Показать все" / "Show all" link inside the "нет в списке"
- * cloud popup via `dispatchEvent`. Returns boolean — whether clicked.
- */
+
+
 export function clickShowAllInNotInListCloudScript() {
   return `(() => {
     for (const el of document.querySelectorAll('div')) {
@@ -714,11 +633,8 @@ export function clickShowAllInNotInListCloudScript() {
   })()`;
 }
 
-/**
- * Is the "нет в списке" cloud popup visible? 1C shows it as a positioned div
- * (absolute/fixed, high z-index) whose text contains "нет в списке".
- * Returns boolean.
- */
+
+
 export function isNotInListCloudVisibleScript() {
   return `(() => {
     const divs = document.querySelectorAll('div');
@@ -734,11 +650,8 @@ export function isNotInListCloudVisibleScript() {
   })()`;
 }
 
-/**
- * Find a child form opened above `prevFormNum` whose `form{N}_{buttonName}` button is visible.
- * Used by type-dialog Ctrl+F flow to locate the "Найти" sub-dialog form number.
- * Returns the form number or `null`.
- */
+
+
 export function findChildFormByButtonScript(prevFormNum, buttonName, range = 20) {
   return `(() => {
     for (let n = ${prevFormNum} + 1; n < ${prevFormNum} + ${range}; n++) {
@@ -749,13 +662,8 @@ export function findChildFormByButtonScript(prevFormNum, buttonName, range = 20)
   })()`;
 }
 
-/**
- * Read visible rows of a type-dialog ValueList grid and return rows that fuzzy-match `typeNorm`.
- *
- * `typeNorm` should already be lowercased, NBSP-normalized, ё→е normalized (use `normYo`).
- *
- * Returns `{ visible: string[], matches: Array<{ text, x, y }> }`.
- */
+
+
 export function readTypeDialogVisibleRowsScript(formNum, typeNorm) {
   return `(() => {
     const grid = document.getElementById('form${formNum}_ValueList');

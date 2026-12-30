@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# cfe-validate v1.19 — Validate 1C configuration extension XML structure (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Validates extension Configuration.xml: root, InternalInfo, extension properties, ChildObjects, borrowed objects."""
 import sys, os, argparse, re
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -27,9 +27,9 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# Built-in language keywords in both spellings. The platform accepts either one in any module
-# (pairs taken from the platform string tables), so a module written in English is ordinary
-# source, not a broken one: we must read both and emit the spelling we read.
+
+
+
 def bsl_keywords():
     return {
         "ru": {
@@ -37,14 +37,14 @@ def bsl_keywords():
             "Func": "Функция", "EndFunc": "КонецФункции", "Val": "Знач",
             "Region": "Область", "EndRegion": "КонецОбласти",
             "If": "Если", "Then": "Тогда", "ElsIf": "ИначеЕсли", "Else": "Иначе", "EndIf": "КонецЕсли",
-            # Platform spells the negation "Не"; we emit "НЕ" as this skill always has —
-            # the language is case-insensitive, and the lower case would churn every snapshot.
+
+
             "And": "И", "Or": "Или", "Not": "НЕ",
             "Insert": "Вставка", "EndInsert": "КонецВставки", "Delete": "Удаление", "EndDelete": "КонецУдаления",
             "Before": "Перед", "After": "После", "Around": "Вместо", "Control": "ИзменениеИКонтроль",
             "Proceed": "ПродолжитьВызов", "Return": "Возврат",
-            # Not a keyword: name of the local the generated Instead-stub declares. Lives here so
-            # that the language of emitted text is decided in exactly one place.
+
+
             "ResultVar": "Результат",
             "Directives": ["НаКлиенте", "НаСервере", "НаСервереБезКонтекста", "НаКлиентеНаСервереБезКонтекста", "НаКлиентеНаСервере"],
         },
@@ -80,7 +80,7 @@ IDENT_PATTERN = re.compile(
     r'[A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
 )
 
-# 7 fixed ClassIds for Configuration
+
 VALID_CLASS_IDS = [
     '9cd510cd-abfc-11d4-9434-004095e12fc7',
     '9fcd25a0-4822-11d4-9414-008048da11f9',
@@ -91,7 +91,7 @@ VALID_CLASS_IDS = [
     'fb282519-d103-4dd3-bc12-cb271d631dfc',
 ]
 
-# 46 types in canonical order
+
 CHILD_OBJECT_TYPES = [
     'Language', 'Subsystem', 'StyleItem', 'Style',
     'CommonPicture', 'SessionParameter', 'Role', 'CommonTemplate',
@@ -107,8 +107,8 @@ CHILD_OBJECT_TYPES = [
     'BusinessProcess', 'Task', 'ExternalDataSource', 'IntegrationService',
 ]
 
-# Модули заимствованных объектов: тип → виды модулей. Имя свойства в <xr:PropertyState>
-# совпадает с базовым именем файла модуля. Копия таблицы есть в cfe-borrow (навыки автономны).
+
+
 MODULE_KINDS_BY_TYPE = {
     "CommonModule": ["Module"], "HTTPService": ["Module"], "WebService": ["Module"],
     "Catalog": ["ObjectModule", "ManagerModule"], "Document": ["ObjectModule", "ManagerModule"],
@@ -128,7 +128,7 @@ MODULE_KINDS_BY_TYPE = {
     "FilterCriterion": ["ManagerModule"],
 }
 
-# Type -> directory mapping
+
 CHILD_TYPE_DIR_MAP = {
     'Language': 'Languages', 'Subsystem': 'Subsystems', 'StyleItem': 'StyleItems', 'Style': 'Styles',
     'CommonPicture': 'CommonPictures', 'SessionParameter': 'SessionParameters', 'Role': 'Roles',
@@ -154,10 +154,10 @@ CHILD_TYPE_DIR_MAP = {
     'IntegrationService': 'IntegrationServices',
 }
 
-# Наборы GeneratedType по типу объекта (эталон — таблица §2.5 спецификации конфигурации).
-# Неполный набор в заимствованной оболочке платформа отвергает при загрузке: «отсутствует один
-# или более типов объекта <Тип>». Типы, у которых GeneratedType нет вовсе (общие модули,
-# подписки, регламентные задания и т.п.), в карте отсутствуют — для них проверка не выполняется.
+
+
+
+
 GENERATED_TYPE_CATEGORIES = {
     'Catalog':                    ['Object', 'Ref', 'Selection', 'List', 'Manager'],
     'Document':                   ['Object', 'Ref', 'Selection', 'List', 'Manager'],
@@ -185,9 +185,9 @@ GENERATED_TYPE_CATEGORIES = {
     'DefinedType':                ['DefinedType'],
 }
 
-# Стандартные реквизиты объектов: в ChildObjects их нет, но пути Объект.<Стандартный> законны.
-# Имена зависят от варианта встроенного языка, поэтому держим оба написания.
-# Основной реквизит формы: <Attribute name="X"> с <MainAttribute>true</MainAttribute> внутри
+
+
+
 MAIN_ATTR_RE = re.compile(
     r'<Attribute name=\"([^\"]+)\"[^>]*>(?:(?!</Attribute>).)*?<MainAttribute>true</MainAttribute>', re.DOTALL)
 
@@ -199,7 +199,7 @@ STANDARD_OBJECT_FIELDS = {
     'Движения', 'ВерсияДанных', 'КоличествоСтрок',
 }
 
-# Valid enum values for extension properties
+
 VALID_ENUM_VALUES = {
     'ConfigurationExtensionCompatibilityMode': [
         'DontUse', 'Version8_1', 'Version8_2_13', 'Version8_2_16',
@@ -220,11 +220,11 @@ VALID_ENUM_VALUES = {
 
 EXPECTED_NS = 'http://v8.1c.ru/8.3/MDClasses'
 
-# ── Format version ───────────────────────────────────────────
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 FORMAT_VERIFIED_MIN = "2.17"
 FORMAT_VERIFIED_MAX = "2.21"
 
@@ -235,8 +235,8 @@ def format_rank(ver):
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate). Корневого: в Form.xml расширения ниже стоит <BaseForm version=…>.
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -310,8 +310,8 @@ def main():
     parser.add_argument('-Detailed', action='store_true')
     parser.add_argument('-MaxErrors', dest='MaxErrors', type=int, default=30)
     parser.add_argument('-OutFile', dest='OutFile', default='')
-    # Конфигурация-источник. Без неё проверки, требующие сравнения с основной конфигурацией,
-    # пропускаются (о чём сказано в отчёте), остальные работают как раньше.
+
+
     parser.add_argument('-ConfigPath', dest='ConfigPath', default='')
     args = ci_parse_args(parser)
 
@@ -320,7 +320,7 @@ def main():
     out_file = args.OutFile
     config_path_arg = args.ConfigPath
 
-    # --- Resolve path ---
+
     if not os.path.isabs(extension_path):
         extension_path = os.path.join(os.getcwd(), extension_path)
 
@@ -345,7 +345,7 @@ def main():
     r = Reporter(max_errors, detailed=args.Detailed)
     r.out('')
 
-    # --- 1. Parse XML ---
+
     xml_doc = None
     try:
         xml_parser = etree.XMLParser(remove_blank_text=False)
@@ -359,7 +359,7 @@ def main():
 
     root = xml_doc.getroot()
 
-    # --- Check 1: Root structure ---
+
     check1_ok = True
     root_local = etree.QName(root.tag).localname
     root_ns = etree.QName(root.tag).namespace or ''
@@ -386,7 +386,7 @@ def main():
         r.warn(f"1. Format version '{version}' is above the tested range "
                f"{FORMAT_VERIFIED_MIN}-{FORMAT_VERIFIED_MAX} — skills were not verified on it")
 
-    # Must have Configuration child
+
     cfg_node = None
     for child in root:
         if not isinstance(child.tag, str):
@@ -400,7 +400,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # UUID
+
     cfg_uuid = cfg_node.get('uuid', '')
     if not cfg_uuid:
         r.error('1. Missing uuid on <Configuration>')
@@ -409,7 +409,7 @@ def main():
         r.error(f"1. Invalid uuid '{cfg_uuid}' on <Configuration>")
         check1_ok = False
 
-    # Get name early for header
+
     props_node = cfg_node.find('md:Properties', NS)
     name_node = props_node.find('md:Name', NS) if props_node is not None else None
     obj_name = (name_node.text or '') if name_node is not None and name_node.text else '(unknown)'
@@ -424,7 +424,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 2: InternalInfo ---
+
     internal_info = cfg_node.find('md:InternalInfo', NS)
     check2_ok = True
 
@@ -473,7 +473,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 3: Extension-specific properties ---
+
     def_lang = ''
 
     if props_node is None:
@@ -481,14 +481,14 @@ def main():
     else:
         check3_ok = True
 
-        # ObjectBelonging = Adopted
+
         ob_node = props_node.find('md:ObjectBelonging', NS)
         ob_val = (ob_node.text or '') if ob_node is not None else ''
         if ob_val != 'Adopted':
             r.error(f"3. ObjectBelonging must be 'Adopted', got '{ob_val}'")
             check3_ok = False
 
-        # Name
+
         if name_node is None or not (name_node.text or ''):
             r.error('3. Name is missing or empty')
             check3_ok = False
@@ -498,7 +498,7 @@ def main():
                 r.error(f"3. Name '{name_val}' is not a valid 1C identifier")
                 check3_ok = False
 
-        # ConfigurationExtensionPurpose
+
         purpose_node = props_node.find('md:ConfigurationExtensionPurpose', NS)
         valid_purposes = ['Patch', 'Customization', 'AddOn']
         if purpose_node is None or not (purpose_node.text or ''):
@@ -508,17 +508,17 @@ def main():
             r.error(f"3. ConfigurationExtensionPurpose '{purpose_node.text}' invalid (expected: Patch, Customization, AddOn)")
             check3_ok = False
 
-        # NamePrefix
+
         prefix_node = props_node.find('md:NamePrefix', NS)
         if prefix_node is None or not (prefix_node.text or ''):
             r.warn('3. NamePrefix is empty')
 
-        # KeepMappingToExtendedConfigurationObjectsByIDs
+
         keep_map_node = props_node.find('md:KeepMappingToExtendedConfigurationObjectsByIDs', NS)
         if keep_map_node is None:
             r.warn('3. KeepMappingToExtendedConfigurationObjectsByIDs is missing')
 
-        # DefaultLanguage
+
         def_lang_node = props_node.find('md:DefaultLanguage', NS)
         def_lang = (def_lang_node.text or '') if def_lang_node is not None else ''
 
@@ -531,7 +531,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 4: Enum property values ---
+
     if props_node is not None:
         enum_checked = 0
         check4_ok = True
@@ -554,7 +554,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 5: ChildObjects -- valid types, no duplicates, order ---
+
     child_obj_node = cfg_node.find('md:ChildObjects', NS)
 
     if child_obj_node is None:
@@ -612,7 +612,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 6: DefaultLanguage references existing Language in ChildObjects ---
+
     if def_lang and child_obj_node is not None:
         lang_name = def_lang
         if lang_name.startswith('Language.'):
@@ -640,7 +640,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 7: Language files exist ---
+
     if child_obj_node is not None:
         lang_names = []
         for child in child_obj_node:
@@ -668,7 +668,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 8: Object directories exist ---
+
     if child_obj_node is not None:
         dirs_to_check = {}
         for child in child_obj_node:
@@ -693,13 +693,13 @@ def main():
             for md in missing_dirs:
                 r.warn(f'8. Missing directory: {md}')
     else:
-        pass  # no ChildObjects
+        pass
 
     if r.stopped:
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 9: Borrowed objects + Check 10: Sub-items ---
+
     MD = NS['md']
     XR = NS['xr']
     enum_values_index = {}
@@ -765,7 +765,7 @@ def main():
             if not os.path.exists(obj_file):
                 continue
 
-            # Parse object XML
+
             try:
                 obj_parser = etree.XMLParser(remove_blank_text=False)
                 obj_doc = etree.parse(obj_file, obj_parser)
@@ -775,7 +775,7 @@ def main():
 
             obj_root = obj_doc.getroot()
 
-            # Find the object element (Catalog, Document, etc.)
+
             obj_el = None
             for c in obj_root:
                 if isinstance(c.tag, str):
@@ -788,7 +788,7 @@ def main():
             if obj_props is None:
                 continue
 
-            # --- Check 9: ObjectBelonging + ExtendedConfigurationObject ---
+
             ob_node = obj_props.find(f'{{{MD}}}ObjectBelonging')
             if ob_node is not None and (ob_node.text or '') == 'Adopted':
                 borrowed_count += 1
@@ -803,8 +803,8 @@ def main():
                 else:
                     borrowed_ok_count += 1
 
-                # Полнота набора GeneratedType: платформа отвергает оболочку с неполным набором
-                # («отсутствует один или более типов объекта ChartOfCharacteristicTypes»)
+
+
                 expected_cats = GENERATED_TYPE_CATEGORIES.get(type_name)
                 if expected_cats:
                     obj_info = obj_el.find(f'{{{MD}}}InternalInfo')
@@ -820,7 +820,7 @@ def main():
                         r.error(f"9. Borrowed {type_name}.{child_name}: missing GeneratedType {word} {', '.join(missing_cats)}")
                         check9_ok = False
 
-            # --- Check 10: Sub-items (Attribute, TabularSection, EnumValue, Form) ---
+
             obj_child_objects = obj_el.find(f'{{{MD}}}ChildObjects')
             if obj_child_objects is not None:
                 ctx = f'{type_name}.{child_name}'
@@ -843,11 +843,11 @@ def main():
                         if not validate_borrowed_sub_item('10', ctx, 'TabularSection', sub_item):
                             check10_ok = False
                         else:
-                            # Check InternalInfo GeneratedTypes
+
                             ts_info = sub_item.find(f'{{{MD}}}InternalInfo')
                             ts_name_el = sub_item.find(f'{{{MD}}}Properties/{{{MD}}}Name')
                             ts_label = (ts_name_el.text or '?') if ts_name_el is not None else '?'
-                            # Индекс заимствованных ТЧ — по нему Check 12 сверяет <AdditionalColumns table="Объект.X">
+
                             if ts_name_el is not None and ts_name_el.text:
                                 borrowed_ts_index.setdefault(f'{type_name}.{child_name}', {})[ts_name_el.text.strip()] = True
                             if ts_info is None:
@@ -860,7 +860,7 @@ def main():
                                 if not has_ts or not has_tsr:
                                     r.error(f'10. {ctx}: TabularSection.{ts_label} missing GeneratedType (need TabularSection + TabularSectionRow)')
                                     check10_ok = False
-                            # Recurse into TS ChildObjects/Attribute
+
                             ts_child_objs = sub_item.find(f'{{{MD}}}ChildObjects')
                             if ts_child_objs is not None:
                                 for ts_attr in ts_child_objs:
@@ -917,7 +917,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 11: Borrowed form structure ---
+
     borrowed_forms_with_tree = []
     check11_ok = True
     form_count = 0
@@ -930,7 +930,7 @@ def main():
         module_bsl_file = os.path.join(form_base, 'Ext', 'Form', 'Module.bsl')
         ctx = f"{fi['TypeName']}.{fi['ObjName']}.Form.{fi['FormName']}"
 
-        # Validate form metadata XML
+
         if os.path.exists(form_meta_file):
             try:
                 fm_doc = etree.parse(form_meta_file, etree.XMLParser(remove_blank_text=False))
@@ -957,17 +957,17 @@ def main():
             except etree.XMLSyntaxError as e:
                 r.warn(f'11. {ctx}: Cannot parse metadata: {e}')
 
-        # Form.xml must exist
+
         if not os.path.exists(form_xml_file):
             r.error(f'11. {ctx}: Ext/Form.xml missing')
             check11_ok = False
             continue
 
-        # Module.bsl should exist
+
         if not os.path.exists(module_bsl_file):
             r.warn(f'11. {ctx}: Ext/Form/Module.bsl missing')
 
-        # Read Form.xml as raw text for BaseForm checks
+
         with open(form_xml_file, 'r', encoding='utf-8-sig') as f:
             form_raw_text = f.read()
 
@@ -988,7 +988,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 12: Form dependency references ---
+
     PLATFORM_STYLE_ITEMS = {
         'TableHeaderBackColor', 'AccentColor', 'NormalTextFont',
         'FormBackColor', 'ToolTipBackColor', 'BorderColor',
@@ -1007,7 +1007,7 @@ def main():
         ctx = bf['Context']
         missing_items = []
 
-        # CommonPicture references
+
         cp_refs = {}
         for m in re.finditer(r'<xr:Ref>CommonPicture\.(\w+)</xr:Ref>', raw):
             cp_refs[m.group(1)] = True
@@ -1017,7 +1017,7 @@ def main():
             if cp_name not in cp_index:
                 missing_items.append(f'CommonPicture.{cp_name}')
 
-        # StyleItem references
+
         si_refs = {}
         for m in re.finditer(r'style:([A-Za-z\u0410-\u044F\u0401\u0451_][A-Za-z0-9\u0410-\u044F\u0401\u0451_]*)', raw):
             si_refs[m.group(1)] = True
@@ -1029,7 +1029,7 @@ def main():
             if si_name not in si_index:
                 missing_items.append(f'StyleItem.{si_name}')
 
-        # Enum DesignTimeRef references
+
         enum_refs = {}
         for m in re.finditer(r'xr:DesignTimeRef">Enum\.(\w+)\.EnumValue\.(\w+)', raw):
             e_key = f'{m.group(1)}.{m.group(2)}'
@@ -1042,15 +1042,15 @@ def main():
             elif entry['Enum'] not in enum_values_index or entry['Value'] not in enum_values_index.get(entry['Enum'], {}):
                 missing_items.append(f"Enum.{entry['Enum']}.EnumValue.{entry['Value']}")
 
-        # <AdditionalColumns table="Объект.X"> — доп. колонки табличной части, объявленные в самой форме.
-        # Колонки есть, а самой ТЧ в расширении нет → платформа отвергает загрузку: «Неверный путь к
-        # данным» плюс «Колонки не могут быть добавлены к реквизиту».
-        # Соседние проверки этого блока эвристичны (имя стиля добывается регуляркой), поэтому там
-        # предупреждение. Здесь сигнал точный — имя ТЧ берётся из атрибута, — а последствие жёсткое,
-        # поэтому ошибка.
-        # Корень путей формы — имя её основного реквизита: «Объект» только у формы объекта, у формы
-        # списка «Список», у формы записи регистра «Запись». С зашитым «Объект» обе проверки на
-        # таких формах молча не срабатывали. Ищем сначала в <Attributes> формы, потом в <BaseForm>.
+
+
+
+
+
+
+
+
+
         root_match = MAIN_ATTR_RE.search(raw)
         root_name = root_match.group(1) if root_match else ""
         ac_tables = set()
@@ -1078,7 +1078,7 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 13: TypeLink with human-readable paths ---
+
     check13_ok = True
     type_link_count = 0
 
@@ -1096,8 +1096,8 @@ def main():
     elif check13_ok:
         r.ok('13. TypeLink: clean')
 
-    # Каталог конфигурации-источника из -ConfigPath (каталог или путь к Configuration.xml). Общий для
-    # проверок 14 и 18; есть ли там Configuration.xml, каждая проверка решает и сообщает сама.
+
+
     def source_config_root():
         root = config_path_arg
         if not os.path.isabs(root):
@@ -1108,11 +1108,11 @@ def main():
 
     src_root_warned = False
 
-    # --- Check 14: пути Объект.* заимствованных форм против конфигурации-источника ---
-    # Требует -ConfigPath: отличить живой путь от висячего можно только по исходному объекту.
-    # «Объект.Партнер» валиден и без заимствования реквизита (наследуется от базы), а «Объект.Товары.Артикул»
-    # не разрешится нигде, если Артикул — не колонка ТЧ и не колонка из <Columns> самой формы.
-    # Такой путь платформа отвергает на загрузке: «Неверный путь к данным».
+
+
+
+
+
     if not r.stopped and borrowed_forms_with_tree:
         if not config_path_arg:
             r.out('[INFO]  14. Пути Объект.* против конфигурации-источника не проверялись: не задан -ConfigPath')
@@ -1129,16 +1129,16 @@ def main():
                 for bf in borrowed_forms_with_tree:
                     raw = bf['RawText']
                     ctx = bf['Context']
-                    # Корень путей — имя основного реквизита формы (см. проверку 12). Нет его ни в
-                    # <Attributes> формы, ни в <BaseForm> — путей с корнем не бывает, проверять нечего.
+
+
                     root_match14 = MAIN_ATTR_RE.search(raw)
                     if root_match14 is None:
                         continue
                     root_name14 = root_match14.group(1)
-                    # У динамического списка набор полей — результат его запроса, а не состав объекта:
-                    # туда входят и стандартные поля списка (Ref, Date, DefaultPicture), и псевдонимы
-                    # запроса. Сверять такие пути с ChildObjects объекта нельзя — будут ложные ошибки
-                    # (корпусная проверка: 3383 таких сегмента на 1094 формах списка УТ).
+
+
+
+
                     if '>cfg:DynamicList<' in root_match14.group(0):
                         continue
                     owner_key = ctx.split('.Form.')[0]
@@ -1154,9 +1154,9 @@ def main():
                         r.warn(f'14. {ctx}: объект-источник не найден в конфигурации ({owner_dir}/{owner_name}.xml)')
                         continue
 
-                    # Имена, доступные первым сегментом пути: реквизиты и ТЧ объекта-источника.
-                    # Плюс для каждой ТЧ — её колонки: второй сегмент проверяем по ним (именно там
-                    # и жил дефект — Объект.Товары.Артикул при живой ТЧ Товары).
+
+
+
                     src_names = set()
                     src_ts_columns = {}
                     src_tree = etree.parse(src_obj_file, etree.XMLParser(remove_blank_text=True))
@@ -1171,8 +1171,8 @@ def main():
                             if not isinstance(sub.tag, str):
                                 continue
                             sub_ln = etree.QName(sub.tag).localname
-                            # У регистра дочерние объекты — Dimension/Resource, а не Attribute: без них
-                            # замена корня превратила бы тихий пропуск в ложные ошибки на форме записи.
+
+
                             if sub_ln not in ('Attribute', 'Dimension', 'Resource', 'TabularSection'):
                                 continue
                             name_el = sub.find(f'{{{MD}}}Properties/{{{MD}}}Name')
@@ -1187,7 +1187,7 @@ def main():
                                 if col_name.text:
                                     cols.add(col_name.text.strip())
                             src_ts_columns[sub_name] = cols
-                    # Плюс колонки, объявленные в самой форме через <Columns>/<AdditionalColumns table="Объект.X">
+
                     root_pat14 = re.escape(root_name14)
                     for acm in re.finditer(r'<AdditionalColumns table="' + root_pat14 + r'\.(\w+)">(.*?)</AdditionalColumns>', raw, re.DOTALL):
                         tbl = acm.group(1)
@@ -1205,14 +1205,14 @@ def main():
                         if seg0 not in src_names:
                             bad_paths[f'{root_name14}.{seg0}'] = f'у {owner_key} нет такого реквизита или табличной части'
                             continue
-                        # Второй сегмент проверяем только для табличных частей: у ссылочного реквизита
-                        # он ведёт в чужой объект, и это уже другая проверка.
+
+
                         if len(segments) < 2 or seg0 not in src_ts_columns:
                             continue
                         seg1 = segments[1]
                         if seg1 in STANDARD_OBJECT_FIELDS:
                             continue
-                        # Итог колонки — псевдополе платформы: Total<Колонка> при живой колонке законен
+
                         if seg1.startswith('Total') and seg1[5:] in src_ts_columns[seg0]:
                             continue
                         if seg1 not in src_ts_columns[seg0]:
@@ -1225,10 +1225,10 @@ def main():
                 if check14_ok:
                     r.ok(f'14. Object paths vs source config: {path_check_count} checked')
 
-    # --- Check 15: основные роли расширения не дают прав на заимствованные объекты ---
-    # Платформа: «Назначение прав доступа на заимствованные объекты основными ролями в
-    # расширениях недопустимо». Роль вне <DefaultRoles> так делать вправе — проверяем только
-    # основные. Ловится статически, а по симптому (отказ загрузки) причина не читается.
+
+
+
+
     default_role_nodes = cfg_node.findall('md:Properties/md:DefaultRoles/xr:Item', NS)
     if default_role_nodes:
         adopted_cache = {}
@@ -1269,7 +1269,7 @@ def main():
             for name_node in rights_root.findall('r:object/r:name', roles_ns):
                 full_name = name_node.text or ''
                 segs = full_name.split('.')
-                # Configuration.* — права самого расширения, не объект; заимствования там нет.
+
                 if len(segs) < 2 or segs[0] == 'Configuration':
                     continue
                 check15_count += 1
@@ -1285,11 +1285,11 @@ def main():
         r.finalize(out_file)
         sys.exit(1)
 
-    # --- Check 16: модуль заимствованного объекта и пометка расширенного свойства ---
-    # Свойство <xr:PropertyState> появилось в формате 2.19 (8.3.26); ниже платформа его молча
-    # выбрасывает, поэтому там проверять нечего. С 2.19 состояние обязано соответствовать факту:
-    # есть файл модуля — есть пометка, и наоборот. Перекос платформа принимает (проверено на
-    # стенде), но выгрузка Конфигуратора так не выглядит — отсюда предупреждение, а не ошибка.
+
+
+
+
+
     if version_rank >= 219 and child_obj_node is not None:
         state_issues = []
         state_checked = 0
@@ -1327,12 +1327,12 @@ def main():
                 for issue in state_issues:
                     r.warn(f'16. {issue}')
 
-    # --- Check 17: версия формата согласована внутри объектов расширения; сверка с Configuration.xml ---
-    # Дескриптор объекта и его штампованные тела X/Ext/*.xml, дескриптор формы/макета и его тело (и
-    # Configuration.xml с его Ext/*.xml) платформа загружает только в одной версии формата: «Версия формата
-    # загружаемого файла … отличается от версии формата ранее загруженных файлов». Объект целиком в другой
-    # версии, чем расширение, загружается — это лишь неоднородность выгрузки (типично после мержа веток,
-    # выгруженных разными платформами), поэтому такое расхождение только предупреждение.
+
+
+
+
+
+
     if version:
         ver_descriptors = [resolved_path]
         if child_obj_node is not None:
@@ -1374,7 +1374,7 @@ def main():
                 continue
             if not is_root and desc_ver != version:
                 ver_off.append(f'{ver_rel(desc)} {desc_ver}')
-            # Тела Configuration.xml лежат в <корень>/Ext, тела объекта X.xml — в X/Ext.
+
             if is_root:
                 ext_dir = os.path.join(config_dir, 'Ext')
             else:
@@ -1388,8 +1388,8 @@ def main():
                 body_ver = root_version(body)
                 if not body_ver:
                     continue
-                # У заимствованной формы второй штамп — <BaseForm version=…> внутри тела; платформа сверяет
-                # с дескриптором и его.
+
+
                 if bn == 'Form.xml':
                     with open(body, 'r', encoding='utf-8-sig') as f:
                         body_text = f.read()
@@ -1417,27 +1417,27 @@ def main():
         elif ver_errors == 0 and ver_bodies_ok > 0:
             r.ok(f'17. Format version: {ver_bodies_ok} stamped part(s) agree with their descriptors and the extension')
 
-    # --- Check 18: заимствованные объекты и основной язык против конфигурации-источника ---
-    # ОбъектРасширяемойКонфигурации контролируется у самого объекта и у каждого заимствованного
-    # подобъекта (реквизит, ТЧ, колонка ТЧ, форма — замер 8.3.24), ОсновнойЯзык — у расширения.
-    # Расхождение платформа принимает при загрузке, а применять расширение отказывается, и по
-    # сообщению не видно, откуда взялся чужой UUID. Нулевой UUID (cfe-init без -ConfigPath) не
-    # совпадёт ни с чем — его видно и без источника.
 
-    # UUID, по которому подобъект связан с основной конфигурацией: в расширении —
-    # ExtendedConfigurationObject (у собственных подобъектов его нет), в источнике — атрибут uuid.
+
+
+
+
+
+
+
+
     def md_id_value(el, from_extension):
         if from_extension:
             n = el.xpath("*[local-name()='Properties']/*[local-name()='ExtendedConfigurationObject']")
             return (n[0].text or '').strip() if n else None
         return el.get('uuid') or None
 
-    # Подобъекты, у которых в ChildObjects владельца только имя, а описание — в отдельном файле
-    # <каталог владельца>/<Имя владельца>/<Каталог>/<Имя>.xml.
+
+
     nested_file_dirs = {'Form': 'Forms', 'Template': 'Templates', 'Subsystem': 'Subsystems', 'Recalculation': 'Recalculations'}
 
-    # Объект или подобъект из отдельного файла: сам файл и всё, что под ним. False — файла нет или он
-    # не читается.
+
+
     def add_md_id_file(idx, obj_file, key, from_extension):
         if not os.path.isfile(obj_file):
             return False
@@ -1459,9 +1459,9 @@ def main():
         add_md_id_entries(idx, obj_el, key, from_extension, own_dir)
         return True
 
-    # Подобъекты с собственными свойствами (реквизиты, ТЧ и их колонки, значения перечисления, команды
-    # и т.п.) лежат в ChildObjects целиком — обходим их рекурсивно. Формы, макеты, вложенные подсистемы
-    # и перерасчёты там — только имя: их UUID в отдельном файле под каталогом владельца.
+
+
+
     def add_md_id_entries(idx, el, prefix, from_extension, own_dir):
         co = el.xpath("*[local-name()='ChildObjects']")
         if not co:
@@ -1482,9 +1482,9 @@ def main():
                 sub_file = os.path.join(own_dir, nested_file_dirs[sub_type], f'{sub_name}.xml')
                 add_md_id_file(idx, sub_file, f'{prefix}.{sub_type}.{sub_name}', from_extension)
 
-    # Индекс «путь подобъекта → UUID связи» по файлу объекта; None — файла нет или он не читается.
-    # Ключи сравниваются с учётом регистра: имя заимствованного подобъекта платформа сверяет точно
-    # (контролируемое свойство «Имя», замер 8.3.24), хотя в коде 1С имена регистронезависимы.
+
+
+
     def md_id_index(type_dir, type_name, obj_name, from_extension):
         idx = {}
         if not add_md_id_file(idx, os.path.join(type_dir, f'{obj_name}.xml'), f'{type_name}.{obj_name}', from_extension):
@@ -1499,7 +1499,7 @@ def main():
             src_root = source_config_root()
             src_cfg_file = os.path.join(src_root, 'Configuration.xml')
             if not os.path.isfile(src_cfg_file):
-                # Проверка 14 об этом уже сказала — второй раз не повторяем.
+
                 if not src_root_warned:
                     r.warn(f"18. -ConfigPath '{config_path_arg}': Configuration.xml не найден — сверка с конфигурацией-источником пропущена")
                 src_root = None
@@ -1573,7 +1573,7 @@ def main():
         elif src_root and check18_ok and check18_count > 0:
             r.ok(f'18. Source config: {check18_count} link(s) agree (DefaultLanguage, ExtendedConfigurationObject)')
 
-    # --- Breadcrumb: controlled methods (&ИзменениеИКонтроль) drift is not checked here ---
+
     ctrl_kw = bsl_keywords()
     ctrl_re = re.compile(r'^\s*&(?:' + ctrl_kw["ru"]["Control"] + '|' + ctrl_kw["en"]["Control"] + r')\(', re.IGNORECASE)
     ctrl_count = 0
@@ -1590,7 +1590,7 @@ def main():
     if ctrl_count > 0:
         r.out('[INFO]  Контролируемых методов (&ИзменениеИКонтроль): %d — их актуальность здесь не проверяется. Сверьте: /cfe-patch-method -Check -ExtensionPath <ext> -ConfigPath <cf>' % ctrl_count)
 
-    # --- Final output ---
+
     r.finalize(out_file)
     sys.exit(1 if r.errors > 0 else 0)
 

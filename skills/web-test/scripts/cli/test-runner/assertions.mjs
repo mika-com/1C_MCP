@@ -1,6 +1,3 @@
-// web-test cli/test-runner/assertions v1.1 — ctx.assert API
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
 export function createAssertions() {
   class AssertionError extends Error {
     constructor(msg, actual, expected) {
@@ -36,9 +33,9 @@ export function createAssertions() {
       try { await fn(); } catch { return; }
       throw new AssertionError(msg || 'Expected function to throw');
     },
-    // 1C-specific
-    // `fields` is an ARRAY of { name, value, ... } — indexing it by field name yields undefined,
-    // which used to make this assertion throw on every call, including the valid ones.
+
+
+
     formHasField(state, fieldName, msg) {
       const names = (state?.fields || []).map(f => f.name);
       if (!names.includes(fieldName)) {
@@ -46,8 +43,8 @@ export function createAssertions() {
       }
     },
     formTitle(state, expected, msg) {
-      // `title` is null when the form exposes no caption and the open-windows panel is off —
-      // say so instead of reporting a mismatch against "null".
+
+
       if (state?.title == null) {
         throw new AssertionError(msg || `Form title is not available (state.title is null), expected it to contain "${expected}"`, null, expected);
       }

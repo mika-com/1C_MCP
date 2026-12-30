@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# stub-db-create v1.14 — Create temp 1C infobase with metadata stubs for EPF/ERF build
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import io
@@ -77,19 +77,19 @@ def run_v8(v8path, arguments):
         cmd = '"' + v8path + '" ' + " ".join(arguments)
     else:
         def strip_framing_quotes(a):
-            # Кавычки, которыми мы обрамляем значения ради склейки на Windows, на POSIX
-            # становятся ЧАСТЬЮ значения. Проверено на darwin: путь с пробелом отдельным
-            # токеном даёт «Неопределена информационная база», а склеенный
-            # /ConfigurationRepositoryF"путь с пробелом" — «завершилось с ошибкой»;
-            # без кавычек обе формы работают.
+
+
+
+
+
             if len(a) > 1 and a[0] == '"' and a[-1] == '"':
-                return a[1:-1]                       # "значение" отдельным токеном
+                return a[1:-1]
             if a[0:1] == "/" and a[-1:] == '"' and '"' in a[:-1]:
                 i = a.index('"')
-                return a[:i] + a[i + 1:-1]           # /N"имя" -> /Nимя
-            return a                                 # File="…" не трогаем: там кавычки —
-                                                     # часть синтаксиса строки соединения,
-                                                     # и с ними на POSIX всё работает
+                return a[:i] + a[i + 1:-1]
+            return a
+
+
         cmd = [v8path] + [strip_framing_quotes(a) for a in arguments]
     r = subprocess.run(cmd, input=b"", capture_output=True)
     r.stdout = decode_platform_bytes(r.stdout)
@@ -127,7 +127,7 @@ def run_ibcmd(cmd, has_username=False, warn_no_user=True):
     return r
 
 
-# --- Additional platform arguments ---
+
 V8_OWNED_KEYS = [
     "DESIGNER", "ENTERPRISE", "CREATEINFOBASE", "CONFIG",
     "/F", "/S", "/N", "/P", "/Out", "/DisableStartupDialogs",
@@ -136,11 +136,11 @@ V8_OWNED_KEYS = [
     "/DumpConfigToFiles", "/LoadConfigFromFiles", "/UpdateDBCfg",
     "/DumpExternalDataProcessorOrReportToFiles", "/LoadExternalDataProcessorOrReportFromFiles",
 ]
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 V8_BATCH_KEYS = [
     "/CheckConfig", "/CheckModules", "/CheckCanApplyConfigurationExtensions",
     "/DumpDBCfgList", "/DeleteCfg", "/UpdateCfg", "/CompareCfg", "/MergeCfg",
@@ -419,11 +419,11 @@ def detect_stub_format_version(source_dir):
     return src_version if 0 < src_rank < format_rank("2.17") else "2.17"
 
 
-# Режим совместимости заглушки — по той же логике, что и версия формата. Платформа отказывается
-# работать с конфигурацией, чей режим выше её самой («Для работы с конфигурацией необходима версия
-# платформы не меньше, чем 8.3.24»), и тогда объекты заглушки в базу не попадают: загрузка
-# рапортует успех, а сборка падает на «Неизвестное имя типа». Ступени — лестница версий формата
-# из docs/1c-configuration-spec.md.
+
+
+
+
+
 COMPAT_BY_FORMAT = {
     "2.13": "Version8_3_20",
     "2.14": "Version8_3_21",
@@ -473,8 +473,8 @@ def scan_register_columns(source_dir):
             if '<Attributes>' not in content:
                 continue
 
-            # Parse form attributes to find register recordset types
-            reg_attr_map = {}  # formAttrName -> "RegisterType.RegisterName"
+
+            reg_attr_map = {}
             try:
                 root = ET.fromstring(content)
                 for attr_node in root.iter('{http://v8.1c.ru/8.3/xcf/logform}Attribute'):
@@ -489,7 +489,7 @@ def scan_register_columns(source_dir):
             except Exception:
                 continue
 
-            # Find DataPath references like "AttrName.ColumnName"
+
             for m in dp_pattern.finditer(content):
                 attr_name, col_name = m.group(1), m.group(2)
                 if attr_name in reg_attr_map and col_name not in std_cols:
@@ -633,7 +633,7 @@ def build_internal_info(meta_type, obj_name):
     return '\n'.join(lines)
 
 
-# Properties templates per type — returns the Properties content (without <Properties> tags)
+
 PROPS = {}
 
 PROPS['Catalog'] = lambda n, sa: f"""\t\t\t<Name>{n}</Name>
@@ -1120,32 +1120,32 @@ def write_bom(path, content):
         f.write(content)
 
 
-# --- Внедрение проверяемого объекта в конфигурацию-заглушку ---
-# Платформа не умеет проверять внешнюю обработку: /LoadExternalDataProcessorOrReportFromFiles
-# только упаковывает XML и модули не компилирует. Зато она проверяет объект КОНФИГУРАЦИИ, а
-# внешняя обработка отличается от него немногим (замер 8.3.24): корневым тегом, именем
-# порождаемого объектного типа и отсутствием типа менеджера. Правим ровно эти точки и переносим
-# остальное как есть — под проверку попадает всё, что написал автор, включая реквизиты, формы и
-# макеты, а формат может расти без правок здесь.
-#
-# Подстановка типа делается ТОЛЬКО в .xml (это DefaultForm и основной реквизит формы); в .bsl
-# такой же текст был бы кодом, и трогать его нельзя.
+
+
+
+
+
+
+
+
+
+
 GUID_RE = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
 
 
 def retag_refs(text, ext_tag, cfg_tag):
-    # Только префикс вида объекта в начале квалифицированного имени. Глобальная замена подстроки
-    # резала бы и имя самого объекта, если оно оканчивается так же (ПриёмкаExternalReport), —
-    # ссылка расходилась с именем, и заглушка не грузилась.
+
+
+
     return re.sub(r'(?<![\w.])%s(Object)?\.' % ext_tag,
                   lambda m: cfg_tag + (m.group(1) or '') + '.', text)
 
 
 def add_source_object_to_config(source_xml, cfg_dir):
-    # Копия объекта живёт в конфигурации базы, а следом в ту же базу грузится исходник как ВНЕШНЯЯ
-    # обработка. С одинаковыми идентификаторами платформа путает их и через раз отвечает «Исключение
-    # XDTO при чтении файла» на исправном исходнике — поэтому у копии все GUID свои, но согласованные
-    # между её файлами (ссылки внутри объекта идут по идентификатору).
+
+
+
+
     guid_map = {}
 
     def reissue(text):
@@ -1173,8 +1173,8 @@ def add_source_object_to_config(source_xml, cfg_dir):
     conv = conv.replace('</%s>' % ext_tag, '</%s>' % cfg_tag)
     conv = retag_refs(conv, ext_tag, cfg_tag)
 
-    # Тип менеджера у внешней обработки не объявлен, а объекту конфигурации он обязателен:
-    # без него платформа отвечает «отсутствует один или более типов объекта».
+
+
     mgr = ('\t\t\t<xr:GeneratedType name="%sManager.%s" category="Manager">\r\n' % (cfg_tag, name) +
            '\t\t\t\t<xr:TypeId>%s</xr:TypeId>\r\n' % new_uuid() +
            '\t\t\t\t<xr:ValueId>%s</xr:ValueId>\r\n' % new_uuid() +
@@ -1194,7 +1194,7 @@ def add_source_object_to_config(source_xml, cfg_dir):
     os.makedirs(obj_dir, exist_ok=True)
     write_bom(os.path.join(obj_dir, '%s.xml' % name), conv)
 
-    # Содержимое объекта — как есть; в XML та же подстановка типа, .bsl копируются байт в байт.
+
     src_content = os.path.join(os.path.dirname(source_xml), name)
     if os.path.isdir(src_content):
         dst_content = os.path.join(obj_dir, name)
@@ -1216,25 +1216,25 @@ def add_source_object_to_config(source_xml, cfg_dir):
     return {'tag': cfg_tag, 'name': name}
 
 
-# --- Общие модули целевой конфигурации, к которым обращается код ---
-# Проверка модулей (замер 8.3.24, 8.3.27) требует от общего модуля только двух вещей: чтобы он
-# существовал и был доступен в контексте вызова. Методы, их экспорт и число параметров она не
-# сверяет. Поэтому двойнику хватает имени и флагов контекста из настоящей выгрузки, тело пустое,
-# и зависимости модуля за ним не тянутся. Двойник получает только имя, которое есть в выгрузке:
-# неизвестное имя остаётся ошибкой проверки, а не угадывается.
+
+
+
+
+
+
 
 COMMON_MODULE_FLAGS = ['Global', 'ClientManagedApplication', 'Server', 'ExternalConnection',
                        'ClientOrdinaryApplication', 'ServerCall', 'Privileged']
 
 
 def remove_bsl_noise(code):
-    # Код без строковых литералов и комментариев: слова в них — не обращения к модулям.
+
     out = []
     for line in re.split(r'\r?\n', code):
-        # Продолжение многострочной строки («|ВЫБРАТЬ …»): литерал до закрывающей кавычки, после
-        # неё может идти код («|ГДЕ …"; Х = Модуль.Метод();»).
+
+
         line = re.sub(r'^\s*\|(?:[^"]|"")*("|$)', '""', line)
-        # Литерал до закрывающей кавычки или, если строка продолжится ниже, до конца строки.
+
         line = re.sub(r'"(?:[^"]|"")*("|$)', '""', line)
         ci = line.find('//')
         if ci >= 0:
@@ -1252,7 +1252,7 @@ def scan_common_modules(source_dir, config_src):
     if not os.path.isdir(cm_dir):
         print('WARNING: \u0432 -ConfigSrc \u043d\u0435\u0442 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430 CommonModules: %s' % config_src)
         return result
-    # Идентификаторы 1С регистронезависимы — и имена модулей в коде тоже.
+
     known = {}
     for fn in os.listdir(cm_dir):
         full = os.path.join(cm_dir, fn)
@@ -1263,7 +1263,7 @@ def scan_common_modules(source_dir, config_src):
         for fn in files:
             if not fn.lower().endswith('.bsl'):
                 continue
-            # Битые байты (файл не в UTF-8) заменяются, как в PS-мастере, а не валят заглушку.
+
             with open(os.path.join(root, fn), 'r', encoding='utf-8-sig', errors='replace') as fh:
                 code = remove_bsl_noise(fh.read())
             for m in re.finditer(r'(?<![\w.])([^\W\d]\w*)\s*\.', code):
@@ -1285,7 +1285,7 @@ def scan_common_modules(source_dir, config_src):
 
 
 def write_common_module_stubs(cfg_dir, ns_decl, common_modules):
-    # Пустые двойники с флагами контекста из выгрузки.
+
     if not common_modules:
         return
     cm_out = os.path.join(cfg_dir, 'CommonModules')
@@ -1318,11 +1318,11 @@ def main():
     parser.add_argument('-SourceDir', required=True)
     parser.add_argument('-V8Path', required=True)
     parser.add_argument('-TempBasePath', default='')
-    # XML проверяемой обработки/отчёта: объект кладётся в конфигурацию-заглушку, чтобы платформа
-    # смогла проверить его штатными проверками. Без параметра стаб работает как раньше.
+
+
     parser.add_argument('-EmbedSourceFile', default='')
-    # Выгрузка целевой конфигурации: общие модули, к которым обращается код, получают в заглушке
-    # пустых двойников с настоящими флагами контекста.
+
+
     parser.add_argument('-ConfigSrc', default='')
     parser.add_argument('-AdditionalV8Arguments', nargs='*', default=[],
                         help='Extra 1cv8 arguments, e.g. /UseHwLicenses+')
@@ -1350,11 +1350,11 @@ def main():
 
     temp_base = args.TempBasePath or os.path.join(tempfile.gettempdir(), f'epf_stub_db_{random.randint(0,999999)}')
 
-    # Add registrator stub document if needed
+
     registrator_types = ['AccumulationRegister', 'AccountingRegister', 'CalculationRegister']
     needs_registrator = any(rt in type_map and len(type_map[rt]) > 0 for rt in registrator_types)
     if needs_registrator:
-        type_map.setdefault('Document', {})['\u0417\u0430\u0433\u043b\u0443\u0448\u043a\u0430\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430'] = True  # ЗаглушкаРегистратора
+        type_map.setdefault('Document', {})['\u0417\u0430\u0433\u043b\u0443\u0448\u043a\u0430\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430'] = True
 
     if need_cfg:
         cfg_dir = os.path.join(temp_base, 'cfg')
@@ -1368,7 +1368,7 @@ def main():
                       file=sys.stderr)
                 sys.exit(1)
 
-        # Configuration.xml
+
         uuid_cfg = new_uuid()
         uuid_lang = new_uuid()
         co_ids = [new_uuid() for _ in range(7)]
@@ -1377,7 +1377,7 @@ def main():
         for i in range(7):
             co_xml += f'\n\t\t\t<xr:ContainedObject>\n\t\t\t\t<xr:ClassId>{CLASS_IDS[i]}</xr:ClassId>\n\t\t\t\t<xr:ObjectId>{co_ids[i]}</xr:ObjectId>\n\t\t\t</xr:ContainedObject>'
 
-        child_xml = '\n\t\t\t<Language>\u0420\u0443\u0441\u0441\u043a\u0438\u0439</Language>'  # Русский
+        child_xml = '\n\t\t\t<Language>\u0420\u0443\u0441\u0441\u043a\u0438\u0439</Language>'
         for cm_name in common_modules:
             child_xml += '\n\t\t\t<CommonModule>%s</CommonModule>' % cm_name
         for meta_type, names in type_map.items():
@@ -1460,7 +1460,7 @@ def main():
 """
         write_bom(os.path.join(cfg_dir, 'Configuration.xml'), cfg_xml)
 
-        # Language
+
         lang_dir = os.path.join(cfg_dir, 'Languages')
         os.makedirs(lang_dir, exist_ok=True)
         lang_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -1484,7 +1484,7 @@ def main():
 
         write_common_module_stubs(cfg_dir, ns_decl, common_modules)
 
-        # Metadata stubs
+
         for meta_type, names in type_map.items():
             if meta_type not in META_INFO:
                 continue
@@ -1502,7 +1502,7 @@ def main():
 
                 if meta_type == 'Document':
                     rr_xml = '<RegisterRecords/>'
-                    if obj_name == '\u0417\u0430\u0433\u043b\u0443\u0448\u043a\u0430\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430':  # ЗаглушкаРегистратора
+                    if obj_name == '\u0417\u0430\u0433\u043b\u0443\u0448\u043a\u0430\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430':
                         rr_lines = []
                         for rt in registrator_types:
                             if rt in type_map:
@@ -1516,7 +1516,7 @@ def main():
                 else:
                     props_xml = f'\t\t\t<Name>{obj_name}</Name>\n\t\t\t<Synonym/>\n\t\t\t<Comment/>'
 
-                # ChildObjects — varies by type
+
                 if meta_type == 'DefinedType':
                     child_obj_xml = ''
                 elif meta_type == 'InformationRegister':
@@ -1561,7 +1561,7 @@ def main():
                     reg_key = f'{meta_type}.{obj_name}'
                     cols = list(register_columns.get(reg_key, {}).keys())
                     parts = []
-                    # Required stub Resource
+
                     parts.append(f"""\t\t\t<Resource uuid="{new_uuid()}">
 \t\t\t\t<Properties>
 \t\t\t\t\t<Name>\u0417\u0430\u0433\u043b\u0443\u0448\u043a\u0430</Name>
@@ -1575,7 +1575,7 @@ def main():
 \t\t\t\t\t<FullTextSearch>Use</FullTextSearch>
 \t\t\t\t</Properties>
 \t\t\t</Resource>""")
-                    # Form-referenced columns as Dimensions
+
                     for col in cols:
                         parts.append(f"""\t\t\t<Dimension uuid="{new_uuid()}">
 \t\t\t\t<Properties>
@@ -1609,10 +1609,10 @@ def main():
         if register_columns:
             print('WARNING: Register column categories (Dimension/Resource/Attribute) are guessed. Form field bindings may not survive round-trip through a real database.')
 
-    # Stub via ibcmd (one call: create [--import --apply])
+
     stub_engine = "ibcmd" if os.path.basename(args.V8Path).lower().startswith("ibcmd") else "1cv8"
 
-    # --- Resolve additional arguments for the selected engine ---
+
     arg_hints = {"/F": "-TempBasePath", "--db-path": "-TempBasePath"}
     extra_args = resolve_extra_args(stub_engine, v8_extra, ibcmd_extra, arg_hints)
     if stub_engine == "ibcmd":
@@ -1640,7 +1640,7 @@ def main():
         print(temp_base)
         sys.exit(0)
 
-    # Create infobase
+
     print(f'Creating infobase: {temp_base}')
     result = run_v8(args.V8Path, ['CREATEINFOBASE', f'File="{temp_base}"', '/DisableStartupDialogs']
                     + [quote_if_needed(a) for a in extra_args])
@@ -1651,14 +1651,14 @@ def main():
 
     if need_cfg:
         cfg_dir = os.path.join(temp_base, 'cfg')
-        # LoadConfigFromFiles
+
         print('Loading configuration from files...')
         load_log = os.path.join(temp_base, 'load_log.txt')
         result = run_v8(args.V8Path, ['DESIGNER', f'/F"{temp_base}"', '/LoadConfigFromFiles', f'"{cfg_dir}"',
                                       '/Out', f'"{load_log}"',
                                       '/DisableStartupDialogs'] + [quote_if_needed(a) for a in extra_args])
         if result.returncode != 0:
-            # Причина отказа живёт только в /Out: в консоль пакетный 1cv8 не пишет ничего.
+
             if os.path.isfile(load_log):
                 try:
                     with io.open(load_log, encoding='utf-8-sig', errors='replace') as fh:
@@ -1671,7 +1671,7 @@ def main():
             print(f'Failed to load config (code: {result.returncode})', file=sys.stderr)
             sys.exit(1)
 
-        # UpdateDBCfg
+
         print('Updating database configuration...')
         update_log = os.path.join(temp_base, 'update_log.txt')
         result = run_v8(args.V8Path, ['DESIGNER', f'/F"{temp_base}"', '/UpdateDBCfg', '/Out', f'"{update_log}"',
@@ -1687,7 +1687,7 @@ def main():
             print(f'Failed to update DB config (code: {result.returncode})', file=sys.stderr)
             sys.exit(1)
 
-        # Cleanup cfg dir
+
         import shutil
         shutil.rmtree(cfg_dir, ignore_errors=True)
 

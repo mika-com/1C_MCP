@@ -1,6 +1,4 @@
-﻿# mxl-validate v1.8 — Validate 1C spreadsheet
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Position=0)]
 	[Alias('Path')]
@@ -11,7 +9,7 @@ param(
 	[switch]$Detailed,
 	[int]$MaxErrors = 20
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -22,7 +20,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve template path ---
+
 
 if (-not $TemplatePath) {
 	if (-not $ProcessorName -or -not $TemplateName) {
@@ -32,11 +30,11 @@ if (-not $TemplatePath) {
 	$TemplatePath = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $SrcDir $ProcessorName) "Templates") $TemplateName) "Ext") "Template.xml"
 }
 
-# A: Directory → Ext/Template.xml
+
 if (Test-Path $TemplatePath -PathType Container) {
 	$TemplatePath = Join-Path (Join-Path $TemplatePath "Ext") "Template.xml"
 }
-# B1: Missing Ext/ (e.g. Templates/Макет/Template.xml → Templates/Макет/Ext/Template.xml)
+
 if (-not (Test-Path $TemplatePath)) {
 	$fn = [System.IO.Path]::GetFileName($TemplatePath)
 	if ($fn -eq "Template.xml") {
@@ -44,7 +42,7 @@ if (-not (Test-Path $TemplatePath)) {
 		if (Test-Path $c) { $TemplatePath = $c }
 	}
 }
-# B2: Descriptor (Templates/Макет.xml → Templates/Макет/Ext/Template.xml)
+
 if (-not (Test-Path $TemplatePath) -and $TemplatePath.EndsWith(".xml")) {
 	$stem = [System.IO.Path]::GetFileNameWithoutExtension($TemplatePath)
 	$dir = Split-Path $TemplatePath
@@ -57,7 +55,7 @@ if (-not (Test-Path $TemplatePath)) {
 	exit 1
 }
 
-# --- Load XML ---
+
 
 $xmlDoc = New-Object System.Xml.XmlDocument
 $xmlDoc.PreserveWhitespace = $false
@@ -70,7 +68,7 @@ $nsMgr.AddNamespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
 
 $root = $xmlDoc.DocumentElement
 
-# --- Counters ---
+
 
 $errors = 0
 $warnings = 0
@@ -100,13 +98,13 @@ function Report-Warn {
 
 $templateName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($TemplatePath)))
 if ($Detailed) {
-	# Форма имени та же, что в итоговой строке и у py-порта: раньше шапка -Detailed
-	# печаталась без префикса «Template.», и вывод портов расходился одной строкой.
+
+
 	Write-Host "=== Validation: Template.$templateName ==="
 	Write-Host ""
 }
 
-# --- Collect palettes ---
+
 
 $lineNodes = $root.SelectNodes("d:line", $nsMgr)
 $lineCount = $lineNodes.Count
@@ -126,9 +124,9 @@ $formatCount = $formatNodes.Count
 $pictureNodes = $root.SelectNodes("d:picture", $nsMgr)
 $pictureCount = $pictureNodes.Count
 
-# --- Collect column sets ---
 
-$columnSets = @{}  # id -> size
+
+$columnSets = @{}
 $defaultColCount = 0
 
 foreach ($cols in $root.SelectNodes("d:columns", $nsMgr)) {
@@ -143,13 +141,13 @@ foreach ($cols in $root.SelectNodes("d:columns", $nsMgr)) {
 	}
 }
 
-# --- Check 1: height vs actual rows ---
+
 
 $rowNodes = $root.SelectNodes("d:rowsItem", $nsMgr)
 $heightNode = $root.SelectSingleNode("d:height", $nsMgr)
 $docHeight = if ($heightNode) { [int]$heightNode.InnerText } else { 0 }
 
-# Find max row index (not all rows have rowsItem - implicit rows are skipped)
+
 $maxRowIndex = -1
 foreach ($ri in $rowNodes) {
 	$idxNode = $ri.SelectSingleNode("d:index", $nsMgr)
@@ -165,7 +163,7 @@ if ($docHeight -ge $expectedMinHeight) {
 } else {
 	Report-Error "height=$docHeight but max row index=$maxRowIndex (need at least $expectedMinHeight)"
 }
-# --- Check 2: vgRows <= height ---
+
 
 $vgRowsNode = $root.SelectSingleNode("d:vgRows", $nsMgr)
 if ($vgRowsNode) {
@@ -177,13 +175,13 @@ if ($vgRowsNode) {
 	}
 }
 
-# --- Build row data for checks ---
+
 
 $maxFormatRef = 0
 $maxFontRef = 0
 $maxLineRef = 0
 
-# Check format palette references in formats (font, border indices)
+
 foreach ($fmt in $formatNodes) {
 	$fontIdx = $fmt.SelectSingleNode("d:font", $nsMgr)
 	if ($fontIdx) {
@@ -200,7 +198,7 @@ foreach ($fmt in $formatNodes) {
 	}
 }
 
-# --- Check 10: font indices in formats ---
+
 
 if ($fontCount -gt 0) {
 	if ($maxFontRef -lt $fontCount) {
@@ -214,7 +212,7 @@ if ($fontCount -gt 0) {
 	Report-OK "No font references"
 }
 
-# --- Check 11: line/border indices in formats ---
+
 
 if ($lineCount -gt 0) {
 	if ($maxLineRef -lt $lineCount) {
@@ -228,7 +226,7 @@ if ($lineCount -gt 0) {
 	Report-OK "No line/border references"
 }
 
-# --- Check 3, 4, 5, 6: row/cell checks ---
+
 
 $maxCellFormatRef = 0
 $maxRowFormatRef = 0
@@ -244,7 +242,7 @@ foreach ($ri in $rowNodes) {
 	$row = $ri.SelectSingleNode("d:row", $nsMgr)
 	if (-not $row) { continue }
 
-	# Row formatIndex
+
 	$rowFmtNode = $row.SelectSingleNode("d:formatIndex", $nsMgr)
 	if ($rowFmtNode) {
 		$val = [int]$rowFmtNode.InnerText
@@ -254,7 +252,7 @@ foreach ($ri in $rowNodes) {
 		}
 	}
 
-	# Check columnsID
+
 	$rowColsId = $null
 	$colsIdNode = $row.SelectSingleNode("d:columnsID", $nsMgr)
 	if ($colsIdNode) {
@@ -264,22 +262,22 @@ foreach ($ri in $rowNodes) {
 		}
 	}
 
-	# Determine column count for this row
+
 	$rowColCount = $defaultColCount
 	if ($rowColsId -and $columnSets.ContainsKey($rowColsId)) {
 		$rowColCount = $columnSets[$rowColsId]
 	}
 
-	# Cell checks
+
 	foreach ($cGroup in $row.SelectNodes("d:c", $nsMgr)) {
 		$iNode = $cGroup.SelectSingleNode("d:i", $nsMgr)
 		if ($iNode) {
 			$colIdx = [int]$iNode.InnerText
-			# Track max index for default column set only
+
 			if (-not $rowColsId -and $colIdx -gt $maxDefaultColIdx) {
 				$maxDefaultColIdx = $colIdx
 			}
-			# Check against row's column count
+
 			if ($rowColCount -gt 0 -and $colIdx -ge $rowColCount) {
 				Report-Error "Row ${rowIndex}: column index $colIdx >= column count ($rowColCount)"
 			}
@@ -295,7 +293,7 @@ foreach ($ri in $rowNodes) {
 					Report-Error "Row ${rowIndex}: cell format index $val > format palette size ($formatCount)"
 				}
 			}
-			# Примечание — четвёртый владелец формата, и его ссылка тоже бывает битой.
+
 			$noteNode = $cell.SelectSingleNode("d:note", $nsMgr)
 			if ($noteNode) {
 				$nf = $noteNode.SelectSingleNode("d:formatIndex", $nsMgr)
@@ -309,14 +307,14 @@ foreach ($ri in $rowNodes) {
 	$rowIndex++
 }
 
-# Summary checks for format refs
+
 if (-not $stopped) {
 	if ($maxCellFormatRef -le $formatCount -and $maxRowFormatRef -le $formatCount) {
 		Report-OK "Format refs: max cell=$maxCellFormatRef, max row=$maxRowFormatRef, palette size=$formatCount"
 	}
 }
 
-# Check column format indices
+
 foreach ($cols in $root.SelectNodes("d:columns", $nsMgr)) {
 	if ($stopped) { break }
 	foreach ($ci in $cols.SelectNodes("d:columnsItem", $nsMgr)) {
@@ -334,13 +332,13 @@ foreach ($cols in $root.SelectNodes("d:columns", $nsMgr)) {
 	}
 }
 
-# --- Check 5: column index summary ---
+
 
 if (-not $stopped) {
 	Report-OK "Column indices: max in default set=$maxDefaultColIdx, default column count=$defaultColCount"
 }
 
-# --- Check 7, 8: named areas ---
+
 
 foreach ($ni in $root.SelectNodes("d:namedItem", $nsMgr)) {
 	if ($stopped) { break }
@@ -353,7 +351,7 @@ foreach ($ni in $root.SelectNodes("d:namedItem", $nsMgr)) {
 		$beginRow = [int]$area.SelectSingleNode("d:beginRow", $nsMgr).InnerText
 		$endRow = [int]$area.SelectSingleNode("d:endRow", $nsMgr).InnerText
 
-		# Check row bounds (skip -1 which means "all")
+
 		if ($beginRow -ne -1 -and $beginRow -ge $docHeight) {
 			Report-Error "Area '$name': beginRow=$beginRow >= height=$docHeight"
 		}
@@ -361,7 +359,7 @@ foreach ($ni in $root.SelectNodes("d:namedItem", $nsMgr)) {
 			Report-Error "Area '$name': endRow=$endRow >= height=$docHeight"
 		}
 
-		# Check columnsID reference
+
 		$colsIdNode = $area.SelectSingleNode("d:columnsID", $nsMgr)
 		if ($colsIdNode) {
 			$colsId = $colsIdNode.InnerText
@@ -372,7 +370,7 @@ foreach ($ni in $root.SelectNodes("d:namedItem", $nsMgr)) {
 	}
 }
 
-# --- Check 9: merge bounds ---
+
 
 foreach ($merge in $root.SelectNodes("d:merge", $nsMgr)) {
 	if ($stopped) { break }
@@ -382,7 +380,7 @@ foreach ($merge in $root.SelectNodes("d:merge", $nsMgr)) {
 	$wNode = $merge.SelectSingleNode("d:w", $nsMgr)
 	$hNode = $merge.SelectSingleNode("d:h", $nsMgr)
 
-	# r=-1 means all rows, skip bound check
+
 	if ($r -ne -1 -and $r -ge $docHeight) {
 		Report-Error "Merge at row=${r}, col=${c}: row >= height ($docHeight)"
 	}
@@ -394,7 +392,7 @@ foreach ($merge in $root.SelectNodes("d:merge", $nsMgr)) {
 		}
 	}
 
-	# Check columnsID in merge
+
 	$colsIdNode = $merge.SelectSingleNode("d:columnsID", $nsMgr)
 	if ($colsIdNode) {
 		$colsId = $colsIdNode.InnerText
@@ -404,7 +402,7 @@ foreach ($merge in $root.SelectNodes("d:merge", $nsMgr)) {
 	}
 }
 
-# --- Check 12: drawing picture indices ---
+
 
 foreach ($drawing in $root.SelectNodes("d:drawing", $nsMgr)) {
 	if ($stopped) { break }
@@ -417,8 +415,8 @@ foreach ($drawing in $root.SelectNodes("d:drawing", $nsMgr)) {
 			Report-Error "Drawing id=${drawId}: pictureIndex=$picIdx > picture count ($pictureCount)"
 		}
 	}
-	# Оформление рисунка — такая же запись палитры форматов, как у ячейки, и висячая
-	# ссылка на неё так же валит загрузку макета.
+
+
 	$fmtIdxNode = $drawing.SelectSingleNode("d:formatIndex", $nsMgr)
 	if ($fmtIdxNode) {
 		$fmtIdx = [int]$fmtIdxNode.InnerText
@@ -429,10 +427,10 @@ foreach ($drawing in $root.SelectNodes("d:drawing", $nsMgr)) {
 	}
 }
 
-# --- Check 13: value cells (input fields) ---
-# Свойства containsValue/valueType/controlType принадлежат ЯЧЕЙКЕ: на корпусе ERP
-# (370 197 ссылок) на такие записи палитры ссылаются только <f>, ни строка, ни колонка,
-# ни defaultFormatIndex. Ячейка со значением текста не несёт — ни одна из 370 197.
+
+
+
+
 
 $valueFormatIdx = @{}
 $controlGuids = @('381ed624-9217-4e63-85db-c4c3cb87daae', '35af3d93-d7c7-4a2e-a8eb-bac87a1a3f26')
@@ -461,9 +459,9 @@ for ($i = 0; $i -lt $formatNodes.Count; $i++) {
 	if ($ctl -and ($controlGuids -notcontains $ctl.InnerText.Trim().ToLowerInvariant())) {
 		Report-Warn "Format ${num}: unknown controlType $($ctl.InnerText.Trim())"
 	}
-	# Флажок Конфигуратор предлагает только для булева и числа. Движок принимает его на любом
-	# типе (проверено сборкой EPF и обратной выгрузкой), поэтому это предупреждение, а не ошибка:
-	# собрать такую ячейку в Конфигураторе нельзя, и почти наверняка это описка.
+
+
+
 	if ($ctl -and $ctl.InnerText.Trim().ToLowerInvariant() -ceq $controlGuids[1] -and $vt) {
 		$kinds = @()
 		foreach ($child in $vt.ChildNodes) {
@@ -491,8 +489,8 @@ foreach ($ri in $root.SelectNodes("d:rowsItem", $nsMgr)) {
 		if (-not $cell) { continue }
 		$fNode = $cell.SelectSingleNode("d:f", $nsMgr)
 		if (-not $fNode -or -not $valueFormatIdx.ContainsKey([int]$fNode.InnerText)) {
-			# Значение и настройки элемента управления бывают только у ячейки-поля ввода:
-			# на корпусе ни одного <v> и ни одного <control> в обычной ячейке.
+
+
 			if ($cell.SelectSingleNode("d:v", $nsMgr)) {
 				Report-Error "Row ${rn}: cell carries value but its format has no containsValue"
 			}
@@ -526,9 +524,9 @@ if ($valueFormatIdx.Count -gt 0) {
 	Report-OK "Value cells: $($valueFormatIdx.Count) value formats"
 }
 
-# --- Check 14: группировки строк и колонок ---
-# Диапазоны группировок либо вложены, либо не пересекаются: на корпусе 40 620 886 пар
-# непересекающихся и 599 958 вложенных, частичных пересечений нет ни одного.
+
+
+
 
 foreach ($tag in @('vg', 'hg')) {
 	$ranges = @()
@@ -558,7 +556,7 @@ foreach ($tag in @('vg', 'hg')) {
 	if ($ranges.Count -gt 0) { Report-OK "Groups <$tag>: $($ranges.Count)" }
 }
 
-# --- Summary ---
+
 
 $checks = $script:okCount + $errors + $warnings
 

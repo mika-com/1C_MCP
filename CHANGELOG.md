@@ -39,23 +39,6 @@
   незнакомый API — сначала справка; циклы `web-test` — субагенту `1c-tester`, 1–2 скриншота, лучше текст и DOM;
   план и подтверждение, один этап на сеанс; исходники (в том числе JSON СКД) в проекте, не в `%TEMP%`; пароль не
   в аргументах команды.
-- Семантический поиск в MCP `1c-search` (`mcp/lib/semantic.mjs`): инструменты `semantic_search` (режимы `hybrid`,
-  `semantic`, `keyword`; фильтр `object`, `with_code`) и `semantic_index` (`status`, `build`, `rebuild`).
-  Фрагменты — процедуры/функции BSL с комментарием и директивами и объекты метаданных; эмбеддинги через
-  `/v1/embeddings` (LM Studio, `Qwen3-Embedding-4B`, MRL 1024, инструкция `Instruct: …\nQuery: …`); гибрид с
-  ключевыми словами через RRF; реранкер `lmstudio-logprobs` (`Qwen3-Reranker-4B`, P(yes) из `/v1/responses`,
-  параллельно 4) или `rerank-api` (`/v1/rerank`).
-- Хранилище векторов: content-addressed (хэш текста фрагмента), int8, атомарная запись сегментов, один построитель
-  (`build.lock` с heartbeat), инкрементальное обновление по mtime/хэшу, частичный индекс доступен во время
-  построения; общее хранилище для RDP-сервера — `SEMANTIC_STORE_DIR`.
-- CLI `node mcp/code-search.mjs --semantic-build [--root] [--force]` и `--semantic-status`.
-- Скрипты `scripts/check-lmstudio.ps1` (проверка эмбеддингов и реранкера), `scripts/lmstudio-load.ps1` (загрузка
-  моделей с постоянными идентификаторами, без TTL), `scripts/lmstudio-autostart.ps1` (необязательный автозапуск
-  через планировщик); `install.ps1 -WithSemantic` (`-SemanticUrl`, `-SemanticEmbedModel`, `-SemanticRerankModel`,
-  `-SemanticRerankBackend`; с `-Machine` — общее хранилище векторов).
-- Настройки: переменные `SEMANTIC_*`, раздел `semanticSearch` в `.v8-project.json`; токен — только `LMSTUDIO_API_KEY`.
-- Документация [docs/semantic-search.md](docs/semantic-search.md); правила агентов `1c`, `1c-analyst` и шаблон
-  `AGENTS.md`: «где реализовано X» — сначала `semantic_search`.
 
 ### Изменено
 - Агент `1c` не загружает конфигурацию и не гоняет браузер сам: shell на `db-load-*`, `db-update`,
@@ -67,8 +50,6 @@
   `UnlimitedStringCompare`.
 - В README, быстром старте и frontmatter `1c` / `1c-developer` — рекомендация сильной модели. `model:` закомментирован
   и не привязан к конкретному идентификатору: flash и бесплатные модели на длинных задачах 1С работают плохо.
-- `1c-search`: таймаут вызова в конфиге OpenCode — `execution: 120000`; `index_status` показывает состояние
-  семантического индекса и версию агента. Без LM Studio поведение прежнее, `semantic_search` отвечает по ключевым словам с `[!]`.
 
 ### Исправлено
 - `web-test`: при работе по шагам браузер с 1С закрывался и открывался заново после каждого действия. Причины:
@@ -93,20 +74,6 @@
   `object`/`name` → `module`, `query`/`text` → `pattern`) объявлены в схеме и приводятся сервером к каноническому
   имени; без аргумента — понятная ошибка с примером. Имена аргументов указаны в описаниях инструментов, в
   инструкциях сервера и в правилах агентов `1c`, `1c-analyst`.
-- Эмбеддинги: `<|endoftext|>` по умолчанию **не** дописывается (`appendEos: false`). LM Studio добавляет EOS сам по
-  метаданным GGUF; дописывание со стороны клиента (33d1bd2, `auto` по умолчанию) давало в логе llama.cpp «final
-  prompt ends with 2 EOS tokens». Предупреждение «At least one last token in strings embedded is not SEP» безвредно —
-  его можно не замечать. Настройка `appendEos` (`SEMANTIC_EMBED_APPEND_EOS`: `true`, `auto` — только для
-  `qwen3-embedding`, `false`) и `eosToken` остаются для серверов, которые EOS не добавляют; токен не дублируется и
-  остаётся последним при усечении. Без EOS каталог векторов и хэши фрагментов — прежнего формата: индекс, посчитанный
-  до 33d1bd2 (или с `SEMANTIC_EMBED_APPEND_EOS=0`), используется без пересчёта; набор `…-eos…` можно удалить.
-  `check-lmstudio.ps1` по умолчанию без EOS, `-AppendEos true|auto` — по желанию.
-- `scripts/lmstudio-load.ps1`: модели, уже загруженные на процессор (JIT, интерфейс LM Studio, GPU Offload = 0), больше
-  не остаются там молча. `-Gpu max|off|0..1` (по умолчанию `max`, проверяется) всегда передаётся в `lms load --gpu`;
-  `-Reload` выгружает уже загруженные модели и загружает заново с `--gpu`; без `-Reload` скрипт подсказывает его
-  для уже загруженных моделей. `scripts/lmstudio-autostart.ps1` принимает `-Gpu` и вызывает загрузку с
-  `-Gpu <значение> -Reload`. Без TTL, как и раньше. В docs/semantic-search.md — раздел «ОЗУ занята, видеопамять
-  пустая» (`nvidia-smi`, `lms runtime ls`, `--gpu max`, GPU Offload для JIT).
 
 ## [1.0.0] — 2026-10-19
 

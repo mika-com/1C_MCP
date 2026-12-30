@@ -1,38 +1,7 @@
-﻿# db-repo v1.18 — 1C configuration repository operations
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# NB: движок только 1cv8 — ibcmd работу с хранилищем не поддерживает (нет такого режима).
-<#
-.SYNOPSIS
-    Работа с хранилищем конфигурации 1С
-
-.DESCRIPTION
-    Захват и помещение объектов, получение изменений, подключение базы к хранилищу,
-    история версий, администрирование хранилища.
-
-.PARAMETER Command
-    Подкоманда: lock, unlock, commit, update, connect, disconnect, report, dump-cfg,
-    create, add-user, copy-users, set-label, optimize, clear-cache
-
-.PARAMETER Objects
-    Список объектов через запятую: "Справочник.Номенклатура,Документ.Заказ"
-
-.PARAMETER ObjectsFile
-    Путь к файлу со списком объектов (одно имя на строку)
-
-.PARAMETER WithChildren
-    Захватывать объект вместе с подчинёнными (формы, макеты, команды)
-
-.EXAMPLE
-    .\db-repo.ps1 -Command lock -InfoBasePath "C:\Bases\MyDB" -Objects "Справочник.Номенклатура"
-
-.EXAMPLE
-    .\db-repo.ps1 -Command commit -InfoBasePath "C:\Bases\MyDB" -Objects "Справочник.Номенклатура" -Comment "Артикул"
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
-    # Не Mandatory: обязательный параметр PowerShell запрашивает интерактивно, а в пакетном
-    # запуске это зависание. Пустое значение проверяем сами.
+
+
     [Parameter(Mandatory=$false)]
     [string]$Command,
 
@@ -75,8 +44,8 @@ param(
     [Parameter(Mandatory=$false)]
     [switch]$WithChildren,
 
-    # Операция над ВСЕЙ конфигурацией. Отдельный флаг, а не умолчание при забытом -Objects:
-    # захват всей конфигурации на большой базе идёт долго и блокирует работу всей команде.
+
+
     [Parameter(Mandatory=$false)]
     [switch]$All,
 
@@ -98,7 +67,7 @@ param(
     [Parameter(Mandatory=$false)]
     [string]$OutputFile,
 
-    # --- report ---
+
     [Parameter(Mandatory=$false)]
     [string]$NBegin,
 
@@ -121,7 +90,7 @@ param(
     [ValidateSet("txt", "mxl")]
     [string]$ReportFormat = "txt",
 
-    # --- users ---
+
     [Parameter(Mandatory=$false)]
     [string]$NewUser,
 
@@ -144,7 +113,7 @@ param(
     [Parameter(Mandatory=$false)]
     [string]$SourcePassword,
 
-    # --- create / connect ---
+
     [Parameter(Mandatory=$false)]
     [switch]$NoBind,
 
@@ -175,7 +144,7 @@ param(
     [Parameter(Mandatory=$false)]
     [string[]]$AdditionalV8Arguments = @()
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -183,25 +152,25 @@ try {
 	$OutputEncoding = $utf8
 } catch {}
 
-# Необработанная ошибка (напр. привязка параметра) внутри try/finally без catch завершала
-# скрипт с кодом 0 — ложный успех без запуска платформы. Любая такая ошибка — код 1.
-# py-порт: необработанное исключение и так даёт код 1.
+
+
+
 trap { Write-Host "Error: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Red; exit 1 }
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 function Protect-Secrets {
-    # Redact literal secret values from a display string (String.Replace is literal, not regex).
+
     param([string]$Text, [string[]]$Secrets)
     foreach ($s in $Secrets) { if ($s) { $Text = $Text.Replace($s, '***') } }
     return $Text
 }
 
 function Get-ExitAnnotation {
-    # Annotate an abnormal process exit code so a crash isn't reported as a bare number.
-    # A batch DESIGNER that crashes (e.g. missing license) may leave the infobase locked or
-    # half-updated — surface that instead of a plain code. (Windows exception codes only;
-    # POSIX signals are handled in the .py port.)
+
+
+
+
     param([int]$Code)
     $win = @{
         -1073741819 = "0xC0000005 (access violation)"
@@ -215,9 +184,9 @@ function Get-ExitAnnotation {
 }
 
 function Test-ArgKeyMatch {
-    # A token matches a key when it equals the key, or starts with it and the next
-    # character is not a letter — catches glued /N"user" and --password=x, while
-    # keeping /ClearCache distinct from /C.
+
+
+
     param([string]$Token, [string]$Key)
     if ($Token.Length -lt $Key.Length) { return $false }
     if (-not $Token.Substring(0, $Key.Length).Equals($Key, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -226,7 +195,7 @@ function Test-ArgKeyMatch {
 }
 
 function Get-ProjectExtraArgs {
-    # v8args / ibcmdargs from .v8-project.json — same upward walk as v8path.
+
     param([string]$Name)
     $dir = (Get-Location).Path
     while ($dir) {
@@ -246,8 +215,8 @@ function Get-ProjectExtraArgs {
 }
 
 function Assert-ExtraArgs {
-    # The platform accepts only one batch operation, and a duplicate connection or
-    # output key fails with an opaque 1C error — reject what the skill owns itself.
+
+
     param([string[]]$ExtraArgs, [string]$Engine, [hashtable]$Hints)
     $paramName = if ($Engine -eq 'ibcmd') { '-AdditionalIbcmdArguments' } else { '-AdditionalV8Arguments' }
     $owned = if ($Engine -eq 'ibcmd') { $script:IbcmdOwnedKeys } else { $script:V8OwnedKeys }
@@ -276,9 +245,9 @@ function Assert-ExtraArgs {
 }
 
 function Format-ArgsForDisplay {
-    # Redact values of secret-prone keys in glued, =-joined and separate forms.
-    # Matching here is a plain prefix (no letter rule): over-masking costs nothing,
-    # a leaked password does.
+
+
+
     param([string[]]$ArgList, [string]$Engine)
     $keys = if ($Engine -eq 'ibcmd') { $script:IbcmdSecretKeys } else { $script:V8SecretKeys }
     $res = @()
@@ -298,10 +267,10 @@ function Format-ArgsForDisplay {
 }
 
 function ConvertTo-CleanPath {
-    # Forgive what is unambiguous in a path the caller passed: surrounding whitespace,
-    # surrounding quotes that survived shell parsing, a trailing separator. A quote left
-    # inside afterwards cannot be part of a real path — reject it by name instead of letting
-    # 1C answer with its opaque "Неверные или отсутствующие параметры соединения".
+
+
+
+
     param([string]$Value, [string]$ParamName)
     if (-not $Value) { return $Value }
     $v = $Value.Trim()
@@ -320,8 +289,8 @@ $V8Path = ConvertTo-CleanPath $V8Path '-V8Path'
 $InfoBasePath = ConvertTo-CleanPath $InfoBasePath '-InfoBasePath'
 
 function Assert-InfoBaseExists {
-    # These skills work on a ready infobase. Saying so up front beats the platform's
-    # "Неверные или отсутствующие параметры соединения" after a launch.
+
+
     param([string]$Path)
     if (-not $Path) { return }
     if (-not (Test-Path (Join-Path $Path "1Cv8.1CD"))) {
@@ -332,10 +301,10 @@ function Assert-InfoBaseExists {
 
 Assert-InfoBaseExists $InfoBasePath
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.ps1 (сопоставление по configSrc).
+
+
+
+
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 20 -and $d; $i++) {
@@ -357,7 +326,7 @@ function Test-SamePath {
     } catch { return $false }
 }
 function Find-ProjectDatabase {
-    # Запись базы в реестре, соответствующая переданному соединению. $null, если не найдена.
+
     $pf = Find-V8Project (Get-Location).Path
     if (-not $pf) { return $null }
     try { $proj = Get-Content $pf -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
@@ -372,8 +341,8 @@ function Find-ProjectDatabase {
     return $null
 }
 
-# OpenCode: пользователь и пароль — из .v8-project.json или V8_DB_USER / V8_DB_PASSWORD,
-# если их не передали в командной строке. Явные -UserName/-Password сильнее. Значение пароля не печатаем.
+
+
 if (-not $UserName -or -not $Password) {
     $dbRecCred = Find-ProjectDatabase
     $credFrom = @()
@@ -389,10 +358,10 @@ if (-not $UserName -or -not $Password) {
 }
 
 
-# --- Resolve V8Path ---
+
 function Find-ProjectV8Path {
-    # v8path записи базы сильнее корневого: в одном проекте базы живут на разных версиях
-    # платформы, а версию формата выгрузки задаёт та платформа, которая выгружает.
+
+
     $dbRec = Find-ProjectDatabase
     if ($dbRec -and $dbRec.v8path) { return [string]$dbRec.v8path }
     $dir = (Get-Location).Path
@@ -436,11 +405,11 @@ if (-not (Test-Path $V8Path)) {
     exit 1
 }
 
-# --- Platform output decoding ---
+
 function ConvertFrom-PlatformBytes {
-    # ibcmd writes UTF-8 (checked on 8.3.24, 8.3.27, 8.5), a crashing 1cv8 may still emit
-    # OEM text. Decode strictly as UTF-8 and fall back to cp866 on invalid bytes — guessing
-    # one of them outright mangles Cyrillic.
+
+
+
     param([byte[]]$Bytes)
     if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
     try {
@@ -452,8 +421,8 @@ function ConvertFrom-PlatformBytes {
 }
 
 function Write-PlatformOutput {
-    # Print what the platform wrote to the console as its own labelled block. Silence stays
-    # silent: in batch mode 1cv8 reports through /Out and prints nothing here.
+
+
     param([string]$Text)
     if (-not $Text) { return }
     $t = $Text.TrimEnd()
@@ -468,10 +437,10 @@ function Write-PlatformOutput {
 }
 
 
-# --- Additional platform arguments ---
-# Свои ключи: доп. аргументами нельзя ни подсунуть вторую пакетную операцию, ни подменить
-# реквизиты хранилища. Список команд перечислен поимённо — Test-ArgKeyMatch считает совпадением
-# только точное имя или имя с не-буквой следом, поэтому общий префикс ключи не покрыл бы.
+
+
+
+
 $script:V8OwnedKeys = @(
     'DESIGNER', 'ENTERPRISE', 'CREATEINFOBASE', 'CONFIG',
     '/F', '/S', '/N', '/P', '/Out', '/DisableStartupDialogs', '/DisableStartupMessages',
@@ -485,11 +454,11 @@ $script:V8OwnedKeys = @(
     '/ConfigurationRepositoryOptimizeData', '/ConfigurationRepositoryClearCache',
     '/ConfigurationRepositoryClearLocalCache', '/ConfigurationRepositoryClearGlobalCache'
 )
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 $script:V8BatchKeys = @(
     '/CheckConfig', '/CheckModules', '/CheckCanApplyConfigurationExtensions',
     '/DumpDBCfgList', '/DeleteCfg', '/UpdateCfg', '/CompareCfg', '/MergeCfg',
@@ -500,9 +469,9 @@ $script:IbcmdOwnedKeys = @()
 $script:V8SecretKeys = @('/P', '/UC', '/WSP', '/AWSP', '/ConfigurationRepositoryP', '-Pwd')
 $script:IbcmdSecretKeys = @()
 
-# Известные ключи хранилища — всё, что начинается с /ConfigurationRepository и не совпало с ними,
-# это опечатка или усечение. Отдельная проверка нужна потому, что усечённый ключ платформа НЕ
-# считает ошибкой: она открывает конфигуратор интерактивно и висит вечно (в /Out только BOM).
+
+
+
 $script:RepoKnownKeys = @($script:V8OwnedKeys | Where-Object { $_ -like '/ConfigurationRepository*' })
 
 function Assert-NoTruncatedRepoKeys {
@@ -519,11 +488,11 @@ function Assert-NoTruncatedRepoKeys {
 }
 
 function Resolve-ExtraArgs {
-    # Движок только 1cv8, поэтому ветки ibcmd (в остальных db-* она есть) здесь нет.
+
     param([string[]]$V8Extra, [hashtable]$Hints)
-    # powershell.exe -File — how skills are invoked — cannot bind an array parameter:
-    # space-separated values spill into positional ones, a comma-joined list arrives as a
-    # single token. So accept the repo's list convention (comma-separated) and split here.
+
+
+
     $V8Extra = @($V8Extra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     $extra = @(Get-ProjectExtraArgs 'v8args') + @($V8Extra)
     if ($extra.Count -gt 0) {
@@ -534,15 +503,15 @@ function Resolve-ExtraArgs {
 }
 
 function Invoke-PlatformProcess {
-    # Run the platform non-interactively and capture its console output. A closed stdin pipe
-    # (EOF) makes an auth prompt fast-fail instead of hanging; capturing keeps the child's
-    # text out of our stream until we print it labelled (and out of the wrong encoding).
-    # Returns @{ Output; ExitCode }.
-    #
-    # Quoting differs by engine, so the caller says which it built:
-    #   ibcmd    — tokens are bare (--db-path=C:\a b), the whole token gets quoted here;
-    #   1cv8     — -PreQuoted: the caller already put quotes inside the token (File="C:\a b"),
-    #              which is where 1C's own parser expects them; quoting again breaks the value.
+
+
+
+
+
+
+
+
+
     param([string]$Exe, [string[]]$ProcArgs, [switch]$PreQuoted)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -558,8 +527,8 @@ function Invoke-PlatformProcess {
     $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
-    # stderr is drained in parallel: reading the streams one after another deadlocks
-    # as soon as the other one fills its pipe buffer.
+
+
     $errMs = New-Object System.IO.MemoryStream
     $errTask = $p.StandardError.BaseStream.CopyToAsync($errMs)
     $outMs = New-Object System.IO.MemoryStream
@@ -573,13 +542,13 @@ function Invoke-PlatformProcess {
 }
 
 function Resolve-RepositorySettings {
-    # Возвращает @{ Path; User; Password; FromRegistry }. Явные -Repository* всегда сильнее реестра.
+
     $dbRec = Find-ProjectDatabase
     $rec = $null
     if ($dbRec) {
         if ($Extension) {
-            # У расширения СВОЁ хранилище со своим путём (проверено): выбирается парой
-            # /ConfigurationRepositoryF"<путь расширения>" + -Extension "<Имя>".
+
+
             if ($dbRec.extensions) {
                 foreach ($ext in $dbRec.extensions) {
                     if ($ext.name -and $ext.name.Equals($Extension, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -594,7 +563,7 @@ function Resolve-RepositorySettings {
     }
     $path = if ($RepositoryPath) { $RepositoryPath } elseif ($rec -and $rec.path) { [string]$rec.path } else { $null }
     $user = if ($RepositoryUser) { $RepositoryUser } elseif ($rec -and $rec.user) { [string]$rec.user } else { $null }
-    # Пустой пароль = отсутствующий: 1С требует опускать ключ целиком, а не передавать пустое значение.
+
     $pwd  = if ($RepositoryPassword) { $RepositoryPassword } elseif ($rec -and $rec.password) { [string]$rec.password } else { $null }
     return @{
         Path         = if ($path) { $path.Trim().Trim('"') } else { $null }
@@ -606,7 +575,7 @@ function Resolve-RepositorySettings {
 }
 
 function Get-RepositoryArgs {
-    # Ключи доступа к хранилищу. Форма — кавычки ВНУТРИ токена, как у /N и /P.
+
     param([hashtable]$Repo)
     $a = @()
     if (-not $Repo -or -not $Repo.Path) { return $a }
@@ -616,12 +585,12 @@ function Get-RepositoryArgs {
     return $a
 }
 
-# --- Список объектов ---
-# Наружу — один формат: плоский список имён, как у db-dump-xml -Mode Partial -Objects.
-# Платформенный XML (http://v8.1c.ru/8.3/config/objects) генерируется здесь и модели не показывается.
-#
-# Нормализовать имена не нужно: платформа принимает и русские, и английские имена типов
-# (Catalog.Склады → «Объект захвачен: Справочник.Склады») и подчинённые пути в обеих раскладках.
+
+
+
+
+
+
 $script:ConfigRootAliases = @('Конфигурация', 'Configuration')
 
 function ConvertTo-XmlAttr {
@@ -630,7 +599,7 @@ function ConvertTo-XmlAttr {
 }
 
 function Get-RequestedObjects {
-    # Плоский список имён из -Objects и/или -ObjectsFile. Пустой список = вся конфигурация.
+
     $list = @()
     if ($Objects) {
         $list += @($Objects -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -646,10 +615,10 @@ function Get-RequestedObjects {
     return @($list | Select-Object -Unique)
 }
 
-# Подчинённые сущности, которые НЕ являются объектами хранилища: в XML владельца они записаны
-# вложенным определением, своего файла и UUID у них нет — захватывать нечего. Отдельными объектами
-# регистрируются только те, кто записан ССЫЛКОЙ по имени: форма, макет, команда.
-# Платформа на такой запрос отвечает «Загруженный список объектов пуст» — без имени и без причины.
+
+
+
+
 $script:InlineChildKinds = @(
     'Реквизит', 'Attribute',
     'СтандартныйРеквизит', 'StandardAttribute',
@@ -664,8 +633,8 @@ $script:InlineChildKinds = @(
 )
 
 function Resolve-LockableObjects {
-    # Заменяет части объекта на сам объект. Это не сужение и не расширение запроса: владелец —
-    # минимально возможная единица захвата для того, что просили.
+
+
     param([string[]]$Names)
     $out = New-Object System.Collections.Generic.List[string]
     $notes = New-Object System.Collections.Generic.List[string]
@@ -686,23 +655,23 @@ function Resolve-LockableObjects {
 }
 
 function New-ObjectsListXml {
-    # Пишет платформенный XML со списком объектов, возвращает путь к файлу.
+
     param([string[]]$Names, [string]$Path)
     $child = if ($WithChildren) { 'true' } else { 'false' }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('<Objects xmlns="http://v8.1c.ru/8.3/config/objects" version="1.0">')
     foreach ($n in $Names) {
         if ($script:ConfigRootAliases -contains $n) {
-            # Корень конфигурации — отдельный элемент. Нужен, чтобы добавить или удалить объект:
-            # без захвата корня частичная загрузка нового объекта не проходит.
+
+
             [void]$sb.AppendLine("    <Configuration includeChildObjects=`"$child`"/>")
             continue
         }
         $esc = ConvertTo-XmlAttr $n
         $isSubsystem = $n -match '^(Подсистема|Subsystem)\.'
         if ($isSubsystem -and $WithChildren) {
-            # includeChildObjects у подсистемы означает вложенные ПОДСИСТЕМЫ, а её состав
-            # подтягивает только вложенный <Subsystem> — поэтому под -WithChildren нужны оба.
+
+
             [void]$sb.AppendLine("    <Object fullName=`"$esc`" includeChildObjects=`"true`">")
             [void]$sb.AppendLine("        <Subsystem includeObjectsFromSubordinateSubsystems=`"true`"/>")
             [void]$sb.AppendLine("    </Object>")
@@ -716,9 +685,9 @@ function New-ObjectsListXml {
     return $Path
 }
 
-# --- Разбор лога операции ---
-# Платформа отчитывается ПОСТРОЧНО, и код возврата про фактический результат не говорит:
-# захват не атомарен (код 1 при реально захваченном объекте), а все no-op'ы дают код 0.
+
+
+
 function Read-RepoLog {
     param([string]$LogText)
     $r = @{
@@ -749,16 +718,16 @@ function Read-RepoLog {
     return $r
 }
 
-# --- Полученные объекты → готовая команда перевыгрузки ---
-# Захват и обновление МОЛЧА подтягивают свежие версии в локальную конфигурацию. Если после этого
-# загрузить старые исходники, чужие изменения откатятся без единой ошибки. Выгрузку не делаем сами
-# (она затрёт локальные правки) — печатаем готовую команду.
+
+
+
+
 function Get-OwnerObjects {
     param([string[]]$Names)
     $owners = New-Object System.Collections.Generic.List[string]
     foreach ($n in $Names) {
         $parts = $n -split '\.'
-        if ($parts.Count -eq 1) { continue }   # корень конфигурации: частично по имени не выгружается
+        if ($parts.Count -eq 1) { continue }
         $owner = if ($parts.Count -gt 2) { "$($parts[0]).$($parts[1])" } else { $n }
         if (-not $owners.Contains($owner)) { $owners.Add($owner) }
     }
@@ -791,9 +760,9 @@ function Write-ReceivedWarning {
     }
 }
 
-# --- Подкоманды ---
-# Ключ выбирается по таблице: произвольный ключ задать нельзя. Неизвестная подкоманда — ошибка,
-# а не проброс: платформа на неизвестный ключ открывает конфигуратор и висит.
+
+
+
 $script:CommandKeys = @{
     'lock'        = '/ConfigurationRepositoryLock'
     'unlock'      = '/ConfigurationRepositoryUnlock'
@@ -811,7 +780,7 @@ $script:CommandKeys = @{
     'clear-cache' = '/ConfigurationRepositoryClearCache'
 }
 
-# Прощающий ввод: синонимы намеренно НЕ документируются, в SKILL.md одна каноничная форма.
+
 $script:CommandAliases = @{
     'capture' = 'lock'; 'захватить' = 'lock'
     'release' = 'unlock'; 'отменить-захват' = 'unlock'
@@ -826,8 +795,8 @@ $script:CommandAliases = @{
 function Resolve-Command {
     param([string]$Raw)
     $c = $Raw.Trim().ToLowerInvariant()
-    # unbind отличается от unlock одной буквой, а последствия разные: отмена захвата против
-    # отключения базы от хранилища. Молча угадывать нельзя.
+
+
     if ($c -eq 'unbind') {
         Write-Host "Error: 'unbind' is ambiguous — did you mean 'unlock' (release captured objects) or 'disconnect' (detach the base from the repository)?" -ForegroundColor Red
         exit 1
@@ -840,18 +809,18 @@ function Resolve-Command {
     return $c
 }
 
-# --- Вердикт ---
-# Код возврата платформы про фактический результат не говорит: захват и помещение НЕ атомарны
-# (код 1 при реально захваченном объекте), а все no-op'ы дают код 0. Меряем не «изменилось ли»,
-# а «достигнуто ли запрошенное»: достигнуто, в том числе уже было — 0; частично — 0 с поимённым
-# предупреждением; не достигнуто ничего — 1.
+
+
+
+
+
 function Get-ObjectKey {
-    # Ключ для сопоставления запрошенного с тем, что назвала платформа. Имена типов в паре
-    # «запрос ↔ лог» бывают на разных языках: платформа ПРИНИМАЕТ Catalog.Номенклатура, а
-    # ОТВЕЧАЕТ всегда Справочник.Номенклатура. Поэтому сравниваем только собственные имена —
-    # нечётные сегменты пути; они в обеих раскладках одинаковы, и карта типов не нужна.
-    # Цена приёма: Справочник.Х и Документ.Х дают один ключ. Влияет только на формулировку
-    # вердикта, не на выполненную операцию.
+
+
+
+
+
+
     param([string]$Name)
     $segs = $Name -split '\.'
     $own = @()
@@ -860,8 +829,8 @@ function Get-ObjectKey {
     return ($own -join '.').ToLowerInvariant()
 }
 
-# Операция над всей конфигурацией перечисляет тысячи объектов. Печатаем начало списка,
-# остальное кладём в файл: модели нужен факт и путь, а не простыня.
+
+
 $script:ListLimit = 20
 
 function Save-ObjectList {
@@ -905,8 +874,8 @@ function Write-RepoVerdict {
 
     switch ($Cmd) {
         'lock' {
-            # Порядок вывода: факты, затем вердикт, и только потом совет. Совет длинный, и
-            # между фактами и вердиктом он прятал бы главную строку.
+
+
             Write-RepoObjects "Захвачено" $Log.Locked 'Green' 'locked'
             if ($Log.LockedByOther.Count -gt 0) {
                 Write-Host "Не удалось захватить ($($Log.LockedByOther.Count)):" -ForegroundColor Yellow
@@ -918,9 +887,9 @@ function Write-RepoVerdict {
                 }
             }
             if ($Log.Locked.Count -eq 0 -and $Log.LockedByOther.Count -gt 0) {
-                # «Уже захвачено мной» платформа не печатает вовсе, поэтому отличить его от
-                # «не захвачено» по логу нельзя — сверяем с тем, что просили. Заняты ВСЕ
-                # запрошенные объекты только тогда, когда каждый из них назван занятым.
+
+
+
                 $blockedKeys = @($Log.LockedByOther | ForEach-Object { Get-ObjectKey $_.Name })
                 $requestedKeys = @($Requested | ForEach-Object { Get-ObjectKey $_ })
                 $allBlocked = ($requestedKeys.Count -eq 0) -or
@@ -936,7 +905,7 @@ function Write-RepoVerdict {
                 return 0
             }
             if ($Log.Locked.Count -eq 0 -and $PlatformExit -eq 0) {
-                # Захват уже захваченного СОБОЙ: платформа не печатает ни блока операции, ни строк.
+
                 Write-Host "Объекты уже захвачены вами — изменений не потребовалось." -ForegroundColor Green
                 Write-ReceivedWarning $Log.Received
                 return 0
@@ -956,7 +925,7 @@ function Write-RepoVerdict {
             return $PlatformExit
         }
         'unlock' {
-            # Отмена захвата атомарна: при локальных изменениях платформа отменяет операцию целиком.
+
             if ($PlatformExit -ne 0) {
                 if ($Log.Modified.Count -gt 0) {
                     Write-Host "Отмена захвата не выполнена: у объектов есть локальные изменения ($($Log.Modified.Count)):" -ForegroundColor Red
@@ -979,8 +948,8 @@ function Write-RepoVerdict {
         }
         'commit' {
             if ($PlatformExit -ne 0) {
-                # Платформа отдаёт голую «Ошибка помещения изменений объектов в хранилище» —
-                # ни объекта, ни причины, одинаково для всех причин. Диагностику даём свою.
+
+
                 Write-Host "Помещение не выполнено (код $PlatformExit)$(Get-ExitAnnotation $PlatformExit)" -ForegroundColor Red
                 Write-Host "Платформа не называет причину. Проверьте:" -ForegroundColor Yellow
                 Write-Host "  - захвачен ли объект вами: /db-repo lock" -ForegroundColor Yellow
@@ -1001,9 +970,9 @@ function Write-RepoVerdict {
                 return 1
             }
             if (-not $Log.HasOperationBlock) {
-                # У подключённой базы лог всегда содержит блок операции — даже когда получать нечего.
-                # Его отсутствие означает, что база к хранилищу НЕ подключена, а тогда эта команда
-                # молча заменяет всю конфигурацию содержимым хранилища и рапортует успех.
+
+
+
                 Write-Host "Error: the platform reported success but printed no repository operation block." -ForegroundColor Red
                 Write-Host "       Похоже, база НЕ подключена к хранилищу — в этом случае команда заменяет" -ForegroundColor Red
                 Write-Host "       всю конфигурацию базы содержимым хранилища. Проверьте состояние базы." -ForegroundColor Red
@@ -1020,8 +989,8 @@ function Write-RepoVerdict {
         default {
             if ($PlatformExit -ne 0) {
                 Write-Host "Команда '$Cmd' завершилась с ошибкой (код $PlatformExit)$(Get-ExitAnnotation $PlatformExit)" -ForegroundColor Red
-                # Подключение базы, у которой конфигурация уже есть, платформа отклоняет без
-                # подсказки — а действие ровно одно, и оно необратимо.
+
+
                 if ($Log.Raw -match 'связанная с данным хранилищем') {
                     Write-Host "[hint] за этим пользователем хранилища уже числится другая база." -ForegroundColor Yellow
                     Write-Host "       Подключить всё равно — -ForceBindAlreadyBindedUser." -ForegroundColor Yellow
@@ -1038,9 +1007,9 @@ function Write-RepoVerdict {
                 $txt = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($OutputFile))
                 if ($txt.Length -gt 0 -and $txt[0] -eq [char]0xFEFF) { $txt = $txt.Substring(1) }
                 $lines = @($txt.TrimEnd() -split "`r?`n")
-                # Короткий отчёт печатаем целиком, длинный — не печатаем ВОВСЕ. Обрезанный отчёт
-                # по версиям опаснее длинного: он читается как полный ответ, и по куску легко
-                # заключить «объект не менялся». Список объектов при обрезке хотя бы очевидно неполон.
+
+
+
                 if ($lines.Count -le 100) {
                     Write-Host "--- $OutputFile ---"
                     Write-Host ($lines -join [Environment]::NewLine)
@@ -1056,7 +1025,7 @@ function Write-RepoVerdict {
     }
 }
 
-# =============================== main ===============================
+
 
 if (-not $Command) {
     Write-Host "Error: -Command is required. Known: $(($script:CommandKeys.Keys | Sort-Object) -join ', ')" -ForegroundColor Red
@@ -1080,10 +1049,10 @@ if (-not $repo.Path) {
     exit 1
 }
 
-# Подтверждение деструктивных операций спрашивает модель (см. SKILL.md) — так же, как у полной
-# загрузки в db-load-xml. Здесь остаётся только то, что моделью не проверяется: команда update на
-# базе, про которую реестр не знает, что она подключена к хранилищу. На НЕподключённой базе
-# UpdateCfg молча заменяет всю конфигурацию содержимым хранилища и рапортует успех.
+
+
+
+
 if ($cmd -eq 'update' -and -not $repo.FromRegistry -and -not $RepositoryPath) {
     Write-Host "Error: the database record in .v8-project.json declares no repository — refusing to run update" -ForegroundColor Red
     Write-Host "       On a base NOT bound to a repository this command silently REPLACES the whole configuration" -ForegroundColor Yellow
@@ -1098,9 +1067,9 @@ if ($requested.Count -gt 0 -and $objectAware -notcontains $cmd) {
     exit 1
 }
 
-# Операции над всей конфигурацией требуют явного -All. Умолчанием это быть не может: захват
-# всей конфигурации на большой базе идёт долго и блокирует работу всей команде, а получается
-# такой вызов от одного забытого -Objects.
+
+
+
 $wholeConfigAware = @('lock', 'unlock', 'commit')
 if ($All -and $requested.Count -gt 0) {
     Write-Host "Error: -All (whole configuration) contradicts -Objects/-ObjectsFile — pick one" -ForegroundColor Red
@@ -1112,7 +1081,7 @@ if ($wholeConfigAware -contains $cmd -and $requested.Count -eq 0 -and -not $All)
     Write-Host "       Это и нужно — подтвердите явно: -All" -ForegroundColor Yellow
     exit 1
 }
-# Корень с подчинёнными — это тоже вся конфигурация, хотя выглядит как «захвачу корень».
+
 if ($WithChildren) {
     $rootAsked = @($requested | Where-Object { $script:ConfigRootAliases -contains $_ })
     if ($rootAsked.Count -gt 0) {
@@ -1125,7 +1094,7 @@ if ($WithChildren) {
 
 switch ($cmd) {
     'report'     {
-        # Отчёт печатается в вывод, поэтому путь нужен только если его хотят сохранить.
+
         if (-not $OutputFile) { $OutputFile = Join-Path ([IO.Path]::GetTempPath()) "db-repo-report-$(Get-Random).$ReportFormat" }
     }
     'dump-cfg'   { if (-not $OutputFile) { Write-Host "Error: -OutputFile (path to the .cf file) is required for dump-cfg" -ForegroundColor Red; exit 1 } }
@@ -1140,7 +1109,7 @@ $tempDir = Join-Path ([IO.Path]::GetTempPath()) "db_repo_$(Get-Random)"
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 try {
-    # --- Соединение ---
+
     $arguments = @("DESIGNER")
     if ($InfoBaseServer -and $InfoBaseRef) {
         $arguments += "/S", "`"$InfoBaseServer/$InfoBaseRef`""
@@ -1152,7 +1121,7 @@ try {
 
     $arguments += Get-RepositoryArgs $repo
 
-    # --- Команда ---
+
     $key = $script:CommandKeys[$cmd]
     if ($cmd -eq 'clear-cache') {
         $key = switch ($CacheScope) {
@@ -1180,7 +1149,7 @@ try {
         }
         'commit' {
             if ($Comment) {
-                # Многострочный комментарий задаётся своим -comment на каждую строку.
+
                 foreach ($line in ($Comment -split "`r?`n")) { $arguments += "-comment", "`"$line`"" }
             }
             if ($KeepLocked) { $arguments += "-keepLocked" }
@@ -1252,16 +1221,16 @@ try {
 
     $logText = ''
     if (Test-Path $logFile) {
-        # /Out — всегда UTF-8 с BOM.
+
         $logText = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($logFile))
         if ($logText.Length -gt 0 -and $logText[0] -eq [char]0xFEFF) { $logText = $logText.Substring(1) }
     }
     $log = Read-RepoLog $logText
     $verdict = Write-RepoVerdict $cmd $log $exitCode $requested
-    # Разбор мог не покрыть причину (у commit её вовсе нет в логе) — при отказе показываем сырой лог.
+
     if ($verdict -ne 0 -and $logText.Trim()) {
-        # Лог операции над всей конфигурацией — тысячи строк. Показываем хвост: итог и причина
-        # отказа платформа пишет в конце.
+
+
         $logLines = @($logText.TrimEnd() -split "`r?`n")
         $logLimit = 200
         Write-Host "--- Log ---"
@@ -1272,10 +1241,10 @@ try {
         Write-Host ($logLines -join [Environment]::NewLine)
         Write-Host "--- End ---"
     }
-    # Реестр — не формальность: без repository реквизиты придётся передавать в каждом вызове,
-    # а update откажется работать вовсе. Модель об этом не вспомнит, поэтому даём готовый блок.
-    # «Соединение не установлено» у сетевого хранилища означает не отсутствие реквизитов,
-    # а недоступный сервер — трактовка «добавьте repository» увела бы не туда.
+
+
+
+
     if ($verdict -ne 0 -and $logText -match 'Соединение с хранилищем конфигурации не установлено') {
         if ($repo.Path -match '^tcp://') {
             Write-Host "[hint] сервер хранилища недоступен по адресу $($repo.Path)." -ForegroundColor Yellow
@@ -1288,9 +1257,9 @@ try {
         }
     }
 
-    # Признак — что путь задали аргументом: значит в реестре его нет (или он другой).
+
     if ($verdict -eq 0 -and @('create', 'connect') -contains $cmd -and $RepositoryPath) {
-        # В строке замены -replace обратный слэш не спецсимвол: два символа дают два слэша.
+
         $jsonPath = $repo.Path -replace '\\', '\\'
         Write-Host ""
         Write-Host "[note] допишите хранилище в запись базы в .v8-project.json (см. /db-list):" -ForegroundColor Yellow

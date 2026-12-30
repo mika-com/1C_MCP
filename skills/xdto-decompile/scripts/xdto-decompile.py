@@ -1,5 +1,3 @@
-# xdto-decompile v1.3 — Convert 1C XDTO package to XML Schema (XSD) (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
 import re
@@ -7,12 +5,12 @@ import sys
 
 from lxml import etree
 
-# newline="" — иначе Windows транслирует \n и CRLF схемы удваивается в \r\r\n
+
 sys.stdout.reconfigure(encoding="utf-8", newline="")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -20,7 +18,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -61,7 +59,7 @@ def _parse_xml(source, from_string=False):
         p = etree.XMLParser(recover=True)
         return (etree.fromstring(source, p) if from_string else etree.parse(source, p))
 
-# ── resolve paths ────────────────────────────────────────────
+
 
 package_path = args.PackagePath
 bin_path = None
@@ -106,7 +104,7 @@ if local(pkg) != "package":
 
 target_ns = pkg.get("targetNamespace")
 
-# ── namespace -> prefix map for the emitted schema ───────────
+
 
 ns_prefix = {XS_NS: "xs"}
 if target_ns:
@@ -126,7 +124,7 @@ def register_ns(ns):
         ns_prefix[ns] = "ns" + str(len(ns_prefix))
 
 
-# ── output buffer ────────────────────────────────────────────
+
 
 lines = []
 
@@ -147,12 +145,12 @@ def esc_text(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-# ── QName conversion: bin prefix -> schema prefix ────────────
+
 
 def convert_qname(el, qname):
     if not qname:
         return None
-    # Нотация Кларка {ns}local — так записаны почти все memberTypes
+
     if qname.startswith("{"):
         close = qname.find("}")
         if close > 0:
@@ -190,7 +188,7 @@ def attrs(pairs):
     return out
 
 
-# ── xdto: mirror attributes ──────────────────────────────────
+
 
 state = {"uses_xdto": False}
 
@@ -217,8 +215,8 @@ def ns_decls_of(el):
 
 
 def mirror_prefix(el):
-    # Обычно префиксы генерируются схемой dNpM, но изредка узел несёт осмысленный
-    # префикс (например dcsset) — его надо сохранить, иначе round-trip не сойдётся.
+
+
     for px, _uri in ns_decls_of(el):
         if DNPM.match(px):
             continue
@@ -254,7 +252,7 @@ def has_simple_content(el):
     return any(el.get(f) is not None for f in FACET_ATTRS)
 
 
-# ── simple type body (valueType / typeDef xsi:type=ValueType) ─
+
 
 def emit_simple_type_body(el, indent):
     variety = el.get("variety")
@@ -267,8 +265,8 @@ def emit_simple_type_body(el, indent):
     raw_members = el.get("memberTypes")
     if raw_members is not None and not raw_members.startswith("{"):
         mv += mirror("memberTypesForm", "prefixed")
-    # При нотации Кларка объявление xmlns:dNpM иногда присутствует, иногда нет —
-    # из значения это не выводится (зависит от состояния сериализатора), зеркалим факт
+
+
     if raw_members is not None and raw_members.startswith("{"):
         for px, uri in ns_decls_of(el):
             if DNPM.match(px):
@@ -291,7 +289,7 @@ def emit_simple_type_body(el, indent):
             X(f"{indent}</xs:union>")
         return
 
-    # Базовый тип может быть задан не атрибутом base, а вложенным анонимным typeDef
+
     anon_base = next((c for c in el if isinstance(c.tag, str) and local(c) == "typeDef"), None)
 
     if has_simple_content(el) or anon_base is not None:
@@ -306,7 +304,7 @@ def emit_simple_type_body(el, indent):
         X(f'{indent}<xs:restriction{attrs(["base", base])}{mv}/>')
 
 
-# ── property classification ──────────────────────────────────
+
 
 def prop_form(p):
     f = p.get("form")
@@ -317,7 +315,7 @@ def anon_type_def(p):
     return next((c for c in p if isinstance(c.tag, str) and local(c) == "typeDef"), None)
 
 
-# ── property emission ────────────────────────────────────────
+
 
 def emit_property(p, indent):
     form = prop_form(p)
@@ -330,8 +328,8 @@ def emit_property(p, indent):
     nill = p.get("nillable")
     default = p.get("default")
     fixed = p.get("fixed")
-    # В модели fixed — булев флаг, значение лежит в default; в XSD наоборот:
-    # fixed="V" несёт само значение. Переводим, а не копируем.
+
+
     def_out, fix_out, fix_mirror = default, None, ""
     if fixed == "true" and default is not None:
         fix_out, def_out = default, None
@@ -372,7 +370,7 @@ def emit_property(p, indent):
         return
 
     if form == "Text":
-        # handled by the owning complexType (xs:simpleContent)
+
         return
 
     if p.get("form") is not None:
@@ -412,7 +410,7 @@ def emit_property(p, indent):
         X(f"{indent}<xs:element{body}{m}/>")
 
 
-# ── complex type body ────────────────────────────────────────
+
 
 def emit_complex_type_body(el, indent):
     open_ = el.get("open")
@@ -479,8 +477,8 @@ def complex_type_attrs(el):
     elif mixed is not None:
         out += mirror("mixed", mixed)
 
-    # XSD требует объявлять атрибуты после частицы, поэтому исходный порядок свойств
-    # восстановим как «сначала form=Attribute, потом остальные» — верно для 96.5% типов
+
+
     order, kinds = [], []
     for c in el:
         if not isinstance(c.tag, str) or local(c) != "property":
@@ -504,7 +502,7 @@ def complex_type_attrs(el):
     return out
 
 
-# ── metadata properties ──────────────────────────────────────
+
 
 meta = None
 if md_path and os.path.exists(md_path):
@@ -526,9 +524,9 @@ if md_path and os.path.exists(md_path):
                 "Content": (cont.text or "") if cont is not None else "",
             })
 
-# ── emit ─────────────────────────────────────────────────────
-# Тело первым: при его генерации регистрируются все использованные пространства
-# имён, поэтому корневой элемент может объявить полную карту префиксов.
+
+
+
 
 for node in pkg:
     if not isinstance(node.tag, str):
@@ -566,7 +564,7 @@ for node in pkg:
 body_lines = lines
 lines = []
 
-# ── schema element ───────────────────────────────────────────
+
 
 ns_decls = ""
 for uri, px in sorted(ns_prefix.items(), key=lambda kv: kv[1]):

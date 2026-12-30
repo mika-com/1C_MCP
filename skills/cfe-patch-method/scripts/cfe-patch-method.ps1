@@ -1,13 +1,11 @@
-﻿# cfe-patch-method v2.13 — Source-aware method interceptor for 1C extension (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[string]$ExtensionPath,
 
 	[string]$ConfigPath,
 
-	# Generation: logical name or path to .bsl. Optional in -Check/-Actualize (scope narrowing).
+
 	[string]$ModulePath,
 
 	[string]$MethodName,
@@ -15,11 +13,11 @@ param(
 	[ValidateSet("", "Before", "After", "Instead", "ModificationAndControl")]
 	[string]$InterceptorType,
 
-	# Batch modes over &ИзменениеИКонтроль of the extension (no generation):
-	[switch]$Check,      # report drift only, no writes
-	[switch]$Actualize   # actualize drifted controlled methods
+
+	[switch]$Check,
+	[switch]$Actualize
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -30,9 +28,9 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# ============================================================================
-# Helpers
-# ============================================================================
+
+
+
 
 $script:typeDirMap = @{
 	"Catalog"="Catalogs"; "Document"="Documents"; "Enum"="Enums"
@@ -54,22 +52,22 @@ $script:typeDirMap = @{
 	"CommonForm"="CommonForms"; "CommonForms"="CommonForms"
 }
 
-# InterceptorType -> Russian decorator keyword
+
 $script:decoratorMap = @{
 	"Before"="Перед"; "After"="После"; "Instead"="Вместо"
 	"ModificationAndControl"="ИзменениеИКонтроль"
 }
 
-# InterceptorType -> keyword table key (emission goes through the table, the map above stays
-# the normalized value the logic compares against)
+
+
 $script:decoratorKey = @{
 	"Before"="Before"; "After"="After"; "Instead"="Around"
 	"ModificationAndControl"="Control"
 }
 
-# Built-in language keywords in both spellings. The platform accepts either one in any module
-# (pairs taken from the platform string tables), so a module written in English is ordinary
-# source, not a broken one: we must read both and emit the spelling we read.
+
+
+
 function Get-BslKeywords {
 	return @{
 		ru = @{
@@ -77,14 +75,14 @@ function Get-BslKeywords {
 			Func="Функция"; EndFunc="КонецФункции"; Val="Знач"
 			Region="Область"; EndRegion="КонецОбласти"
 			If="Если"; Then="Тогда"; ElsIf="ИначеЕсли"; Else="Иначе"; EndIf="КонецЕсли"
-			# Platform spells the negation "Не"; we emit "НЕ" as this skill always has —
-			# the language is case-insensitive, and the lower case would churn every snapshot.
+
+
 			And="И"; Or="Или"; Not="НЕ"
 			Insert="Вставка"; EndInsert="КонецВставки"; Delete="Удаление"; EndDelete="КонецУдаления"
 			Before="Перед"; After="После"; Around="Вместо"; Control="ИзменениеИКонтроль"
 			Proceed="ПродолжитьВызов"; Return="Возврат"
-			# Not a keyword: name of the local the generated Instead-stub declares. Lives here so
-			# that the language of emitted text is decided in exactly one place.
+
+
 			ResultVar="Результат"
 			Directives=@("НаКлиенте", "НаСервере", "НаСервереБезКонтекста", "НаКлиентеНаСервереБезКонтекста", "НаКлиентеНаСервере")
 		}
@@ -105,14 +103,14 @@ function Get-BslKeywords {
 
 $script:bslKw = Get-BslKeywords
 
-# Regex alternation for a keyword in both spellings
+
 function Get-KwAlt {
 	param([string]$key)
 	return '(?:' + $script:bslKw.ru[$key] + '|' + $script:bslKw.en[$key] + ')'
 }
 
-# Spelling language of a recognized keyword. English is the discriminator: a Russian keyword
-# never equals an English one, so anything else is 'ru'.
+
+
 function Get-BslLang {
 	param([string]$word)
 	$w = $word.Trim().ToLower()
@@ -122,9 +120,9 @@ function Get-BslLang {
 	return "ru"
 }
 
-# Edit marker kind at the start of a line: Insert/Delete/EndInsert/EndDelete, $null if none.
-# The marker owns the start of the line only — a trailing comment does not bother the platform
-# and must not bother us either.
+
+
+
 function Get-BslMarkerKind {
 	param([string]$line)
 	$kw = $script:bslKw
@@ -134,8 +132,8 @@ function Get-BslMarkerKind {
 	return $null
 }
 
-# Parse interceptor annotations present in a module. Type is normalized to the Russian spelling
-# so everything downstream stays single-language; Raw keeps what the file actually says.
+
+
 function Get-Interceptors {
 	param($lines)
 	$kw = $script:bslKw
@@ -159,7 +157,7 @@ function Get-Interceptors {
 	return $result
 }
 
-# Compute relative .bsl path segments from ModulePath (used for both ext and src)
+
 function Get-ModuleRelPath {
 	param([string]$modulePath)
 	$parts = $modulePath.Split(".")
@@ -176,7 +174,7 @@ function Get-ModuleRelPath {
 	if ($objType -eq "CommonModule") {
 		return @($dirName, $objName, "Ext", "Module.bsl")
 	} elseif ($dirName -eq "CommonForms") {
-		# Общая форма — сама форма: модуль лежит прямо у неё, без Forms/<Имя>
+
 		return @($dirName, $objName, "Ext", "Form", "Module.bsl")
 	} elseif ($parts.Count -ge 4 -and $parts[2] -eq "Form") {
 		$formName = $parts[3]
@@ -196,20 +194,20 @@ function Get-ModuleRelPath {
 	throw "Invalid ModulePath format: $modulePath"
 }
 
-# Extract relative module path segments from a filesystem path to a .bsl,
-# anchored on a known type directory (Catalogs/Documents/CommonModules/...).
+
+
 function Get-RelPartsFromFilePath {
 	param([string]$path)
 	$segs = ($path -replace '\\', '/').Split('/') | Where-Object { $_ -ne '' }
 	$anchors = $script:typeDirMap.Values | Select-Object -Unique
 	for ($i = 0; $i -lt $segs.Count; $i++) {
-		# case-sensitive: 1C type dirs are PascalCase (Catalogs/Documents/Tasks/…)
+
 		if ($anchors -ccontains $segs[$i]) { return $segs[$i..($segs.Count - 1)] }
 	}
 	return $null
 }
 
-# Split text at top-level separator (respecting parens and string literals)
+
 function Split-TopLevel {
 	param([string]$text, [char]$sep = ',')
 	$result = @()
@@ -232,14 +230,14 @@ function Split-TopLevel {
 	return $result
 }
 
-# Is a trimmed line a context-directive annotation?
+
 function Test-ContextDirective {
 	param([string]$trimmed)
 	$alt = ($script:bslKw.ru.Directives + $script:bslKw.en.Directives) -join '|'
 	return $trimmed -match ('^&(' + $alt + ')\s*$')
 }
 
-# Read a method signature starting at declaration line; returns @{ ParamsText; EndLineIdx }
+
 function Read-Signature {
 	param($lines, [int]$startIdx)
 	$depth = 0; $inStr = $false; $openFound = $false
@@ -272,7 +270,7 @@ function Read-Signature {
 	return $null
 }
 
-# Compute effective condition of the current branch of an #Если frame
+
 function Get-EffectiveCondition {
 	param($frame, [string]$lang)
 	$kwNot = $script:bslKw[$lang].Not
@@ -291,8 +289,8 @@ function Get-EffectiveCondition {
 	return ($parts -join " $kwAnd ")
 }
 
-# Extract the enclosing wrapper chain (regions + preprocessor) at a target line.
-# Returns array outer->inner of @{ Kind='region'|'if'; Name=..; Cond=.. }
+
+
 function Get-EnclosingChain {
 	param($lines, [int]$targetIdx, [string]$lang)
 	$reRegion = '^#' + (Get-KwAlt 'Region') + '\s+(\S+)'
@@ -326,7 +324,7 @@ function Get-EnclosingChain {
 	return ,$chain
 }
 
-# Extract a method from source .bsl lines. Returns $null if not found.
+
 function Extract-Method {
 	param($lines, [string]$methodName)
 	$declRe = '^\s*(' + (Get-KwAlt 'Async') + '\s+)?(' + (Get-KwAlt 'Proc') + '|' + (Get-KwAlt 'Func') + ')\s+(' + [regex]::Escape($methodName) + ')\s*\('
@@ -343,7 +341,7 @@ function Extract-Method {
 			$sigEnd = $sig.EndLineIdx
 			$paramsText = $sig.ParamsText
 
-			# Parameter names (for ПродолжитьВызов)
+
 			$paramNames = @()
 			if ($paramsText.Trim().Length -gt 0) {
 				foreach ($seg in (Split-TopLevel $paramsText)) {
@@ -352,7 +350,7 @@ function Extract-Method {
 				}
 			}
 
-			# Body: from sigEnd+1 to matching Конец*
+
 			$endRe = if ($isFunction) { '^\s*' + (Get-KwAlt 'EndFunc') + '\b' } else { '^\s*' + (Get-KwAlt 'EndProc') + '\b' }
 			$bodyStart = $sigEnd + 1
 			$bodyEnd = -1
@@ -363,14 +361,14 @@ function Extract-Method {
 			$bodyLines = @()
 			for ($j = $bodyStart; $j -lt $bodyEnd; $j++) { $bodyLines += $lines[$j] }
 
-			# Context directive (immediately above declaration)
+
 			$context = ""
 			if ($i -ge 1) {
 				$prev = $lines[$i - 1].Trim()
 				if (Test-ContextDirective $prev) { $context = $prev }
 			}
 
-			# Enclosing chain (regions + preprocessor)
+
 			$chain = Get-EnclosingChain $lines $i $lang
 
 			return @{
@@ -392,7 +390,7 @@ function Extract-Method {
 	return $null
 }
 
-# Parse declared procedure/function names in a module
+
 function Get-ProcNames {
 	param($lines)
 	$re = '^\s*(?:' + (Get-KwAlt 'Async') + '\s+)?(?:' + (Get-KwAlt 'Proc') + '|' + (Get-KwAlt 'Func') + ')\s+([\w]+)\s*\('
@@ -403,9 +401,9 @@ function Get-ProcNames {
 	return $names
 }
 
-# ============================================================================
-# Build interceptor block (without enclosing wrappers)
-# ============================================================================
+
+
+
 function Build-InterceptorCore {
 	param($method, [string]$interceptorType, [string]$interceptorName)
 
@@ -446,8 +444,8 @@ function Build-InterceptorCore {
 	return $lines
 }
 
-# Wrap core with region/preprocessor lines, adding blank lines ("air") around
-# each structural boundary. Empty chain -> core as-is.
+
+
 function Build-WrappedBlock {
 	param($chainArr, $core, [string]$lang)
 	$kw = $script:bslKw[$lang]
@@ -464,49 +462,49 @@ function Build-WrappedBlock {
 	return $b
 }
 
-# ============================================================================
-# Resync helpers (&ИзменениеИКонтроль)
-# ============================================================================
+
+
+
 
 function Get-Normalized {
 	param([string]$line)
 	return (($line -replace '\s+', ' ').Trim())
 }
 
-# Control comparison key, as the platform compares a &ИзменениеИКонтроль copy with the original:
-# each line trimmed, blank lines dropped, everything else byte-for-byte and case-sensitive
-# (inner spaces, comments and letter case are significant). Measured on 8.3.24 and 8.3.27.
+
+
+
 function Get-ControlKey {
 	param($lines)
 	return (@($lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }) -join "`n")
 }
 
-# Parameter count of a signature params text. The platform compares only the number of
-# parameters of a &ИзменениеИКонтроль copy (names and default values it ignores).
+
+
 function Get-ParamCount {
 	param([string]$paramsText)
 	if ([string]::IsNullOrWhiteSpace($paramsText)) { return 0 }
 	return @(Split-TopLevel $paramsText | Where-Object { $_.Trim() -ne '' }).Count
 }
 
-# Reconstruct v1 body and edit ops from a marked body
+
 function Parse-MarkedBody {
 	param($bodyLines)
-	$v1 = @()          # reconstructed original lines
-	$ops = @()         # edit operations
+	$v1 = @()
+	$ops = @()
 	$i = 0
 	while ($i -lt $bodyLines.Count) {
 		$kind = Get-BslMarkerKind $bodyLines[$i]
 		if ($kind -eq 'Insert') {
-			# Marker lines are kept verbatim: they carry the author's spelling, indent and — since
-			# a tail comment is legal — the note explaining the edit. Re-emitting a bare keyword
-			# would silently drop that note on -Actualize.
+
+
+
 			$open = $bodyLines[$i]
 			$ins = @()
 			$i++
 			while ($i -lt $bodyLines.Count -and (Get-BslMarkerKind $bodyLines[$i]) -ne 'EndInsert') { $ins += $bodyLines[$i]; $i++ }
 			$close = if ($i -lt $bodyLines.Count) { $bodyLines[$i] } else { $null }
-			$i++  # skip #КонецВставки
+			$i++
 			$ops += @{ Kind = 'insert'; After = ($v1.Count - 1); Lines = $ins; Open = $open; Close = $close }
 		} elseif ($kind -eq 'Delete') {
 			$open = $bodyLines[$i]
@@ -515,7 +513,7 @@ function Parse-MarkedBody {
 			$del = @()
 			while ($i -lt $bodyLines.Count -and (Get-BslMarkerKind $bodyLines[$i]) -ne 'EndDelete') { $del += $bodyLines[$i]; $v1 += $bodyLines[$i]; $i++ }
 			$close = if ($i -lt $bodyLines.Count) { $bodyLines[$i] } else { $null }
-			$i++  # skip #КонецУдаления
+			$i++
 			$ops += @{ Kind = 'delete'; Start = $startIdx; End = ($v1.Count - 1); Lines = $del; Open = $open; Close = $close }
 		} else {
 			$v1 += $bodyLines[$i]
@@ -525,20 +523,20 @@ function Parse-MarkedBody {
 	return @{ V1 = $v1; Ops = $ops }
 }
 
-# Find unique normalized index of a line in v2; -1 if absent or ambiguous
+
 function Find-UniqueIndex {
 	param($v2norm, [string]$key)
 	$found = -1
 	for ($k = 0; $k -lt $v2norm.Count; $k++) {
 		if ($v2norm[$k] -eq $key) {
-			if ($found -ge 0) { return -1 }  # ambiguous
+			if ($found -ge 0) { return -1 }
 			$found = $k
 		}
 	}
 	return $found
 }
 
-# Find unique contiguous run of normalized lines in v2; returns start index or -1
+
 function Find-UniqueRun {
 	param($v2norm, $keys)
 	if ($keys.Count -eq 0) { return -1 }
@@ -549,21 +547,21 @@ function Find-UniqueRun {
 			if ($v2norm[$k + $m] -ne $keys[$m]) { $match = $false; break }
 		}
 		if ($match) {
-			if ($found -ge 0) { return -1 }  # ambiguous
+			if ($found -ge 0) { return -1 }
 			$found = $k
 		}
 	}
 	return $found
 }
 
-# A "significant" line carries code: non-empty and not a whole-line comment (//).
-# Blank lines and comment-only lines are cosmetic — transparent to anchor/absorption matching.
+
+
 function Test-Significant {
 	param([string]$normLine)
 	return ($normLine -ne '' -and -not $normLine.StartsWith('//'))
 }
 
-# Project normalized lines to significant-only. Returns @{ Sig = @(values); Map = @(orig indices) }.
+
 function Get-SignificantProjection {
 	param($norm)
 	$sig = @(); $map = @()
@@ -573,8 +571,8 @@ function Get-SignificantProjection {
 	return @{ Sig = $sig; Map = $map }
 }
 
-# True if the normalized run `keys` sits in `hay` starting exactly at index `at` (contiguous, in-bounds).
-# Used to detect an insert whose payload the vendor already placed at the anchor (pereneseno v osnovnuyu).
+
+
 function Test-RunAt {
 	param($hay, $keys, [int]$at)
 	if ($keys.Count -eq 0) { return $false }
@@ -583,8 +581,8 @@ function Test-RunAt {
 	return $true
 }
 
-# True if a deletion is already applied in v2: its before/after context lines are now adjacent
-# (nothing left between them), or the missing side sits at a body boundary. $null = boundary side.
+
+
 function Test-DeleteAbsorbed {
 	param($v2norm, $beforeCtx, $afterCtx)
 	if ($null -ne $beforeCtx -and $null -ne $afterCtx) {
@@ -598,13 +596,13 @@ function Test-DeleteAbsorbed {
 	return $false
 }
 
-# Exact two-sided resolution over the given array.
-# Returns index to "insert after" (-1 = top of body), or $null if ambiguous/conflict.
+
+
 function Resolve-InsertionPointExact {
 	param($v2norm, $beforeLines, $afterLines)
 	$nb = $beforeLines.Count; $na = $afterLines.Count
 
-	# Tier A: adjacent pair (before[-1] immediately followed by after[0] in v2), widening symmetrically
+
 	if ($nb -ge 1 -and $na -ge 1) {
 		$cands = @()
 		for ($k = 0; $k -lt ($v2norm.Count - 1); $k++) {
@@ -634,7 +632,7 @@ function Resolve-InsertionPointExact {
 		}
 	}
 
-	# Tier B: one side changed -> single-side uniqueness
+
 	if ($nb -ge 1) {
 		$bk = Find-UniqueIndex $v2norm $beforeLines[$nb - 1]
 		if ($bk -ge 0) { return $bk }
@@ -646,9 +644,9 @@ function Resolve-InsertionPointExact {
 	return $null
 }
 
-# Resolve where an insertion lands in v2. Exact first (comments/blanks included — keeps the insert's
-# position relative to a stable comment); on failure, retry on significant lines only (transparent to
-# vendor-added blanks/comments) and map back to a full-v2 index. Returns "insert after" idx or $null.
+
+
+
 function Resolve-InsertionPoint {
 	param($v2norm, $beforeLines, $afterLines)
 	$k = Resolve-InsertionPointExact $v2norm $beforeLines $afterLines
@@ -662,7 +660,7 @@ function Resolve-InsertionPoint {
 	return $proj.Map[$ksig]
 }
 
-# Truncate a line for compact summary output
+
 function Get-Truncated {
 	param([string]$s, [int]$n = 60)
 	$t = $s.Trim()
@@ -670,7 +668,7 @@ function Get-Truncated {
 	return $t
 }
 
-# Reverse of typeDirMap (plural dir -> singular type) for logical id display
+
 $script:dirToType = @{
 	"Catalogs"="Catalog"; "Documents"="Document"; "Enums"="Enum"; "CommonModules"="CommonModule"
 	"Reports"="Report"; "DataProcessors"="DataProcessor"; "ExchangePlans"="ExchangePlan"
@@ -681,7 +679,7 @@ $script:dirToType = @{
 	"CalculationRegisters"="CalculationRegister"; "CommonForms"="CommonForm"
 }
 
-# Rel-path segments (relative to ExtensionPath) -> logical ModulePath (Type.Name.Module / CommonModule.Name)
+
 function Get-ModulePathFromRel {
 	param($relParts)
 	$dir0 = $relParts[0]; $name = $relParts[1]
@@ -711,7 +709,7 @@ function Get-ResyncConflictReason {
 	return ($parts -join '; ')
 }
 
-# Write per-method conflict folder: conflict.md + base/local/remote
+
 function Write-ConflictFolder {
 	param($folder, $methodId, $extBsl, $existingName, $method, $v1, $markedBody, $v2, $v1norm, $v2norm, $disputed, [string]$lang, $enc)
 	$kw = $script:bslKw[$lang]
@@ -758,8 +756,8 @@ function Write-ConflictFolder {
 	[IO.File]::WriteAllText((Join-Path $folder 'conflict.md'), (($md -join "`r`n") + "`r`n"), $enc)
 }
 
-# Resync one &ИзменениеИКонтроль interceptor. Returns status hashtable.
-# ReportOnly: classify without writing. Otherwise: apply to module (+ conflict folder on disputes).
+
+
 function Invoke-Resync {
 	param($extBsl, $extLines, $dup, $method, [string]$logicalModule, [string]$conflictFolder, [switch]$ReportOnly, $enc)
 
@@ -770,8 +768,8 @@ function Invoke-Resync {
 	if ($sigLineIdx -ge $extLines.Count -or $extLines[$sigLineIdx] -notmatch $declRe) {
 		return @{ Id = $methodId; Status = 'ОШИБКА'; ExtBsl = $extBsl; Reason = 'не разобрать сигнатуру перехватчика' }
 	}
-	# The block we are about to rewrite is the interceptor already in the extension, so it is
-	# its spelling — not the source module's — that the rewritten block must keep.
+
+
 	$lang = Get-BslLang $Matches[1]
 	$kw = $script:bslKw[$lang]
 	$existingName = $Matches[2]
@@ -794,8 +792,8 @@ function Invoke-Resync {
 	$v1norm = @($v1 | ForEach-Object { Get-Normalized $_ })
 	$v2norm = @($v2 | ForEach-Object { Get-Normalized $_ })
 
-	# Signature: the platform rejects the interceptor when the parameter COUNT differs, so a
-	# body-only comparison would miss a vendor-added parameter. Names/defaults it ignores.
+
+
 	$extParamCount = Get-ParamCount $sig.ParamsText
 	$srcParamCount = Get-ParamCount $method.ParamsText
 	$paramsDrift = ($extParamCount -ne $srcParamCount)
@@ -815,8 +813,8 @@ function Invoke-Resync {
 			$ae = [Math]::Min($v1norm.Count - 1, $op.After + 3)
 			for ($m = $op.After + 1; $m -le $ae; $m++) { $afterLines += $v1norm[$m] }
 			$k = Resolve-InsertionPoint $v2norm $beforeLines $afterLines
-			# Payload already in the new original -> change carried into the main config.
-			# Match on significant lines only, so vendor-added blanks/comments don't hide it.
+
+
 			$payloadSig = @(($op.Lines | ForEach-Object { Get-Normalized $_ }) | Where-Object { Test-Significant $_ })
 			$isAbsorbed = $false
 			if ($payloadSig.Count -gt 0) {
@@ -839,8 +837,8 @@ function Invoke-Resync {
 			$p = Find-UniqueRun $v2norm $keys
 			if ($p -ge 0) { $delStart[$p] = $op.Open; $delEnd[$p + $keys.Count - 1] = $op.Close; $transferred += @{ Kind = 'delete' } }
 			else {
-				# Nearest significant neighbours around the deleted block; adjacency in the significant
-				# projection means the block is already cut (blanks/comments left behind don't matter).
+
+
 				$delBeforeCtx = $null; for ($z = $op.Start - 1; $z -ge 0; $z--) { if (Test-Significant $v1norm[$z]) { $delBeforeCtx = $v1norm[$z]; break } }
 				$delAfterCtx = $null; for ($z = $op.End + 1; $z -lt $v1norm.Count; $z++) { if (Test-Significant $v1norm[$z]) { $delAfterCtx = $v1norm[$z]; break } }
 				if (Test-DeleteAbsorbed $v2proj.Sig $delBeforeCtx $delAfterCtx) { $absorbed += @{ Kind = 'delete' } }
@@ -857,8 +855,8 @@ function Invoke-Resync {
 		return @{ Id = $methodId; Status = $st; ExtBsl = $extBsl; Transferred = $transferred.Count; Absorbed = $absorbed.Count; Disputed = $disputed.Count; Reason = $rsn; AbsorbedNotes = $absorbedNotes }
 	}
 
-	# assemble new marked body. Marker lines come back as they were read (Open/Close); the keyword
-	# form is only a fallback for a block whose closing marker the module never had.
+
+
 	$mk = { param($orig, [string]$key) if ([string]::IsNullOrEmpty($orig)) { "#$($kw[$key])" } else { $orig } }
 	$newBody = @()
 	foreach ($blk in $insertTop) { $newBody += (& $mk $blk.Open 'Insert'); foreach ($l in $blk.Lines) { $newBody += $l }; $newBody += (& $mk $blk.Close 'EndInsert') }
@@ -911,7 +909,7 @@ function Invoke-Resync {
 	return @{ Id = $methodId; Status = $status; ExtBsl = $extBsl; Transferred = $transferred.Count; Absorbed = $absorbed.Count; Disputed = $disputed.Count; ConflictDir = $conflictDir; Reason = $rsn; AbsorbedNotes = $absorbedNotes }
 }
 
-# Write run-root index.md (only if there are conflicts). Returns run-root or $null.
+
 function Write-ResyncIndex {
 	param($runRoot, $results, [string]$extName, [string]$configPath, [string]$verb, $enc)
 	$conflicts = @($results | Where-Object { $_.Status -eq 'ЧАСТИЧНО' })
@@ -933,21 +931,21 @@ function Write-ResyncIndex {
 	return $runRoot
 }
 
-# ============================================================================
-# Main
-# ============================================================================
 
-# --- Resolve extension path ---
+
+
+
+
 if (-not [System.IO.Path]::IsPathRooted($ExtensionPath)) { $ExtensionPath = Join-Path (Get-Location).Path $ExtensionPath }
 if (Test-Path $ExtensionPath -PathType Leaf) { $ExtensionPath = Split-Path $ExtensionPath -Parent }
 $cfgFile = Join-Path $ExtensionPath "Configuration.xml"
 if (-not (Test-Path $cfgFile)) { Write-Error "Configuration.xml не найден в расширении: $ExtensionPath"; exit 1 }
 
-# --- Пометка расширенного свойства (<xr:PropertyState>) ---
-# Свойство появилось в формате 2.19 (8.3.26): на 2.18 и ниже платформа молча выбрасывает элемент
-# при загрузке. С 2.19 Конфигуратор ставит его сам при выгрузке. Правило: флаг ставит тот, кто
-# создал файл модуля, — здесь это мы. Имя свойства = базовое имя файла модуля.
-# Копии этих функций есть в cfe-borrow (навыки автономны); держать их одинаковыми — сознательно.
+
+
+
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
@@ -956,8 +954,8 @@ function Get-FormatRank([string]$ver) {
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -967,8 +965,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -1000,8 +998,8 @@ function Set-PropertyStateFlag {
 	$text = [System.IO.File]::ReadAllText($objFile, $enc)
 	$nl = if ($text -match "`r`n") { "`r`n" } else { "`n" }
 
-	# ПЕРВЫЙ <InternalInfo> в файле — собственный у объекта: у реквизитов и подобъектов свои,
-	# но они лежат ниже, внутри <ChildObjects>.
+
+
 	$empty = [regex]::Match($text, '([ \t]*)<InternalInfo\s*/>')
 	$open = [regex]::Match($text, '(?s)([ \t]*)<InternalInfo>(.*?)</InternalInfo>')
 
@@ -1014,7 +1012,7 @@ function Set-PropertyStateFlag {
 		if ($open.Groups[2].Value -match "<xr:Property>$([regex]::Escape($propertyName))</xr:Property>") { return }
 		$ind = $open.Groups[1].Value
 		$block = Build-PropertyStateXml $propertyName ($ind + "`t")
-		# Дописываем в КОНЕЦ InternalInfo: у Конфигуратора PropertyState идёт после GeneratedType.
+
 		$closeAt = $open.Index + $open.Length - "</InternalInfo>".Length - $ind.Length
 		$text = $text.Insert($closeAt, "${block}${nl}")
 	} else {
@@ -1024,8 +1022,8 @@ function Set-PropertyStateFlag {
 	[System.IO.File]::WriteAllText($objFile, $text, $enc)
 }
 
-# Модуль формы сюда не попадает: у формы флаг называется Form и ставится при заимствовании,
-# а не при появлении модуля (замер на 8.3.26 — пустой модуль формы платформа не выгружает).
+
+
 function Get-ModuleFlagTarget {
 	param([string[]]$relParts, [string]$extRoot)
 
@@ -1037,7 +1035,7 @@ function Get-ModuleFlagTarget {
 	}
 }
 
-# --- Read NamePrefix ---
+
 $cfgDoc = New-Object System.Xml.XmlDocument
 $cfgDoc.PreserveWhitespace = $false
 $cfgDoc.Load($cfgFile)
@@ -1049,9 +1047,9 @@ $namePrefix = if ($prefixNode -and $prefixNode.InnerText) { $prefixNode.InnerTex
 $extNameNode = if ($propsNode) { $propsNode.SelectSingleNode("md:Name", $cfgNs) } else { $null }
 $extName = if ($extNameNode -and $extNameNode.InnerText) { $extNameNode.InnerText } else { "Расширение" }
 
-# ============================================================================
-# Batch modes: -Check / -Actualize over &ИзменениеИКонтроль of the extension
-# ============================================================================
+
+
+
 if ($Check -or $Actualize) {
 	if ($Check -and $Actualize) { Write-Error "Укажите либо -Check, либо -Actualize, не оба."; exit 1 }
 	if ([string]::IsNullOrEmpty($ConfigPath)) { Write-Error "Для -Check/-Actualize нужен -ConfigPath (сверка с исходником)."; exit 1 }
@@ -1063,7 +1061,7 @@ if ($Check -or $Actualize) {
 	$reportOnly = [bool]$Check
 	$verb = if ($Check) { "КОНТРОЛЬ" } else { "АКТУАЛИЗАЦИЯ" }
 
-	# target .bsl set: -ModulePath → один модуль; иначе — все .bsl расширения
+
 	$targetBsls = @()
 	if (-not [string]::IsNullOrEmpty($ModulePath)) {
 		$relParts = Get-ModuleRelPath $ModulePath
@@ -1093,7 +1091,7 @@ if ($Check -or $Actualize) {
 			$srcL = [IO.File]::ReadAllLines($srcBsl, [Text.Encoding]::UTF8)
 			$m = Extract-Method $srcL $mname
 			if (-not $m) { $results += @{ Id = $mid; Status = 'МЕТОД-ИСЧЕЗ'; ExtBsl = $tb }; continue }
-			# fresh read per method (writes shift line numbers)
+
 			$tbLines = @([IO.File]::ReadAllLines($tb, [Text.Encoding]::UTF8))
 			$ic = @(Get-Interceptors $tbLines | Where-Object { $_.Type -eq 'ИзменениеИКонтроль' -and $_.Method -ieq $mname })[0]
 			if (-not $ic) { continue }
@@ -1102,7 +1100,7 @@ if ($Check -or $Actualize) {
 		}
 	}
 
-	# --- report ---
+
 	$total = $results.Count
 	$actual = @($results | Where-Object { $_.Status -eq 'АКТУАЛЕН' }).Count
 	Write-Host "[$verb] $extName -> $ConfigPath   (на контроле: $total)"
@@ -1132,13 +1130,13 @@ if ($Check -or $Actualize) {
 	}
 }
 
-# --- Generation mode: require ModulePath + MethodName + InterceptorType ---
+
 if ([string]::IsNullOrEmpty($ModulePath) -or [string]::IsNullOrEmpty($MethodName) -or [string]::IsNullOrEmpty($InterceptorType)) {
 	Write-Error "Нужны -ModulePath, -MethodName, -InterceptorType (генерация перехватчика). Для проверки/актуализации контролируемых методов используйте -Check или -Actualize."
 	exit 1
 }
 
-# --- Resolve module file paths (ModulePath = logical name OR path to a .bsl) ---
+
 $hasConfigPath = -not [string]::IsNullOrEmpty($ConfigPath)
 if ($hasConfigPath) {
 	if (-not [System.IO.Path]::IsPathRooted($ConfigPath)) { $ConfigPath = Join-Path (Get-Location).Path $ConfigPath }
@@ -1148,7 +1146,7 @@ if ($hasConfigPath) {
 $isFilePath = ($ModulePath -match '[\\/]') -or ($ModulePath -match '\.bsl$')
 
 if ($isFilePath) {
-	# ModulePath is a filesystem path to the module .bsl
+
 	$mpAbs = if ([System.IO.Path]::IsPathRooted($ModulePath)) { $ModulePath } else { Join-Path (Get-Location).Path $ModulePath }
 	$relParts = Get-RelPartsFromFilePath $ModulePath
 	if (-not $relParts) { Write-Error "Не удалось определить объект по пути модуля: $ModulePath`n(нет распознаваемой типовой папки — Catalogs/Documents/CommonModules/…)"; exit 1 }
@@ -1158,7 +1156,7 @@ if ($isFilePath) {
 		$srcBsl = $ConfigPath
 		foreach ($p in $relParts) { $srcBsl = Join-Path $srcBsl $p }
 	} else {
-		# Guard: a path under the extension itself is not a valid source
+
 		$extRootAbs = [System.IO.Path]::GetFullPath($ExtensionPath).TrimEnd('\','/')
 		$mpFull = [System.IO.Path]::GetFullPath($mpAbs)
 		if ($mpFull.StartsWith($extRootAbs, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -1167,7 +1165,7 @@ if ($isFilePath) {
 		$srcBsl = $mpAbs
 	}
 } else {
-	# ModulePath is a logical name — ConfigPath required
+
 	if (-not $hasConfigPath) { Write-Error "Не указан -ConfigPath. Укажите путь к исходникам конфигурации или передайте путь к файлу модуля в -ModulePath."; exit 1 }
 	if (-not (Test-Path (Join-Path $ConfigPath "Configuration.xml"))) { Write-Error "Configuration.xml не найден в конфигурации-источнике: $ConfigPath"; exit 1 }
 	$relParts = Get-ModuleRelPath $ModulePath
@@ -1179,22 +1177,22 @@ if ($isFilePath) {
 
 if (-not (Test-Path $srcBsl)) { Write-Error "Модуль-источник не найден: $srcBsl`n(проверьте ModulePath и ConfigPath)"; exit 1 }
 
-# --- Extract original method ---
+
 $srcLines = [System.IO.File]::ReadAllLines($srcBsl, [System.Text.Encoding]::UTF8)
 $method = Extract-Method $srcLines $MethodName
 if (-not $method) { Write-Error "Метод '$MethodName' не найден в модуле-источнике: $srcBsl"; exit 1 }
 
-# --- Guard: functions cannot use Before/After ---
+
 if ($method.IsFunction -and ($InterceptorType -eq "Before" -or $InterceptorType -eq "After")) {
 	Write-Error "Метод '$MethodName' — функция. Для функций доступны только Instead и ModificationAndControl (перехват &Перед/&После к функциям неприменим)."
 	exit 1
 }
 
 $decoratorRu = $script:decoratorMap[$InterceptorType]
-# What the annotation will actually look like in the module: the source's spelling
+
 $decoratorOut = $script:bslKw[$method.Lang][$script:decoratorKey[$InterceptorType]]
 
-# --- Read existing extension module (if any) ---
+
 $extLines = @()
 $extExists = Test-Path $extBsl
 if ($extExists) { $extLines = @([System.IO.File]::ReadAllLines($extBsl, [System.Text.Encoding]::UTF8)) }
@@ -1202,7 +1200,7 @@ if ($extExists) { $extLines = @([System.IO.File]::ReadAllLines($extBsl, [System.
 $existingInterceptors = if ($extExists) { Get-Interceptors $extLines } else { @() }
 $existingProcNames = if ($extExists) { Get-ProcNames $extLines } else { @() }
 
-# --- Does the same (method, type) already exist? ---
+
 $dup = $existingInterceptors | Where-Object { $_.Type -eq $decoratorRu -and $_.Method -ieq $MethodName } | Select-Object -First 1
 
 $enc = New-Object System.Text.UTF8Encoding($true)
@@ -1213,7 +1211,7 @@ if ($dup) {
 		Write-Host "     Файл: $extBsl"
 		exit 0
 	}
-	# ---- RESYNC (&ИзменениеИКонтроль) — via Invoke-Resync ----
+
 	$rel = Get-RelPartsUnder $ExtensionPath $extBsl
 	$logicalModule = Get-ModulePathFromRel $rel
 	$relJoined = ($rel -join '') -replace '.bsl$', ''
@@ -1245,11 +1243,11 @@ if ($dup) {
 	exit 0
 }
 
-# ============================================================================
-# New interceptor: compute name, build block, place (region-aware)
-# ============================================================================
 
-# Procedure name with collision handling
+
+
+
+
 $candidate = "${namePrefix}$($method.Canonical)"
 $taken = @($existingProcNames | ForEach-Object { $_.ToLower() })
 $interceptorName = $candidate
@@ -1259,11 +1257,11 @@ if ($taken -contains $candidate.ToLower()) {
 
 $core = Build-InterceptorCore $method $InterceptorType $interceptorName
 
-# --- Region-aware placement ---
-# Find innermost region in the source chain that already exists in the extension module.
+
+
 $chain = $method.Chain
-$reuseRegionIdx = -1     # index in chain of the region to reuse
-$reuseLineIdx = -1       # line in extLines of its #Область
+$reuseRegionIdx = -1
+$reuseLineIdx = -1
 if ($extExists) {
 	for ($c = $chain.Count - 1; $c -ge 0; $c--) {
 		if ($chain[$c].Kind -eq 'region') {
@@ -1279,14 +1277,14 @@ if ($extExists) {
 }
 
 if ($reuseRegionIdx -ge 0) {
-	# Insert inside the existing region, before its matching #КонецОбласти.
-	# Wrappers inner to the reused region are emitted around the method; outer are inherited.
+
+
 	$innerChain = @()
 	for ($c = $reuseRegionIdx + 1; $c -lt $chain.Count; $c++) { $innerChain += $chain[$c] }
 
 	$block = Build-WrappedBlock $innerChain $core $method.Lang
 
-	# find matching #КонецОбласти for the reused region
+
 	$depth = 0; $closeIdx = -1
 	for ($li = $reuseLineIdx; $li -lt $extLines.Count; $li++) {
 		$t = $extLines[$li].Trim()
@@ -1295,7 +1293,7 @@ if ($reuseRegionIdx -ge 0) {
 	}
 	if ($closeIdx -lt 0) { Write-Error "Не найден #КонецОбласти для региона (переиспользование)"; exit 1 }
 
-	# strip trailing blank lines of the region content, then insert with air
+
 	$lastContent = $closeIdx - 1
 	while ($lastContent -ge 0 -and $extLines[$lastContent].Trim() -eq "") { $lastContent-- }
 	$out = @()
@@ -1307,7 +1305,7 @@ if ($reuseRegionIdx -ge 0) {
 	[System.IO.File]::WriteAllText($extBsl, (($out -join "`r`n") + "`r`n"), $enc)
 	$placement = "в существующий регион '$($chain[$reuseRegionIdx].Name)'"
 } else {
-	# Build full wrapper chain (source order) and append (or create file).
+
 	$block = Build-WrappedBlock $chain $core $method.Lang
 	$blockText = ($block -join "`r`n") + "`r`n"
 
@@ -1317,7 +1315,7 @@ if ($reuseRegionIdx -ge 0) {
 	if ($extExists) {
 		$existing = [System.IO.File]::ReadAllText($extBsl, $enc)
 		if ([string]::IsNullOrWhiteSpace($existing)) {
-			# Borrowed-but-empty module (e.g. cfe-borrow form module)
+
 			[System.IO.File]::WriteAllText($extBsl, $blockText, $enc)
 			$placement = "заполнен модуль"
 		} else {
@@ -1331,7 +1329,7 @@ if ($reuseRegionIdx -ge 0) {
 	}
 }
 
-# Модуль в расширении есть — отражаем это в метаданных объекта (формат ≥ 2.19).
+
 $flagTarget = Get-ModuleFlagTarget $relParts $ExtensionPath
 if ($flagTarget) {
 	Set-PropertyStateFlag $flagTarget.File $flagTarget.Property (Detect-FormatVersion $ExtensionPath)

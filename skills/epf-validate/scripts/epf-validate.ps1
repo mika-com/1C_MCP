@@ -1,7 +1,4 @@
-﻿# epf-validate v1.9 — Validate 1C external data processor / report structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# Works for both EPF (ExternalDataProcessor) and ERF (ExternalReport) — auto-detects
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -13,7 +10,7 @@ param(
 
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -24,7 +21,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve path ---
+
 
 if (-not [System.IO.Path]::IsPathRooted($ObjectPath)) {
 	$ObjectPath = Join-Path (Get-Location).Path $ObjectPath
@@ -49,7 +46,7 @@ if (Test-Path $ObjectPath -PathType Container) {
 	}
 }
 
-# File not found — check Dir/Name/Name.xml → Dir/Name.xml
+
 if (-not (Test-Path $ObjectPath)) {
 	$fileName = [System.IO.Path]::GetFileNameWithoutExtension($ObjectPath)
 	$parentDir = Split-Path $ObjectPath
@@ -67,7 +64,7 @@ if (-not (Test-Path $ObjectPath)) {
 $resolvedPath = (Resolve-Path $ObjectPath).Path
 $srcDir = Split-Path $resolvedPath -Parent
 
-# --- Output infrastructure ---
+
 
 $script:errors = 0
 $script:warnings = 0
@@ -119,21 +116,21 @@ $finalize = {
 	}
 }
 
-# --- Format version ---
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 $formatVerifiedMin = "2.17"
 $formatVerifiedMax = "2.21"
-# Версия формата как число: "2.20" → 220. Строковое сравнение неверно ("2.9" > "2.17").
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -147,7 +144,7 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# --- Reference tables ---
+
 
 $guidPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 $identPattern = '^[A-Za-z\u0410-\u042F\u0401\u0430-\u044F\u0451_][A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
@@ -157,10 +154,10 @@ $classIds = @{
 	"ExternalReport"        = "e41aff26-25cf-4bb6-b6c1-3f478a75f374"
 }
 
-# Команд объекта у внешней обработки/отчёта нет: платформа выбрасывает их при сборке (#108).
+
 $allowedChildTypes = @("Attribute","TabularSection","Form","Template")
 
-# Expected order of child types in ChildObjects
+
 $childTypeOrder = @{
 	"Attribute"      = 0
 	"TabularSection" = 1
@@ -173,7 +170,7 @@ $validPropertyValues = @{
 	"Indexing"     = @("DontIndex","Index","IndexWithAdditionalOrder")
 }
 
-# --- 1. Parse XML ---
+
 
 Out-Line ""
 
@@ -190,7 +187,7 @@ try {
 	exit 1
 }
 
-# --- Register namespaces ---
+
 
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
@@ -202,7 +199,7 @@ $ns.AddNamespace("app", "http://v8.1c.ru/8.2/managed-application/core")
 
 $root = $xmlDoc.DocumentElement
 
-# --- Check 1: Root structure ---
+
 
 $check1Ok = $true
 
@@ -230,7 +227,7 @@ if (-not $version) {
 	Report-Warn "1. Format version '$version' is above the tested range $formatVerifiedMin-$formatVerifiedMax — skills were not verified on it"
 }
 
-# Detect type: ExternalDataProcessor or ExternalReport
+
 $typeNode = $null
 $mdType = ""
 $childElements = @()
@@ -267,7 +264,7 @@ if (-not $typeUuid) {
 	$check1Ok = $false
 }
 
-# Get object name
+
 $propsNode = $typeNode.SelectSingleNode("md:Properties", $ns)
 $nameNode = if ($propsNode) { $propsNode.SelectSingleNode("md:Name", $ns) } else { $null }
 $objName = if ($nameNode -and $nameNode.InnerText) { $nameNode.InnerText } else { "(unknown)" }
@@ -281,7 +278,7 @@ if ($check1Ok) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 2: InternalInfo ---
+
 
 $internalInfo = $typeNode.SelectSingleNode("md:InternalInfo", $ns)
 
@@ -290,7 +287,7 @@ if (-not $internalInfo) {
 } else {
 	$check2Ok = $true
 
-	# ContainedObject / ClassId
+
 	$containedObj = $internalInfo.SelectSingleNode("xr:ContainedObject", $ns)
 	if (-not $containedObj) {
 		Report-Error "2. InternalInfo: missing xr:ContainedObject"
@@ -314,7 +311,7 @@ if (-not $internalInfo) {
 		}
 	}
 
-	# GeneratedType — expect exactly 1 with category "Object"
+
 	$genTypes = $internalInfo.SelectNodes("xr:GeneratedType", $ns)
 	if ($genTypes.Count -eq 0) {
 		Report-Error "2. No GeneratedType entries found"
@@ -328,7 +325,7 @@ if (-not $internalInfo) {
 				Report-Warn "2. Unexpected GeneratedType category '$gtCategory' (expected 'Object')"
 			}
 
-			# Name format: ExternalDataProcessorObject.Name or ExternalReportObject.Name
+
 			$expectedPrefix = "${mdType}Object."
 			if ($gtName -and $objName -ne "(unknown)" -and -not $gtName.StartsWith($expectedPrefix)) {
 				Report-Warn "2. GeneratedType name '$gtName' does not start with '$expectedPrefix'"
@@ -354,14 +351,14 @@ if (-not $internalInfo) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 3: Properties ---
+
 
 if (-not $propsNode) {
 	Report-Error "3. Properties block missing"
 } else {
 	$check3Ok = $true
 
-	# Name
+
 	if (-not $nameNode -or -not $nameNode.InnerText) {
 		Report-Error "3. Properties: Name is missing or empty"
 		$check3Ok = $false
@@ -376,7 +373,7 @@ if (-not $propsNode) {
 		}
 	}
 
-	# Synonym
+
 	$synNode = $propsNode.SelectSingleNode("md:Synonym", $ns)
 	$synPresent = $false
 	if ($synNode) {
@@ -389,15 +386,15 @@ if (-not $propsNode) {
 		}
 	}
 
-	# DefaultForm cross-reference (collected now, checked after ChildObjects)
+
 	$defaultFormNode = $propsNode.SelectSingleNode("md:DefaultForm", $ns)
 	$defaultFormVal = if ($defaultFormNode -and $defaultFormNode.InnerText.Trim()) { $defaultFormNode.InnerText.Trim() } else { "" }
 
-	# AuxiliaryForm cross-reference
+
 	$auxFormNode = $propsNode.SelectSingleNode("md:AuxiliaryForm", $ns)
 	$auxFormVal = if ($auxFormNode -and $auxFormNode.InnerText.Trim()) { $auxFormNode.InnerText.Trim() } else { "" }
 
-	# ERF-specific: MainDataCompositionSchema
+
 	$mainDCSVal = ""
 	if ($mdType -eq "ExternalReport") {
 		$mainDCSNode = $propsNode.SelectSingleNode("md:MainDataCompositionSchema", $ns)
@@ -415,7 +412,7 @@ if (-not $propsNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 4: ChildObjects — allowed types and ordering ---
+
 
 $childObjNode = $typeNode.SelectSingleNode("md:ChildObjects", $ns)
 $formNames = @()
@@ -448,7 +445,7 @@ if ($childObjNode) {
 		}
 		$childCounts[$childTag]++
 
-		# Check ordering
+
 		$thisOrder = $childTypeOrder[$childTag]
 		if ($thisOrder -lt $lastOrder -and $orderOk) {
 			Report-Warn "4. ChildObjects: '$childTag' appears after higher-order elements (expected: Attribute, TabularSection, Form, Template)"
@@ -456,7 +453,7 @@ if ($childObjNode) {
 		}
 		$lastOrder = $thisOrder
 
-		# Collect Form and Template names (simple text content)
+
 		if ($childTag -eq "Form") {
 			$formNames += $child.InnerText.Trim()
 		} elseif ($childTag -eq "Template") {
@@ -478,12 +475,12 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 5: DefaultForm / MainDCS cross-references ---
+
 
 $check5Ok = $true
 
 if ($defaultFormVal) {
-	# Format: ExternalDataProcessor.Name.Form.FormName or ExternalReport.Name.Form.FormName
+
 	$expectedPrefix = "$mdType.$objName.Form."
 	if ($defaultFormVal.StartsWith($expectedPrefix)) {
 		$refFormName = $defaultFormVal.Substring($expectedPrefix.Length)
@@ -534,7 +531,7 @@ if ($check5Ok) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 6: Attributes — UUID, Name, Type ---
+
 
 function Check-Attribute {
 	param(
@@ -595,7 +592,7 @@ if ($childObjNode) {
 		if (-not $ok) { $check6Ok = $false }
 		$attrCount++
 
-		# Collect name for uniqueness
+
 		$ap = $attr.SelectSingleNode("md:Properties/md:Name", $ns)
 		if ($ap -and $ap.InnerText) {
 			$allChildNames["Attr:$($ap.InnerText)"] = $ap.InnerText
@@ -613,7 +610,7 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 7: TabularSections ---
+
 
 if ($childObjNode) {
 	$tsSections = $childObjNode.SelectNodes("md:TabularSection", $ns)
@@ -646,7 +643,7 @@ if ($childObjNode) {
 
 			$allChildNames["TS:$tsName"] = $tsName
 
-			# InternalInfo — expect 2 GeneratedType
+
 			$tsIntInfo = $ts.SelectSingleNode("md:InternalInfo", $ns)
 			if ($tsIntInfo) {
 				$tsGens = $tsIntInfo.SelectNodes("xr:GeneratedType", $ns)
@@ -655,7 +652,7 @@ if ($childObjNode) {
 				}
 			}
 
-			# Inner attributes
+
 			$tsChildObj = $ts.SelectSingleNode("md:ChildObjects", $ns)
 			if ($tsChildObj) {
 				$tsAttrs = $tsChildObj.SelectNodes("md:Attribute", $ns)
@@ -688,11 +685,11 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 8: Name uniqueness ---
+
 
 $check8Ok = $true
 
-# Collect all names: attributes + tabular sections + forms + templates
+
 $allNames = @{}
 
 if ($childObjNode) {
@@ -718,7 +715,7 @@ if ($childObjNode) {
 		}
 	}
 
-	# Forms and Templates are simple text nodes
+
 	foreach ($fn in $formNames) {
 		if ($allNames.ContainsKey($fn)) {
 			Report-Error "8. Duplicate name '$fn' (Form conflicts with $($allNames[$fn]))"
@@ -743,16 +740,16 @@ if ($check8Ok) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 9: File existence (forms and templates on disk) ---
+
 
 $check9Ok = $true
 $filesChecked = 0
 
-# Object directory: same level as root XML, named after the object
+
 $objDir = Join-Path $srcDir $objName
 
 foreach ($fn in $formNames) {
-	# FormName.xml — form descriptor
+
 	$formMetaXml = Join-Path (Join-Path $objDir "Forms") "$fn.xml"
 	if (-not (Test-Path $formMetaXml)) {
 		Report-Error "9. Missing form descriptor: Forms/$fn.xml"
@@ -761,7 +758,7 @@ foreach ($fn in $formNames) {
 		$filesChecked++
 	}
 
-	# FormName/Ext/Form.xml — form layout
+
 	$formXml = Join-Path (Join-Path (Join-Path (Join-Path $objDir "Forms") $fn) "Ext") "Form.xml"
 	if (-not (Test-Path $formXml)) {
 		Report-Error "9. Missing form layout: Forms/$fn/Ext/Form.xml"
@@ -772,7 +769,7 @@ foreach ($fn in $formNames) {
 }
 
 foreach ($tn in $templateNames) {
-	# TemplateName.xml — template descriptor
+
 	$tplMetaXml = Join-Path (Join-Path $objDir "Templates") "$tn.xml"
 	if (-not (Test-Path $tplMetaXml)) {
 		Report-Error "9. Missing template descriptor: Templates/$tn.xml"
@@ -781,7 +778,7 @@ foreach ($tn in $templateNames) {
 		$filesChecked++
 	}
 
-	# TemplateName/Ext/Template.* — template content (extension varies)
+
 	$tplExtDir = Join-Path (Join-Path (Join-Path $objDir "Templates") $tn) "Ext"
 	if (Test-Path $tplExtDir) {
 		$tplFiles = @(Get-ChildItem $tplExtDir -Filter "Template.*" -File)
@@ -797,13 +794,13 @@ foreach ($tn in $templateNames) {
 	}
 }
 
-# ObjectModule.bsl
+
 $objModule = Join-Path (Join-Path $objDir "Ext") "ObjectModule.bsl"
 if (Test-Path $objModule) {
 	$filesChecked++
 }
 
-# Модуля менеджера у внешней обработки/отчёта нет: платформа выбрасывает файл без сообщения.
+
 $mgrModule = Join-Path (Join-Path $objDir "Ext") "ManagerModule.bsl"
 if (Test-Path $mgrModule) {
 	Report-Error "9. Ext/ManagerModule.bsl — у внешней обработки/отчёта нет модуля менеджера, платформа выбросит его молча"
@@ -820,7 +817,7 @@ if ($check9Ok) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 10: Form descriptors structure ---
+
 
 $check10Ok = $true
 $formsChecked = 0
@@ -862,7 +859,7 @@ foreach ($fn in $formNames) {
 				$check10Ok = $false
 			}
 
-			# FormType should be Managed
+
 			$fType = $fProps.SelectSingleNode("md:FormType", $ns)
 			if ($fType -and $fType.InnerText -ne "Managed") {
 				Report-Warn "10. Form '$fn': FormType is '$($fType.InnerText)' (expected 'Managed')"
@@ -884,12 +881,12 @@ if ($check10Ok) {
 	}
 }
 
-# --- Check 11: версия формата согласована внутри объектов обработки; сверка с корнем ---
-# Корень обработки и его штампованные тела (Ext/Help.xml), дескриптор формы/макета и его тело платформа
-# загружает только в одной версии: «Версия формата загружаемого файла … отличается от версии формата
-# ранее загруженных файлов» — сборка отменяется. Форма или макет целиком в другой версии, чем корень,
-# собирается — это лишь неоднородность исходников (типично после мержа веток, выгруженных разными
-# платформами), поэтому такое расхождение только предупреждение.
+
+
+
+
+
+
 if ($version) {
 	$verObjDir = Join-Path $srcDir ([System.IO.Path]::GetFileNameWithoutExtension($resolvedPath))
 	$verDescriptors = @($resolvedPath)
@@ -932,7 +929,7 @@ if ($version) {
 	}
 }
 
-# --- Final output ---
+
 
 & $finalize
 

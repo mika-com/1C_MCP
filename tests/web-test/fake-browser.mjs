@@ -1,5 +1,3 @@
-// Поддельный движок web-test (вместо scripts/browser.mjs): без Playwright и 1С.
-// Пишет события в FAKE_BROWSER_LOG: "connect <pid> <url>", "disconnect <pid>".
 import { appendFileSync } from 'node:fs';
 
 let connected = false;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# meta-compile v1.120 — Compile 1C metadata object from JSON
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -16,12 +16,12 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# ============================================================
-# Регистронезависимый ввод — паритет с PS1. В PowerShell регистр не значим нигде, куда
-# смотрит пользовательский ввод: свойства объекта из ConvertFrom-Json, ключи Hashtable,
-# -eq/-contains, имена параметров, ValidateSet. В Python совпадение точное, поэтому порт
-# молча терял свойства DSL, написанные в другом регистре. Обёртки ниже выравнивают поведение.
-# ============================================================
+
+
+
+
+
+
 
 
 def parse_json_input(text, source, expected=None, inline=False):
@@ -86,9 +86,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -111,7 +111,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -129,7 +129,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -141,12 +141,12 @@ def ci_parse_args(parser, argv=None):
             argv[i + 1] = m[argv[i + 1].lower()]
     return parser.parse_args(argv)
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -212,7 +212,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -316,47 +316,47 @@ def assert_edit_allowed(target_path, require):
     except Exception:
         return
 
-# ---------------------------------------------------------------------------
-# Inline utilities
-# ---------------------------------------------------------------------------
+
+
+
 
 def esc_xml(s):
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 def esc_xml_text(s):
-    # Эскейп ТЕКСТА элемента: только & < > (кавычки в тексте 1С держит raw).
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 def new_uuid():
     return str(uuid.uuid4())
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
 
 def write_xml_file_keep_eol(path, content):
-    # Единая точка записи XML. Конфигуратор не пишет перевод строки в конце файла —
-    # последний байт `>`.
-    # keep_eol в имени — отличие от одноимённой функции в скелетных навыках
-    # (cf-init и др.): та ЕЩЁ и нормализует EOL к CRLF, а здесь этого делать
-    # НЕЛЬЗЯ — в объектном XML бывают многострочные текстовые узлы (запрос,
-    # синоним, значение заполнения). Разделители и так CRLF — их даёт join строк.
-    # Модули .bsl сюда НЕ идут: у них свой хвост.
+
+
+
+
+
+
+
     write_utf8_bom(path, content.rstrip('\r\n'))
 
-# ---------------------------------------------------------------------------
-# XML builder (lines list)
-# ---------------------------------------------------------------------------
+
+
+
 
 lines = []
 
 def X(text):
     lines.append(text)
 
-# ML-значение: строка → один <v8:item> ru; dict {lang: content} → item на язык (в порядке ключей).
+
 def emit_ml_items(indent, val):
     if isinstance(val, dict):
         for k, v in val.items():
@@ -371,7 +371,7 @@ def emit_ml_items(indent, val):
         X(f'{indent}</v8:item>')
 
 def emit_mltext(indent, tag, text):
-    # Пусто (None / '') → самозакрывающийся тег.
+
     if text is None or (isinstance(text, str) and text == ''):
         X(f'{indent}<{tag}/>')
         return
@@ -379,19 +379,19 @@ def emit_mltext(indent, tag, text):
     emit_ml_items(f'{indent}\t', text)
     X(f'{indent}</{tag}>')
 
-# ---------------------------------------------------------------------------
-# CamelCase splitter
-# ---------------------------------------------------------------------------
+
+
+
 
 def split_camel_case(name):
     if not name:
         return name
     result = re.sub(r'([а-яё])([А-ЯЁ])', r'\1 \2', name)
     result = re.sub(r'([a-z])([A-Z])', r'\1 \2', result)
-    # Лоуэркейзим хвост, СОХРАНЯЯ аббревиатуры (зеркало эвристики платформы): максимальный прогон
-    # заглавных длиной >=2, если сразу за ним НЕ буква (пробел/цифра/спецсимвол/конец) — остаётся заглавным
-    # (НДС, ЕГАИС, ОС, ЭП). Прилипшие предлоги (СКлиентами)/бренды (ЮКасса) идут перед буквой → лоуэркейз.
-    # Первый символ строки — как есть.
+
+
+
+
     if len(result) > 1:
         chars = list(result)
         n = len(chars)
@@ -420,9 +420,9 @@ def split_camel_case(name):
         result = ''.join(out)
     return result
 
-# ---------------------------------------------------------------------------
-# 1. Load and validate JSON
-# ---------------------------------------------------------------------------
+
+
+
 
 parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument('-JsonPath', required=True)
@@ -442,7 +442,7 @@ defn = ci_json(parse_json_input(json_text, json_path))
 
 assert_edit_allowed(output_dir, "editable")
 
-# --- Batch mode: JSON array of objects ---
+
 if isinstance(defn, list):
     batch_ok = 0
     batch_fail = 0
@@ -463,11 +463,11 @@ if isinstance(defn, list):
     print(f"=== Batch: {len(defn)} objects, {batch_ok} compiled, {batch_fail} failed ===")
     sys.exit(1 if batch_fail > 0 else 0)
 
-# Normalize field synonyms: accept "objectType" as alias for "type"
+
 if not defn.get('type') and defn.get('objectType'):
     defn['type'] = defn['objectType']
 
-# Object type synonyms (Russian -> English)
+
 object_type_synonyms = {
     'Справочник': 'Catalog',
     'Каталог': 'Catalog',
@@ -500,58 +500,58 @@ object_type_synonyms = {
     'ВнешнийИсточникДанных': 'ExternalDataSource',
 }
 
-# Enum property value synonyms — model often gets these slightly wrong
+
 enum_value_aliases = {
-    # RegisterType (AccumulationRegister)
+
     'Balances': 'Balance', 'Остатки': 'Balance', 'Обороты': 'Turnovers',
-    # WriteMode (InformationRegister)
+
     'RecordSubordinate': 'RecorderSubordinate', 'Subordinate': 'RecorderSubordinate',
     'ПодчинениеРегистратору': 'RecorderSubordinate', 'Независимый': 'Independent',
-    # DependenceOnCalculationTypes (ChartOfCalculationTypes)
+
     'NotDependOnCalculationTypes': 'DontUse', 'NoDependence': 'DontUse', 'NotUsed': 'DontUse',
     'Depend': 'OnActionPeriod', 'ПоПериодуДействия': 'OnActionPeriod',
-    # InformationRegisterPeriodicity
+
     'None': 'Nonperiodical', 'Daily': 'Day', 'Monthly': 'Month',
     'Quarterly': 'Quarter', 'Yearly': 'Year',
     'Непериодический': 'Nonperiodical', 'Секунда': 'Second', 'День': 'Day',
     'Месяц': 'Month', 'Квартал': 'Quarter', 'Год': 'Year',
     'ПозицияРегистратора': 'RecorderPosition',
-    # DataLockControlMode
+
     'Автоматический': 'Automatic', 'Управляемый': 'Managed',
-    # FullTextSearch
+
     'Использовать': 'Use', 'НеИспользовать': 'DontUse',
-    # Posting
+
     'Разрешить': 'Allow', 'Запретить': 'Deny',
-    # EditType
+
     'ВДиалоге': 'InDialog', 'ВСписке': 'InList', 'ОбаСпособа': 'BothWays',
-    # DefaultPresentation
+
     'ВВидеНаименования': 'AsDescription', 'ВВидеКода': 'AsCode',
-    # FillChecking
+
     'НеПроверять': 'DontCheck', 'Ошибка': 'ShowError',
-    # Indexing
+
     'НеИндексировать': 'DontIndex', 'Индексировать': 'Index',
     'ИндексироватьСДопУпорядочиванием': 'IndexWithAdditionalOrder',
 }
 
-# Словари, по которым ищут ПОЛЬЗОВАТЕЛЬСКИЙ ввод, — регистронезависимы, как хеш-таблицы PS1.
+
 object_type_synonyms = CIDict(object_type_synonyms)
 enum_value_aliases = CIDict(enum_value_aliases)
 
-# Valid enum values per property (from meta-validate)
+
 valid_enum_values = {
     'RegisterType': ['Balance', 'Turnovers'],
     'WriteMode': ['Independent', 'RecorderSubordinate'],
     'InformationRegisterPeriodicity': ['Nonperiodical', 'Second', 'Day', 'Month', 'Quarter', 'Year', 'RecorderPosition'],
     'DependenceOnCalculationTypes': ['DontUse', 'OnActionPeriod', 'OnRegistrationPeriod'],
-    # AutomaticAndManaged — только у внешнего источника данных и его таблиц: там режим может
-    # решаться на уровне таблицы, у прочих объектов такого значения нет.
+
+
     'DataLockControlMode': ['Automatic', 'Managed', 'AutomaticAndManaged'],
     'FullTextSearch': ['Use', 'DontUse'],
     'DataHistory': ['Use', 'DontUse'],
     'DefaultPresentation': ['AsDescription', 'AsCode'],
-    # Уточнение по виду объекта («Вид.Свойство») — проверяется раньше общего списка. AsNumber
-    # («в виде номера») есть только у задачи: у справочника и прочих платформа его отвергает
-    # («Неверное значение перечисления», 8.3.24 и 8.5.1).
+
+
+
     'Task.DefaultPresentation': ['AsDescription', 'AsNumber'],
     'Posting': ['Allow', 'Deny'],
     'RealTimePosting': ['Allow', 'Deny'],
@@ -576,8 +576,8 @@ valid_enum_values = {
     'SearchStringModeOnInputByString': ['Begin', 'AnyPart'],
     'FullTextSearchOnInputByString': ['Use', 'DontUse'],
     'Category': ['NavigationPanel', 'ActionsPanel', 'FormCommandBar', 'FormNavigationPanel'],
-    # Значения — по XSD платформы; не встреченные в выгрузках БП/УНФ/ERP подтверждены загрузкой и
-    # выгрузкой на 8.3.24 и 8.5.1. Имя с разным смыслом у разных владельцев — только ключом «Контекст.Свойство».
+
+
     'ChoiceFoldersAndItems': ['Items', 'Folders', 'FoldersAndItems'],
     'NumberPeriodicity': ['Nonperiodical', 'Year', 'Quarter', 'Month', 'Day'],
     'ParameterUseMode': ['Single', 'Multiple'],
@@ -603,19 +603,19 @@ valid_enum_values = {
     'HTTPMethod': ['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'PATCH', 'MERGE', 'OPTIONS', 'TRACE', 'CONNECT', 'PROPFIND', 'PROPPATCH', 'MOVE', 'COPY', 'LOCK', 'UNLOCK', 'MKCOL', 'Any'],
     'TransferDirection': ['In', 'Out', 'InOut'],
     'ValueChange': ['Clear', 'DontChange'],
-    # QuickChoice у справочника и других ссылочных — булево; перечислением он бывает здесь:
+
     'Constant.QuickChoice': ['Auto', 'Use', 'DontUse'],
     'CommonAttribute.QuickChoice': ['Auto', 'Use', 'DontUse'],
     'Attribute.QuickChoice': ['Auto', 'Use', 'DontUse'],
-    # Use: у реквизита и ТЧ — для групп/элементов; у состава общего реквизита — Auto/Use/DontUse;
-    # у регламентного задания — булево, у параметра функциональных опций — список (общего ключа нет).
+
+
     'Attribute.Use': ['ForItem', 'ForFolder', 'ForFolderAndItem'],
     'TabularSection.Use': ['ForItem', 'ForFolder', 'ForFolderAndItem'],
     'CommonAttributeContent.Use': ['Auto', 'Use', 'DontUse'],
 }
 
-# --- Группы команд объекта (командный интерфейс) ---
-# Группы командного интерфейса РАЗДЕЛА (панель навигации/действий): команда БЕЗ параметра. Группы формы: параметр доступен.
+
+
 SECTION_COMMAND_GROUPS = [
     'NavigationPanelImportant', 'NavigationPanelOrdinary', 'NavigationPanelSeeAlso',
     'ActionsPanelCreate', 'ActionsPanelReports', 'ActionsPanelTools',
@@ -656,22 +656,22 @@ def resolve_command_group(raw, cmd_name):
 
 def normalize_enum_value(prop_name, value):
     valid = valid_enum_values.get(f"{obj_type}.{prop_name}") or valid_enum_values.get(prop_name)
-    # 1. Check alias dictionary — silent auto-correct. Словарь общий для всех свойств: у свойства со
-    # списком алиас берётся, только если его результат в списке (иначе «None» дало бы Nonperiodical везде)
+
+
     alias_key = next((k for k in enum_value_aliases if k.lower() == value.lower()), None)
     if alias_key is not None:
         aliased = enum_value_aliases[alias_key]
         if not valid or aliased in valid:
             return aliased
-    # 2. Case-insensitive match against valid values — silent. Список вида объекта — раньше общего.
+
     if valid:
         for v in valid:
             if v.lower() == value.lower():
                 return v
-        # 3. Known property, unknown value — error with hint
+
         print(f"Invalid value '{value}' for property '{prop_name}'. Valid values: {', '.join(valid)}", file=sys.stderr)
         sys.exit(1)
-    # 4. Unknown property — pass-through (no validation data)
+
     return value
 
 def get_enum_field(obj, field, prop_name):
@@ -699,7 +699,7 @@ def quick_choice_from_bool(v):
 
 def get_enum_prop(prop_name, field_name, default):
     val = defn.get(field_name)
-    # Не задано — только null или пустая строка: false у перечисления — значение, а не «по умолчанию»
+
     if val is None or str(val) == '':
         return normalize_enum_value(prop_name, default)
     if prop_name == 'QuickChoice':
@@ -770,7 +770,7 @@ valid_types = [
     'SessionParameter', 'CommonCommand', 'CommandGroup', 'CommonAttribute', 'FunctionalOptionsParameter', 'WSReference',
     'CommonPicture', 'CommonTemplate', 'ExternalDataSource',
 ]
-# Регистр имени вида — как в PS (-contains регистронезависим): приводим к канону списка
+
 obj_type = next((t for t in valid_types if t.lower() == obj_type.lower()), obj_type)
 if obj_type not in valid_types:
     print(f"Unsupported type: {obj_type}. Valid: {', '.join(valid_types)}", file=sys.stderr)
@@ -782,14 +782,14 @@ if not defn.get('name'):
 
 obj_name = str(defn['name'])
 
-# Auto-synonym
-# Проброс без стрингификации (строка ИЛИ {ru,en} — мультиязычный синоним объекта).
+
+
 synonym = defn['synonym'] if defn.get('synonym') is not None else split_camel_case(obj_name)
 comment = str(defn['comment']) if defn.get('comment') else ''
 
-# ---------------------------------------------------------------------------
-# 4. Type system
-# ---------------------------------------------------------------------------
+
+
+
 
 type_synonyms = {
     'число': 'Number',
@@ -805,22 +805,22 @@ type_synonyms = {
     'date': 'Date',
     'datetime': 'DateTime',
     'bool': 'Boolean',
-    # ValueStorage / UUID — прощающий ввод (base64Binary / рус. форма → канон).
+
     'valuestorage': 'ValueStorage',
     'base64binary': 'ValueStorage',
-    # ДвоичныеДанные — ОТДЕЛЬНЫЙ тип, не ХранилищеЗначения: платформа пишет его как
-    # xs:base64Binary с квалификаторами. Встречается у полей внешних источников данных.
+
+
     'binarydata': 'BinaryData',
     'двоичныеданные': 'BinaryData',
     'хранилищезначений': 'ValueStorage',
     'хранилищезначения': 'ValueStorage',
     'uuid': 'UUID',
     'уникальныйидентификатор': 'UUID',
-    # Типы СУБД — прощающий ввод: модель, проектирующая внешний источник по схеме БД, пишет типы
-    # так, как они названы в information_schema. Соответствие замерено на стенде PostgreSQL: то же
-    # самое даёт Конфигуратор при импорте структуры таблицы. Только однозначные: boolean НЕ включён
-    # (в DSL это уже Булево, а psqlODBC при импорте отдаёт Строка(5) — два разных смысла), как и
-    # text/real/money/json — для них замера нет.
+
+
+
+
+
     'integer': 'Number(10,0)',
     'int': 'Number(10,0)',
     'int4': 'Number(10,0)',
@@ -834,7 +834,7 @@ type_synonyms = {
     'decimal': 'Number',
     'timestamp': 'DateTime',
     'bytea': 'BinaryData',
-    # Reference synonyms (Russian, lowercase)
+
     'справочникссылка': 'CatalogRef',
     'документссылка': 'DocumentRef',
     'перечислениессылка': 'EnumRef',
@@ -848,13 +848,13 @@ type_synonyms = {
     'задачассылка': 'TaskRef',
     'определяемыйтип': 'DefinedType',
     'definedtype': 'DefinedType',
-    # Русские имена объектных типов, менеджеров и наборов записей — те самые метки, которые
-    # печатает meta-info. Без них раундтрип «прочитал вывод → подал на вход» рвался:
-    # `ДокументОбъект.Заказ` из источников подписки компилятор отвергал с «Неизвестный тип»,
-    # хотя сам же печатал эту форму через meta-info. Аббревиатуры (ПВХ/ПВР, РС/РН/РБ/РР) приняты
-    # наравне с полными именами: вывод навыка сокращает долгие виды, чтобы в списке на сорок
-    # реквизитов не терялось имя объекта.
-    # Состав держит гард tests/skills/check-typeset-coverage.mjs.
+
+
+
+
+
+
+
     'бизнеспроцессменеджер': 'BusinessProcessManager',
     'бизнеспроцессобъект': 'BusinessProcessObject',
     'документменеджер': 'DocumentManager',
@@ -891,30 +891,30 @@ type_synonyms = {
     'справочникменеджер': 'CatalogManager',
     'справочникобъект': 'CatalogObject',
     'характеристика': 'Characteristic',
-    # English lowercase ref synonyms
+
     'catalogref': 'CatalogRef',
     'documentref': 'DocumentRef',
     'enumref': 'EnumRef',
-    # Платформенные коллекции (прощающий ввод рус. форм).
+
     'таблицазначений': 'ValueTable',
     'деревозначений': 'ValueTree',
     'списокзначений': 'ValueListType',
     'стандартныйпериод': 'StandardPeriod',
 }
 
-# Платформенные типы, требующие префикса v8: (коллекции/периоды, частые в реквизитах обработок/отчётов).
+
 v8_platform_types = {"ValueTable", "ValueTree", "ValueList", "ValueListType", "StandardPeriod",
     "StandardBeginningDate", "PointInTime", "TypeDescription", "FixedArray", "FixedMap", "FixedStructure"}
-# Типы со ВЫДЕЛЕННЫМ пространством имён (локальный xmlns на <v8:Type>). prefix — канон корпуса.
+
 type_namespace_map = {
     "Chart":               {"ns": "http://v8.1c.ru/8.2/data/chart",                       "prefix": "d5p1"},
     "SettingsComposer":    {"ns": "http://v8.1c.ru/8.1/data-composition-system/settings",  "prefix": "dcsset"},
     "SpreadsheetDocument": {"ns": "http://v8.1c.ru/8.2/data/spreadsheet",                  "prefix": "mxl"},
 }
-# Типы current-config пространства (cfg:, объявлено в корне): голые и объектные. Ссылочные — отдельно (d5p1).
-# Префикс current-config для ссылочных типов. 'cfg' — для файлов, чья шапка его объявляет
-# (объектный XML, Ext/Form.xml общей формы). None на время сборки Ext/Predefined.xml, чья
-# шапка его НЕ объявляет: там и платформа уходит на локальное объявление.
+
+
+
+
 cfg_prefix = 'cfg'
 cfg_bare_types = {"ConstantsSet", "ReportBuilder", "FilterCriterion"}
 cfg_object_kinds = {"Catalog", "Document", "Enum", "ChartOfAccounts", "ChartOfCharacteristicTypes",
@@ -922,8 +922,8 @@ cfg_object_kinds = {"Catalog", "Document", "Enum", "ChartOfAccounts", "ChartOfCh
     "AccumulationRegister", "AccountingRegister", "CalculationRegister", "DataProcessor", "Report",
     "DocumentJournal", "Constant", "ConstantValue", "Sequence", "Recalculation"}
 
-# Алиас на локальный словарь: тело resolve_type_str ниже — общая реализация,
-# одинаковая во всех навыках (реестр в tests/skills/check-inline-drift.mjs).
+
+
 type_synonyms = CIDict(type_synonyms)
 TYPE_SYNONYMS = type_synonyms
 
@@ -931,25 +931,25 @@ TYPE_SYNONYMS = type_synonyms
 def resolve_type_str(type_str):
     if not type_str:
         return type_str
-    # Прощающий ввод: ведущий префикс приходит копипастой из выгрузки. Без срезания он ломает
-    # поиск в словаре — русское имя типа остаётся непереведённым, и платформа отвечает
-    # «Неизвестное имя типа». cfg: снимаем всегда — он однозначно означает текущую конфигурацию.
-    # Сгенерированный dNpM: (в корпусе на этом URI встречаются d4p1, d5p1, d6p1 — имя префикса
-    # платформа выдаёт по порядку объявления) снимаем ТОЛЬКО у ссылочных типов, с точкой:
-    # сам по себе префикс многозначен — в формах d5p1:Chart, d5p1:TextDocument,
-    # d5p1:GeographicalSchema адресуют чужие пространства имён, и там он часть значения.
+
+
+
+
+
+
+
     if type_str.startswith('cfg:'):
         type_str = type_str[4:]
     elif '.' in type_str and re.match(r'^d\d+p\d+:', type_str):
         type_str = type_str[type_str.index(':') + 1:]
-    # Хвосты, которые дописывает вывод meta-info к множествам типов: суффикс обобщённого метатипа
-    # и счётчик состава. Копипаста строки оттуда — обычный путь, поэтому хвост снимаем молча.
-    # Срезаем ТОЛЬКО эти известные формы: круглые скобки заняты параметризованными типами
-    # (Число(15,2)), слепой срез скобок сломал бы их.
+
+
+
+
     type_str = re.sub(r'\s*\((?:все|all)\)\s*$', '', type_str, flags=re.IGNORECASE).strip()
     type_str = re.sub(r'\s*[—-]\s*(?:типов|types):\s*\d+\s*$', '', type_str, flags=re.IGNORECASE).strip()
     type_str = re.sub(r'\s*\((?:типов|types):\s*\d+\)\s*$', '', type_str, flags=re.IGNORECASE).strip()
-    # Параметризованные типы: Number(15,2), Строка(100)
+
     m = re.match(r'^([^(]+)\((.+)\)$', type_str)
     if m:
         base_name = m.group(1).strip()
@@ -958,16 +958,16 @@ def resolve_type_str(type_str):
         if resolved:
             return f'{resolved}({params})'
         return type_str
-    # Ссылочные типы: СправочникСсылка.Организации -> CatalogRef.Организации
+
     if '.' in type_str:
         dot_idx = type_str.index('.')
         prefix = type_str[:dot_idx]
-        suffix = type_str[dot_idx:]  # includes the dot
+        suffix = type_str[dot_idx:]
         resolved = TYPE_SYNONYMS.get(prefix.lower())
         if resolved:
             return f'{resolved}{suffix}'
         return type_str
-    # Простое имя
+
     resolved = TYPE_SYNONYMS.get(type_str.lower())
     if resolved:
         return resolved
@@ -975,23 +975,23 @@ def resolve_type_str(type_str):
 def emit_type_content(indent, type_str):
     if not type_str:
         return
-    # Composite type: "Type1 + Type2 + Type3"
-    # Платформа пишет сначала ВСЕ <v8:Type>/<v8:TypeSet>, и только потом блоки
-    # квалификаторов — а рекурсия ниже печатала бы каждую часть целиком (тип вместе со
-    # своими квалификаторами). На одиночном типе оба порядка совпадают, поэтому
-    # расхождение вылезало только на составном.
-    # Порядок самих блоков квалификаторов тоже канонический и НЕ зеркалит порядок типов:
-    # Number, String, Date (корпус acc+erp, контрпримеров нет — при типах
-    # boolean,string,dateTime,decimal квалификаторы идут Number,String,Date).
-    # Порядок типов при этом сохраняем как в DSL: он и есть порядок источника.
+
+
+
+
+
+
+
+
+
     if ' + ' in type_str:
         parts = [p.strip() for p in type_str.split('+')]
         type_lines = []
         qual_blocks = {}
         for part in parts:
-            # X добавляет в список lines, поэтому «перехват» — это срез и откат хвоста.
-            # В PS-порту X пишет в StringBuilder и тот же алгоритм выражен через
-            # Length/Remove — различие рантаймов, не логики.
+
+
+
             before = len(lines)
             emit_type_content(indent, part)
             chunk = lines[before:]
@@ -1018,11 +1018,11 @@ def emit_type_content(indent, type_str):
                     X(line)
         return
     type_str = resolve_type_str(type_str)
-    # Boolean
+
     if type_str == 'Boolean':
         X(f'{indent}<v8:Type>xs:boolean</v8:Type>')
         return
-    # String or String(N) or String(N,fixed|variable) — AllowedLength: Variable дефолт / Fixed (фикс. длина).
+
     m = re.match(r'^String(\((\d+)(\s*,\s*(fixed|variable))?\))?$', type_str)
     if m:
         length = m.group(2) if m.group(2) else '10'
@@ -1033,7 +1033,7 @@ def emit_type_content(indent, type_str):
         X(f'{indent}\t<v8:AllowedLength>{al}</v8:AllowedLength>')
         X(f'{indent}</v8:StringQualifiers>')
         return
-    # Number without params -> Number(10,0)
+
     if type_str == 'Number':
         X(f'{indent}<v8:Type>xs:decimal</v8:Type>')
         X(f'{indent}<v8:NumberQualifiers>')
@@ -1043,7 +1043,7 @@ def emit_type_content(indent, type_str):
         X(f'{indent}</v8:NumberQualifiers>')
         return
 
-    # Number(D,F) or Number(D,F,nonneg)
+
     m = re.match(r'^Number\((\d+),(\d+)(,nonneg)?\)$', type_str)
     if m:
         digits = m.group(1)
@@ -1056,26 +1056,26 @@ def emit_type_content(indent, type_str):
         X(f'{indent}\t<v8:AllowedSign>{sign}</v8:AllowedSign>')
         X(f'{indent}</v8:NumberQualifiers>')
         return
-    # Date / DateTime / Time — общая структура xs:dateTime + DateFractions (различаются лишь составом).
+
     if type_str in ('Date', 'DateTime', 'Time'):
         X(f'{indent}<v8:Type>xs:dateTime</v8:Type>')
         X(f'{indent}<v8:DateQualifiers>')
         X(f'{indent}\t<v8:DateFractions>{type_str}</v8:DateFractions>')
         X(f'{indent}</v8:DateQualifiers>')
         return
-    # TypeSet — тип-множество: ОпределяемыйТип (DefinedType) ИЛИ Характеристика ПВХ (Characteristic).
+
     if re.match(r'^(DefinedType|Characteristic)\.(.+)$', type_str):
         X(f'{indent}<v8:TypeSet>cfg:{type_str}</v8:TypeSet>')
         return
-    # Голый метатип-категория (CatalogRef/DocumentRef/…/AnyRef/AnyIBRef без имени объекта) — множество
-    # «любой объект категории» → TypeSet (а не конкретный Type с именем).
+
+
     if re.match(r'^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|ExchangePlanRef|BusinessProcessRef|TaskRef|AnyRef|AnyIBRef)$', type_str):
         X(f'{indent}<v8:TypeSet>cfg:{type_str}</v8:TypeSet>')
         return
-    # ДвоичныеДанные — xs:base64Binary с квалификаторами (у полей внешних источников).
+
     if re.match(r'^BinaryData(\(|$)', type_str, re.I):
-        # BinaryData — безлимит (так платформа пишет поле внешнего источника: 4294967292/Fixed).
-        # BinaryData(N) — переменной длины, BinaryData(N,fixed) — фиксированной.
+
+
         m_bin = re.match(r'^BinaryData(?:\((\d+)(?:,\s*(fixed|variable))?\))?$', type_str, re.I)
         if not m_bin:
             print(f"Неверный тип '{type_str}': ждётся BinaryData, BinaryData(Длина) или BinaryData(Длина,fixed|variable).", file=sys.stderr)
@@ -1091,24 +1091,24 @@ def emit_type_content(indent, type_str):
         X(f'{indent}\t<v8:AllowedLength>{ballowed}</v8:AllowedLength>')
         X(f'{indent}</v8:BinaryDataQualifiers>')
         return
-    # ValueStorage (ХранилищеЗначения) — канон v8:ValueStorage (не xs:base64Binary).
+
     if type_str == 'ValueStorage':
         X(f'{indent}<v8:Type>v8:ValueStorage</v8:Type>')
         return
-    # UUID (УникальныйИдентификатор)
+
     if type_str == 'UUID':
         X(f'{indent}<v8:Type>v8:UUID</v8:Type>')
         return
-    # Платформенные типы-коллекции/периоды (ТаблицаЗначений/ДеревоЗначений/…) — канон с префиксом v8:.
+
     if type_str in v8_platform_types:
         X(f'{indent}<v8:Type>v8:{type_str}</v8:Type>')
         return
-    # Типы с выделенным пространством имён (Chart/SettingsComposer/SpreadsheetDocument) — локальный xmlns.
+
     if type_str in type_namespace_map:
         m2 = type_namespace_map[type_str]
         X(f'{indent}<v8:Type xmlns:{m2["prefix"]}="{m2["ns"]}">{m2["prefix"]}:{type_str}</v8:Type>')
         return
-    # Типы current-config (cfg:): голые (ConstantsSet/…) и объектные (CatalogObject.X/DataProcessorObject.X/…).
+
     if type_str in cfg_bare_types:
         X(f'{indent}<v8:Type>cfg:{type_str}</v8:Type>')
         return
@@ -1116,8 +1116,8 @@ def emit_type_content(indent, type_str):
     if m3 and m3.group(1) in cfg_object_kinds:
         X(f'{indent}<v8:Type>cfg:{type_str}</v8:Type>')
         return
-    # Голый объектный метатип (без имени): Object/RecordSet + ConstantValueManager → «любой объект категории» = TypeSet cfg:;
-    # прочие Manager/List/Selection → сам тип менеджера/списка = Type cfg: (напр. в Source подписки на событие).
+
+
     mbs = re.match(r'^(\w+)(Object|RecordSet)$', type_str)
     if (mbs and mbs.group(1) in cfg_object_kinds) or type_str == 'ConstantValueManager':
         X(f'{indent}<v8:TypeSet>cfg:{type_str}</v8:TypeSet>')
@@ -1127,18 +1127,18 @@ def emit_type_content(indent, type_str):
         X(f'{indent}<v8:Type>cfg:{type_str}</v8:Type>')
         return
 
-    # Ссылочные типы — корневой cfg:, как пишет платформа. Раньше здесь объявлялся
-    # ЛОКАЛЬНЫЙ xmlns:d5p1 на тот же URI, что уже объявлен в шапке: формально
-    # эквивалентно (значим URI, не префикс) и платформой принималось, но первый же
-    # цикл «загрузить в базу → выгрузить» переписывал каждый ссылочный тип в cfg: —
-    # то есть давал diff-шум на ровном месте. Форма пришла из СКД, где cfg:
-    # действительно не работает; в метаданных такого ограничения нет.
-    # NB: локальная xmlns остаётся законной для ЧУЖИХ пространств — см. type_namespace_map.
-    # cfg_prefix = None означает «пишем файл, корень которого cfg НЕ объявляет»
-    # (Ext/Predefined.xml — его шапка это predef/v8/xr/xs/xsi). Там платформа сама уходит
-    # на локальную форму: в корпусе `<v8:Type xmlns:d6p1="…current-config">d6p1:CatalogRef.Валюты`.
-    # ExternalDataSourceTableRef — единственный ссылочный тип с ДВУМЯ частями после префикса
-    # (Источник.Таблица), поэтому `(.+)$` здесь существенно.
+
+
+
+
+
+
+
+
+
+
+
+
     m = re.match(r'^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|ExchangePlanRef|BusinessProcessRef|BusinessProcessRoutePointRef|TaskRef|ExternalDataSourceTableRef)\.(.+)$', type_str)
     if m:
         if cfg_prefix:
@@ -1146,16 +1146,16 @@ def emit_type_content(indent, type_str):
         else:
             X(f'{indent}<v8:Type xmlns:d5p1="http://v8.1c.ru/8.1/data/enterprise/current-config">d5p1:{type_str}</v8:Type>')
         return
-    # Имя с готовым префиксом пропускаем как есть: это законный ввод (v8:ValueTable, ent:AccountType,
-    # v8ui:Color …), и своё пространство имён выбрал вызывающий. Правильность имени судит
-    # meta-validate (проверка 22) — там виден весь файл и вид владельца.
+
+
+
     if ':' in type_str:
         X(f'{indent}<v8:Type>{type_str}</v8:Type>')
         return
 
-    # Голое имя без префикса и без совпадения с известной формой — не тип платформы. Раньше
-    # такое имя уходило в XML дословно, и отказ приходил только от платформы при загрузке
-    # всей конфигурации — «Неизвестное имя типа», без указания объекта и реквизита.
+
+
+
     print(f"Неизвестный тип '{type_str}'. Допустимые формы: String(N), Number(D,F), Boolean, "
           "Date/DateTime/Time, ValueStorage, UUID, BinaryData; ссылочные <Вид>Ref.<Имя>; "
           "DefinedType.<Имя>, Characteristic.<Имя>; типы платформы с префиксом (v8:ValueTable, ent:AccountType).",
@@ -1169,16 +1169,16 @@ def emit_value_type(indent, type_str):
     warn_defined_type_in_composite(mark)
     X(f'{indent}</Type>')
 
-# Определяемый тип и характеристику Конфигуратор даёт выбрать только ЕДИНСТВЕННЫМ, не одним из
-# составного (характеристику — даже вместе с другой характеристикой). Загрузчик такое принимает,
-# и в типовой ERP один такой реквизит есть (Документ.НачислениеИСписаниеБонусныхБаллов.Баллы —
-# два определяемых типа подряд), поэтому предупреждение, а не отказ: иначе навык не собрал бы
-# того, что поставляет 1С. Соотношение в корпусе erp+acc — 6500 определяемых единственным против
-# 1 составного и 1741 характеристика единственным против 0 составных.
+
+
+
+
+
+
 def warn_defined_type_in_composite(from_index):
     frag = chr(10).join(lines[from_index:])
-    # После имени тега — либо '>', либо пробел: тип из чужого пространства имён несёт локальную
-    # xmlns прямо в теге (<v8:Type xmlns:mxl="…">), и без пробела в классе он не считался членом.
+
+
     if len(re.findall(r'<v8:(?:Type|TypeSet)[ >]', frag)) < 2:
         return
     dts = re.findall(r'<v8:TypeSet>cfg:((?:DefinedType|Characteristic)[.][^<]+)</v8:TypeSet>', frag)
@@ -1187,26 +1187,26 @@ def warn_defined_type_in_composite(from_index):
               "). Конфигуратор даёт выбрать определяемый тип и характеристику только единственным — "
               "собрать такое руками не получится. Платформа загрузит.", file=sys.stderr)
 
-# Что из только что записанного фрагмента ушло МНОЖЕСТВОМ. Спрашиваем сам эмиттер, а не повторяем
-# его регулярки: список видов, дающих v8:TypeSet, живёт в emit_type_content, и вторая копия
-# разъехалась бы с ним молча — ровно тот класс отказа, от которого держим гарды.
+
+
+
 def get_emitted_type_sets(from_index):
     out = []
     for ln in lines[from_index:]:
         out += re.findall(r'<v8:TypeSet>cfg:([^<]+)</v8:TypeSet>', ln)
     return out
 
-# --- FillValue (значение заполнения реквизита) ---
-# Пара FillFromFillingValue+FillValue — единый блок «заполнения» (недоступен у реквизитов ТЧ).
-# Форма пустого FillValue зависит от типа реквизита (то же значение по умолчанию, что и «пустое»
-# значение типа): String→typed-empty, Number→0, всё остальное (Boolean/Date/Ref/составной/TypeSet)→nil.
-# Реальное значение задаётся ключом `fillValue` (интерпретация по типу реквизита; см. §4.2 spec).
+
+
+
+
+
 
 def get_fill_type_category(type_str):
     if not type_str:
-        return 'String'          # реквизит без типа → неквалифиц. строка
+        return 'String'
     if '+' in type_str:
-        return 'Other'           # составной тип → nil-дефолт
+        return 'Other'
     t = resolve_type_str(type_str)
     if re.match(r'^Boolean$', t):
         return 'Boolean'
@@ -1216,9 +1216,9 @@ def get_fill_type_category(type_str):
         return 'Number'
     if re.match(r'^(Date|DateTime)$', t):
         return 'Date'
-    return 'Other'               # ссылки, TypeSet, ValueStorage, … → nil-дефолт
+    return 'Other'
 
-# Прощающий ввод для ссылочных путей DTR: рус/англ корни, ПустаяСсылка/EmptyRef, ЗначениеПеречисления/EnumValue.
+
 fill_ref_roots = {
     'перечисление': 'Enum', 'справочник': 'Catalog', 'документ': 'Document',
     'плансчетов': 'ChartOfAccounts', 'планвидовхарактеристик': 'ChartOfCharacteristicTypes',
@@ -1232,8 +1232,8 @@ fill_empty_ref_words = ('emptyref', 'пустаяссылка')
 fill_enum_val_words = ('enumvalue', 'значениеперечисления')
 fill_bool_true = ('true', 'истина', 'да')
 fill_bool_false = ('false', 'ложь', 'нет')
-# Прощающий ввод MDObjectRef-путей (Location/Content функц. опции): русские корни метаданных + подвиды →
-# английские. Виды на ЧЁТНЫХ позициях (0,2,4…); имена (нечётные) не трогаем. Английские пути неизменны.
+
+
 md_ref_roots = {
     'справочник': 'Catalog', 'документ': 'Document', 'перечисление': 'Enum', 'константа': 'Constant',
     'регистрсведений': 'InformationRegister', 'регистрнакопления': 'AccumulationRegister',
@@ -1245,9 +1245,9 @@ md_ref_roots = {
     'табличнаячасть': 'TabularSection', 'реквизит': 'Attribute', 'измерение': 'Dimension', 'ресурс': 'Resource',
     'стандартныйреквизит': 'StandardAttribute', 'значениеперечисления': 'EnumValue', 'команда': 'Command',
     'признакучета': 'AccountingFlag', 'признакучёта': 'AccountingFlag',
-    # Ссылочные формы (тип ссылки вместо объекта метаданных): в MDObjectRef-пути нужен ОБЪЕКТ, т.е.
-    # "CatalogRef.Валюты" → "Catalog.Валюты". Вид метаданных, оканчивающийся на Ref, не существует,
-    # поэтому схлопывание однозначно. В ТИПАХ реквизитов запись CatalogRef.X верна — там мапа не применяется.
+
+
+
     'catalogref': 'Catalog', 'documentref': 'Document', 'enumref': 'Enum',
     'chartofaccountsref': 'ChartOfAccounts', 'chartofcharacteristictypesref': 'ChartOfCharacteristicTypes',
     'chartofcalculationtypesref': 'ChartOfCalculationTypes', 'exchangeplanref': 'ExchangePlan',
@@ -1271,11 +1271,11 @@ def normalize_md_object_ref(ref, default_root=None):
         if t:
             parts[k] = t
     return '.'.join(parts)
-# Значения платформенного перечисления ВидСчета (ent:AccountType) — FillValue реквизита Тип у Плана счетов.
+
 ACCOUNT_TYPE_VALUES = ('Active', 'Passive', 'ActivePassive')
-# «Только обороты» (<Turnover>) — предопределённый признак учёта субконто; токен в списке flags наравне с добавленными.
+
 SUBCONTO_TURNOVER_TOKENS = ('turnover', 'толькообороты', 'только обороты', 'оборотный')
-# XxxRef (тип реквизита) → корень DTR-пути (для разворота короткой записи значения).
+
 fill_ref_kind_root = {
     'catalogref': 'Catalog', 'documentref': 'Document', 'enumref': 'Enum',
     'chartofaccountsref': 'ChartOfAccounts', 'chartofcharacteristictypesref': 'ChartOfCharacteristicTypes',
@@ -1296,10 +1296,10 @@ def normalize_fill_ref(s):
     if not root:
         return None
     type_name = parts[1]
-    # Двухчастное "Тип.Имя" — это объект метаданных, а не ЗНАЧЕНИЕ. Значением бывают пустая ссылка,
-    # предопределённый элемент или значение перечисления — все они длиннее. Правило было выведено
-    # только для Enum; без него строка вида "Документ.РеализацияТоваров" молча становилась ссылкой
-    # (на корпусе: 5520 значений в ChoiceParameters и 8623 в FillValue — двухчастных НЕТ ни одного).
+
+
+
+
     if len(parts) < 3:
         return None
     if root == 'Enum':
@@ -1322,7 +1322,7 @@ def expand_fill_short_ref(s, type_str):
     """Короткая запись значения ссылочного реквизита (без точки) → полный DTR-путь по типу, либо None."""
     if not type_str:
         return None
-    if '+' in type_str:          # составной тип — короткая форма неоднозначна
+    if '+' in type_str:
         return None
     t = resolve_type_str(type_str)
     m = re.match(r'^(\w+Ref)\.(.+)$', t)
@@ -1382,13 +1382,13 @@ def emit_fill_value(indent, type_str, spec, has_spec, type_empty=False):
             X(f'{indent}<FillValue xsi:nil="true"/>')
         return
     if spec is None:
-        X(f'{indent}<FillValue xsi:nil="true"/>')       # явный nil-override
+        X(f'{indent}<FillValue xsi:nil="true"/>')
         return
     if isinstance(spec, dict) and spec.get('nil') is True:
-        X(f'{indent}<FillValue xsi:nil="true"/>')       # явный nil на типизированном (маркер декомпилятора)
+        X(f'{indent}<FillValue xsi:nil="true"/>')
         return
     if isinstance(spec, dict) and spec.get('emptyRef') is True:
-        X(f'{indent}<FillValue xsi:type="xr:DesignTimeRef"/>')  # пустая ссылка (маркер декомпилятора)
+        X(f'{indent}<FillValue xsi:type="xr:DesignTimeRef"/>')
         return
     if isinstance(spec, bool):
         X(f'{indent}<FillValue xsi:type="xs:boolean">{"true" if spec else "false"}</FillValue>')
@@ -1402,13 +1402,13 @@ def emit_fill_value(indent, type_str, spec, has_spec, type_empty=False):
         return
     X(f'{indent}<FillValue xsi:type="{xsi_type}">{esc_xml_text(text)}</FillValue>')
 
-# ---------------------------------------------------------------------------
-# 5. Attribute shorthand parser
-# ---------------------------------------------------------------------------
+
+
+
 
 def build_type_str(obj, value_type_only=False):
-    # value_type_only — для корневого определения объекта: там ключ type означает ВИД объекта
-    # (Constant, Catalog, …), а не тип значения, и подхватывать его нельзя.
+
+
     t = str(obj.get('valueType') or ('' if value_type_only else obj.get('type')) or '')
     if t and '(' not in t:
         if t == 'String' and obj.get('length'):
@@ -1444,9 +1444,9 @@ def parse_attribute_shorthand(val):
             parsed['type'] = colon_parts[1].strip()
         parsed['synonym'] = split_camel_case(parsed['name'])
         return parsed
-    # Object form. synonym/tooltip — сквозной проброс (строка ИЛИ dict {ru,en}), НЕ стрингифаим.
+
     name = str(val.get('name', ''))
-    # fillCheck — синоним fillChecking (bool true→ShowError). quickChoice — прощаем bool (true→Use, false→DontUse).
+
     if val.get('fillChecking'):
         fc = str(val['fillChecking'])
     elif val.get('fillCheck') is not None:
@@ -1454,22 +1454,22 @@ def parse_attribute_shorthand(val):
     else:
         fc = ''
     if val.get('quickChoice') is not None:
-        # Через список допустимых значений, как свойства объекта: иначе опечатка из DSL уходит в XML как есть
+
         qc = quick_choice_from_bool(val['quickChoice']) or normalize_enum_value('Attribute.QuickChoice', str(val['quickChoice']))
     else:
         qc = ''
     return {
         'name': name,
         'type': build_type_str(val),
-        # Явный `type: ""` (ключ есть, значение пустое) ≠ отсутствие: пустой <Type/> (реквизит без типа).
+
         'typeEmpty': ('type' in val and str(val.get('type') or '').strip() == '' and not val.get('valueType')),
         'synonym': val['synonym'] if val.get('synonym') is not None else split_camel_case(name),
         'tooltip': val.get('tooltip'),
         'comment': str(val['comment']) if val.get('comment') else '',
-        # Лоуэркейз как в строковом пути (стр.809): проверки флагов регистронезависимы (зеркало PS -contains).
+
         'flags': [str(f).strip().lower() for f in val.get('flags', [])],
-        # Значения перечислений — через список допустимых, как свойства объекта: иначе значение из DSL
-        # (ShowWarning, «Ошибка») уходило в XML как есть, и конфигурация не загружалась.
+
+
         'fillChecking': normalize_enum_value('FillChecking', fc) if fc else '',
         'indexing': normalize_enum_value('Indexing', str(val['indexing'])) if val.get('indexing') else '',
         'multiLine': True if val.get('multiLine') is True else False,
@@ -1505,10 +1505,10 @@ def parse_attribute_shorthand(val):
         'accountingFlag': val.get('accountingFlag'),
         'extDimensionAccountingFlag': val.get('extDimensionAccountingFlag'),
         'addressingDimension': val.get('addressingDimension'),
-        # Режим приведения типов измерения РС (формат 2.18). Ключ обязан доехать до эмиттера:
-        # без него не-дефолтное значение (Deny / DeleteData) молча заменялось на TransformValues.
+
+
         'typeReductionMode': normalize_enum_value('TypeReductionMode', str(val['typeReductionMode'])) if val.get('typeReductionMode') else None,
-        # Поле внешнего источника данных (контекст eds-field).
+
         'nameInDataSource': str(val['nameInDataSource']) if val.get('nameInDataSource') else '',
         'readOnly': val.get('readOnly') is True,
         'allowNull': val.get('allowNull') is True,
@@ -1524,14 +1524,14 @@ def parse_enum_value_shorthand(val):
     name = str(val.get('name', ''))
     return {
         'name': name,
-        # строка ИЛИ {ru,en} → emit_mltext; None → авто из имени
+
         'synonym': val['synonym'] if val.get('synonym') is not None else split_camel_case(name),
         'comment': str(val['comment']) if val.get('comment') else '',
     }
 
-# ---------------------------------------------------------------------------
-# 6. GeneratedType categories
-# ---------------------------------------------------------------------------
+
+
+
 
 generated_types = {
     'Catalog': [
@@ -1698,9 +1698,9 @@ def emit_internal_info(indent, object_type, object_name):
         X(f'{indent}\t</xr:GeneratedType>')
     X(f'{indent}</InternalInfo>')
 
-# ---------------------------------------------------------------------------
-# 7. StandardAttributes
-# ---------------------------------------------------------------------------
+
+
+
 
 standard_attributes_by_type = {
     'Catalog': ['PredefinedDataName', 'Predefined', 'Ref', 'DeletionMark', 'IsFolder', 'Owner', 'Parent', 'Description', 'Code'],
@@ -1713,56 +1713,56 @@ standard_attributes_by_type = {
     'ChartOfAccounts': ['PredefinedDataName', 'Order', 'OffBalance', 'Type', 'Description', 'Code', 'Parent', 'Predefined', 'DeletionMark', 'Ref'],
     'ChartOfCharacteristicTypes': ['PredefinedDataName', 'ValueType', 'Description', 'Code', 'IsFolder', 'Parent', 'Predefined', 'DeletionMark', 'Ref'],
     'ChartOfCalculationTypes': ['PredefinedDataName', 'Predefined', 'Ref', 'DeletionMark', 'ActionPeriodIsBasic', 'Description', 'Code'],
-    # Порядок в каждом списке — канон выгрузки, снят с корпуса acc+erp (внутри типа разброса нет).
-    # Условные члены перечислены в std_attr_conditions — позицию они берут отсюда, а
-    # присутствие определяется свойствами объекта.
-    # У ПВХ IsFolder входит в фикс-список: он есть у всех 23 объектов корпуса с этим блоком.
-    # У регистра расчёта список безусловен: реквизиты периода действия и базового периода
-    # платформа пишет при любых ActionPeriod/BasePeriod/Periodicity (синтетика, все 4 комбинации).
+
+
+
+
+
+
     'BusinessProcess': ['Started', 'HeadTask', 'Completed', 'Ref', 'DeletionMark', 'Date', 'Number'],
     'Task': ['Executed', 'Description', 'RoutePoint', 'BusinessProcess', 'Ref', 'DeletionMark', 'Date', 'Number'],
-    # Порядок снят с выгрузки: у плана обмена блок начинается с ThisNode, а не с Ref
-    # (acc+erp, 8 объектов, разброса нет). Прочие типы в этой таблице совпадают с
-    # платформой — расхождений порядка по ним корпусный раундтрип не показал.
+
+
+
     'ExchangePlan': ['ThisNode', 'ReceivedNo', 'SentNo', 'Ref', 'DeletionMark', 'Description', 'Code'],
     'DocumentJournal': ['Type', 'Ref', 'Date', 'Posted', 'DeletionMark', 'Number'],
 }
 
-# Профиль материализованного блока StandardAttributes (см. коммент в .ps1). Пока только Catalog.
+
 std_attr_profile = {
     'Catalog': {
         'Owner': {'FillChecking': 'ShowError', 'FillFromFillingValue': 'true'},
         'Parent': {'FillFromFillingValue': 'true'},
         'Description': {'FillChecking': 'ShowError'},
     },
-    # ExchangePlan: блок при кастомизации; Наименование/Код → FillChecking=ShowError (корпус 40/38 из 41).
+
     'ExchangePlan': {
         'Description': {'FillChecking': 'ShowError'},
         'Code': {'FillChecking': 'ShowError'},
     },
-    # ChartOfCharacteristicTypes: Наименование → FillChecking=ShowError (21/23), Родитель → FFV=true (23/23).
+
     'ChartOfCharacteristicTypes': {
         'Description': {'FillChecking': 'ShowError'},
         'Parent': {'FillFromFillingValue': 'true'},
     },
-    # ChartOfAccounts: Наименование/Код → FillChecking=ShowError (3/3), Родитель → FFV=true (3/3).
+
     'ChartOfAccounts': {
         'Description': {'FillChecking': 'ShowError'},
         'Code': {'FillChecking': 'ShowError'},
         'Parent': {'FillFromFillingValue': 'true'},
     },
-    # ChartOfCalculationTypes: Наименование → FillChecking=ShowError (Код здесь DontCheck).
+
     'ChartOfCalculationTypes': {
         'Description': {'FillChecking': 'ShowError'},
     },
-    # Document: Дата → FillChecking=ShowError (974/1010 доков acc+erp; дата обязательна).
+
     'Document': {
         'Date': {'FillChecking': 'ShowError'},
     },
 }
 
-# ov — dict переопределений (профиль + DSL): FillChecking, FillFromFillingValue, Synonym,
-# FullTextSearch, DataHistory. Прочие поля — фиксированный schema-дефолт.
+
+
 def emit_standard_attribute(indent, attr_name, ov=None):
     ov = ov or {}
     fc = ov.get('FillChecking', 'DontCheck')
@@ -1778,7 +1778,7 @@ def emit_standard_attribute(indent, attr_name, ov=None):
     efmt = ov.get('EditFormat')
     chi = ov.get('ChoiceHistoryOnInput', 'Auto')
     X(f'{indent}<xr:StandardAttribute name="{attr_name}">')
-    # LinkByType стандартного реквизита (напр. ExtDimensionN→Account у регистра бухгалтерии). DataPath verbatim.
+
     lbt = ov.get('LinkByType')
     if lbt:
         lbt_dp = str(lbt.get('dataPath')) if isinstance(lbt, dict) else str(lbt)
@@ -1793,8 +1793,8 @@ def emit_standard_attribute(indent, attr_name, ov=None):
     X(f'{indent}\t<xr:MultiLine>false</xr:MultiLine>')
     X(f'{indent}\t<xr:FillFromFillingValue>{ffv}</xr:FillFromFillingValue>')
     X(f'{indent}\t<xr:CreateOnInput>Auto</xr:CreateOnInput>')
-    # Формат 2.18 (8.3.25): режим приведения типов. Платформа пишет его КАЖДОМУ стандартному
-    # реквизиту; значение всегда TransformValues, кроме владельца (Owner) — там Deny.
+
+
     if is_format_218:
         trm = ov.get('TypeReductionMode', 'Deny' if attr_name == 'Owner' else 'TransformValues')
         X(f'{indent}\t<xr:TypeReductionMode>{trm}</xr:TypeReductionMode>')
@@ -1826,7 +1826,7 @@ def emit_standard_attribute(indent, attr_name, ov=None):
     elif isinstance(fv_raw, dict) and fv_raw.get('emptyRef') is True:
         X(f'{indent}\t<xr:FillValue xsi:type="xr:DesignTimeRef"/>')
     elif isinstance(fv_raw, dict) and fv_raw.get('typeDescription') is True:
-        X(f'{indent}\t<xr:FillValue xsi:type="v8:TypeDescription"/>')   # пустое типизированное (ValueType ПВХ)
+        X(f'{indent}\t<xr:FillValue xsi:type="v8:TypeDescription"/>')
     else:
         fv_xt, fv_tx = normalize_choice_value(fv_raw)
         if fv_tx == '' or fv_tx is None:
@@ -1840,14 +1840,14 @@ def emit_standard_attribute(indent, attr_name, ov=None):
     emit_choice_parameters(f'{indent}\t', ov.get('ChoiceParameters'), 'xr:ChoiceParameters')
     X(f'{indent}</xr:StandardAttribute>')
 
-# Единый эмиттер блока StandardAttributes — поведение правят ДАННЫЕ, не форк кода (см. коммент в .ps1).
-# std_attr_conditional_types: типы, где блок только при кастомизации (DSL-ключ standardAttributes).
-# Прочие типы → блок всегда (текущее поведение). Миграция типа = +строчка в оба справочника + снэпшоты.
+
+
+
 std_attr_conditional_types = {'Catalog', 'ExchangePlan', 'ChartOfCharacteristicTypes', 'ChartOfAccounts', 'ChartOfCalculationTypes', 'Document'}
 
-# Условные члены списка типа: позиция берётся из standard_attributes_by_type, а присутствие —
-# из свойств самого объекта, как у платформы. Предикат принимает определение параметром
-# (зеркало .ps1, где scriptblock не видит $def вызывающей функции).
+
+
+
 def _period_adjustment_used(d):
     v = d.get('periodAdjustmentLength')
     return v is not None and int(str(v)) > 0
@@ -1862,18 +1862,18 @@ std_attr_conditions = {
     },
 }
 
-# Хвостовая группа: реквизиты, которых нет в списке типа и которые идут ПОСЛЕ него.
-# У бухрегистра это пары субконто. Именами их не перечислить: их количество задаётся
-# свойством MaxExtDimensionCount плана счетов, а не константой (в корпусе везде 3, но
-# это однородность выборки, а не правило). Поэтому — шаблон, а не список.
+
+
+
+
 std_attr_tail_pattern = {
     'AccountingRegister': r'^ExtDimension(Type)?\d+$',
 }
 
-# Состав хвоста задаёт не DSL, а объект, на который регистр ссылается: пар субконто столько,
-# сколько у плана счетов MaxExtDimensionCount. Читаем его из выгрузки — как версию формата из
-# Configuration.xml, — чтобы регистр, описанный неполным DSL, совпал с тем, что материализует
-# платформа. План не найден → хвост не генерируем и говорим об этом в выводе.
+
+
+
+
 std_attr_tail_hint = None
 
 def _acc_register_ext_dimension_tail(d, object_name, out_dir):
@@ -1881,7 +1881,7 @@ def _acc_register_ext_dimension_tail(d, object_name, out_dir):
     ref = str(d.get('chartOfAccounts') or '')
     if not ref:
         return []
-    chart_name = re.sub(r'^.*\.', '', ref)   # ссылка вида ChartOfAccounts.X (имя объекта точек не содержит)
+    chart_name = re.sub(r'^.*\.', '', ref)
     path = os.path.join(out_dir, 'ChartsOfAccounts', chart_name + '.xml')
     if not os.path.isfile(path):
         std_attr_tail_hint = ("ChartOfAccounts '%s' not found in dump — ExtDimension pairs not generated "
@@ -1892,7 +1892,7 @@ def _acc_register_ext_dimension_tail(d, object_name, out_dir):
     n = int(m.group(1)) if m else 0
     out = []
     for i in range(1, n + 1):
-        # ExtDimensionN связан с Account через LinkByType (LinkItem = номер), ExtDimensionTypeN — нет.
+
         out.append(('ExtDimension%d' % i,
                     {'LinkByType': {'dataPath': 'AccountingRegister.%s.StandardAttribute.Account' % object_name,
                                     'linkItem': i}}))
@@ -1911,17 +1911,17 @@ def emit_standard_attributes(indent, object_type):
     if conditional and sa is None:
         return
     if isinstance(sa, str) and sa == '':
-        return  # opt-out `standardAttributes:""` (дом-конвенция суппресса, ~5% регистров опускают all-default блок)
+        return
     profile = std_attr_profile.get(object_type, {})
-    # Список типа задаёт ПОРЯДОК всех известных стандартных реквизитов, включая условные:
-    # их позиция бывает и до, и после обязательных (у бухрегистра PeriodAdjustment идёт
-    # перед Account, RecordType — после, а ExtDimension1..3/ExtDimensionType1..3 — после Period),
-    # поэтому «условные скопом вперёд» не выражает канон.
+
+
+
+
     cond = std_attr_conditions.get(object_type)
-    # Ключи, которых нет в списке типа ВООБЩЕ. По умолчанию их позиция — ПЕРЕД списком
-    # (легаси вроде ExchangeDate у части планов обмена). Подходящие под хвостовой шаблон
-    # типа идут ПОСЛЕ, в порядке номера, а внутри номера — сначала ExtDimensionN, затем
-    # ExtDimensionTypeN (порядок платформы).
+
+
+
+
     tail_re = std_attr_tail_pattern.get(object_type)
     extra, tail = [], []
     if isinstance(sa, dict):
@@ -1932,8 +1932,8 @@ def emit_standard_attributes(indent, object_type):
                 tail.append(k)
             else:
                 extra.append(k)
-    # Хвост, выведенный из связанного объекта: дополняет DSL, а не заменяет его — лишнее из DSL
-    # остаётся (прощаем), недостающее добавляется вместе со своими значениями по умолчанию.
+
+
     derived_ov = {}
     gen = std_attr_tail_derived.get(object_type)
     if gen:
@@ -1944,8 +1944,8 @@ def emit_standard_attributes(indent, object_type):
     tail.sort(key=lambda k: (int(re.search(r'\d+', k).group()), 1 if re.search(r'Type\d+$', k) else 0))
     X(f'{indent}<StandardAttributes>')
     for a in extra + list(attrs) + tail:
-        # Условный реквизит: эмитим, если так велят свойства объекта ЛИБО если ключ есть в DSL.
-        # Дизъюнкция страхует роундтрип — декомпилятор перечисляет все имена блока.
+
+
         if cond and a in cond:
             present = (isinstance(sa, dict) and a in sa) or cond[a](defn)
             if not present:
@@ -1956,9 +1956,9 @@ def emit_standard_attributes(indent, object_type):
             d = sa.get(a)
             if d:
                 if d.get('synonym') is not None:
-                    ov['Synonym'] = d['synonym']   # строка ИЛИ {ru,en}
+                    ov['Synonym'] = d['synonym']
                 if d.get('tooltip') is not None:
-                    ov['ToolTip'] = d['tooltip']   # строка ИЛИ {ru,en}
+                    ov['ToolTip'] = d['tooltip']
                 if d.get('fillChecking'):
                     ov['FillChecking'] = normalize_enum_value('FillChecking', str(d['fillChecking']))
                 if d.get('fillFromFillingValue') is not None:
@@ -1980,7 +1980,7 @@ def emit_standard_attributes(indent, object_type):
                 if d.get('mask'):
                     ov['Mask'] = str(d['mask'])
                 if d.get('format') is not None:
-                    ov['Format'] = d['format']         # строка ИЛИ {ru,en}
+                    ov['Format'] = d['format']
                 if d.get('editFormat') is not None:
                     ov['EditFormat'] = d['editFormat']
                 if d.get('choiceForm'):
@@ -2018,9 +2018,9 @@ def emit_tabular_standard_attributes(indent, line_number=None):
     emit_standard_attribute(f'{indent}\t', 'LineNumber', ov)
     X(f'{indent}</StandardAttributes>')
 
-# ---------------------------------------------------------------------------
-# 8. Attribute emitter
-# ---------------------------------------------------------------------------
+
+
+
 
 RESERVED_ATTR_NAMES = {
     'Ref', 'DeletionMark', 'Code', 'Description', 'Date', 'Number', 'Posted',
@@ -2052,30 +2052,30 @@ RESERVED_ATTR_NAMES_RU = {
     '\u041f\u0435\u0440\u0438\u043e\u0434\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f\u0411\u0430\u0437\u043e\u0432\u044b\u0439',
 }
 
-# Стандартные реквизиты по типу объекта (EN + RU). Совпадение имени реквизита с ними платформа
-# не позволит — жёсткий отказ. Контексты вне карты → мягкое предупреждение по плоскому списку.
+
+
 RESERVED_BY_CONTEXT = {
     'catalog': {
-        'ref', 'ссылка',                      # Ссылка
-        'deletionmark', 'пометкаудаления',  # ПометкаУдаления
-        'predefined', 'предопределенный',  # Предопределенный
-        'predefineddataname', 'имяпредопределенныхданных',  # ИмяПредопределенныхДанных
-        'code', 'код',                                        # Код
-        'description', 'наименование',  # Наименование
-        'owner', 'владелец',          # Владелец
-        'parent', 'родитель',         # Родитель
-        'isfolder', 'этогруппа',  # ЭтоГруппа
+        'ref', 'ссылка',
+        'deletionmark', 'пометкаудаления',
+        'predefined', 'предопределенный',
+        'predefineddataname', 'имяпредопределенныхданных',
+        'code', 'код',
+        'description', 'наименование',
+        'owner', 'владелец',
+        'parent', 'родитель',
+        'isfolder', 'этогруппа',
     },
     'document': {
-        'ref', 'ссылка',                      # Ссылка
-        'deletionmark', 'пометкаудаления',  # ПометкаУдаления
-        'date', 'дата',                                  # Дата
-        'number', 'номер',                          # Номер
-        'posted', 'проведен',        # Проведен
+        'ref', 'ссылка',
+        'deletionmark', 'пометкаудаления',
+        'date', 'дата',
+        'number', 'номер',
+        'posted', 'проведен',
     },
 }
 
-# Стандартные реквизиты по типу для разворота dataPath: [(EN, RU), ...].
+
 STD_ATTR_BY_TYPE = {
     'Catalog': [('Ref', 'Ссылка'), ('DeletionMark', 'ПометкаУдаления'), ('Predefined', 'Предопределенный'),
                 ('PredefinedDataName', 'ИмяПредопределенныхДанных'), ('Code', 'Код'), ('Description', 'Наименование'),
@@ -2101,9 +2101,9 @@ def expand_data_path(dp):
         return dp
     s = str(dp)
     if re.search(r'[:/]', s):
-        return s   # спец-путь (напр. 0:GUID/0:GUID в зависимостях ПВХ) — не разворачиваем
+        return s
     if re.match(r'^-?\d+$', s):
-        return s   # голый (отрицательный) индекс-маркер (напр. -8 в ChoiceParameterLinks) — verbatim
+        return s
     if re.match(r'^(StandardAttribute|Attribute)\.', s):
         return f'{obj_type}.{obj_name}.{s}'
     if '.' not in s:
@@ -2158,7 +2158,7 @@ def emit_based_on(indent, items):
         X(f'{indent}\t<xr:Item xsi:type="xr:MDObjectRef">{esc_xml_text(normalize_md_object_ref(str(it)))}</xr:Item>')
     X(f'{indent}</BasedOn>')
 
-# --- Параметры/связи выбора (порт из form-compile) ---
+
 
 def ch_el_prop(obj, names):
     if obj is None:
@@ -2278,7 +2278,7 @@ def emit_choice_parameters(indent, cp, tag='ChoiceParameters'):
         if not has_val:
             X(f'{indent}\t\t<app:value xsi:nil="true"/>')
         elif is_empty_ref(val):
-            # Пустая ссылка (маркер декомпилятора emptyRef) — тип обязан остаться DesignTimeRef.
+
             X(f'{indent}\t\t<app:value xsi:type="xr:DesignTimeRef"/>')
         elif val_is_array:
             X(f'{indent}\t\t<app:value xsi:type="v8:FixedArray">')
@@ -2333,7 +2333,7 @@ def emit_choice_parameter_links(indent, cpl, tag='ChoiceParameterLinks'):
         X(f'{indent}\t</xr:Link>')
     X(f'{indent}</{tag}>')
 
-# --- Characteristics (привязка ПВХ «Дополнительные реквизиты и сведения») ---
+
 
 CHAR_FROM_TS_TYPES = {'Catalog', 'Document', 'ChartOfCharacteristicTypes', 'ChartOfCalculationTypes',
                       'ChartOfAccounts', 'ExchangePlan', 'BusinessProcess', 'Task'}
@@ -2377,7 +2377,7 @@ def expand_char_field(field, from_):
     if not s:
         return s
     if s == '-1':
-        return '-1'   # поле не задано (empty-характеристика)
+        return '-1'
     if re.match(r'^(StandardAttribute|Attribute|Dimension|Resource)\.', s):
         return f'{from_}.{s}'
     if '.' not in s:
@@ -2410,7 +2410,7 @@ def emit_characteristics(indent, chars):
         X(f'{indent}\t\t<xr:CharacteristicTypes from="{esc_xml(t_from)}">')
         X(f'{indent}\t\t\t<xr:KeyField>{esc_xml_text(key)}</xr:KeyField>')
         X(f'{indent}\t\t\t<xr:TypesFilterField>{esc_xml_text(tff)}</xr:TypesFilterField>')
-        # filterValue: None→nil; голое→xs:string, полный путь→DTR, bool→xs:boolean.
+
         tfv_raw = ch_el_prop(types, ['filterValue', 'typesFilterValue'])
         if tfv_raw is None:
             X(f'{indent}\t\t\t<xr:TypesFilterValue xsi:nil="true"/>')
@@ -2420,8 +2420,8 @@ def emit_characteristics(indent, chars):
                 X(f'{indent}\t\t\t<xr:TypesFilterValue xsi:type="{tfv_xt}"/>')
             else:
                 X(f'{indent}\t\t\t<xr:TypesFilterValue xsi:type="{tfv_xt}">{esc_xml_text(tfv_tx)}</xr:TypesFilterValue>')
-        # Числовое значение (обычно -1 или 0) — как есть; expand_char_field примет "0" за короткое
-        # имя поля и выдаст "<from>.Attribute.0".
+
+
         dpf_out = str(dpf) if re.fullmatch(r'-?\d+', str(dpf)) else esc_xml_text(expand_char_field(str(dpf), t_from))
         X(f'{indent}\t\t\t<xr:DataPathField>{dpf_out}</xr:DataPathField>')
         X(f'{indent}\t\t\t<xr:MultipleValuesUseField>{mvu}</xr:MultipleValuesUseField>')
@@ -2445,9 +2445,9 @@ def emit_min_max_value(indent, tag, val):
     X(f'{indent}<{tag} xsi:type="{t}">{esc_xml_text(str(val))}</{tag}>')
 
 def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
-    # context: "catalog", "document", "object", "processor", "tabular", "processor-tabular", "register",
-    #   "account" (реквизит Плана счетов: как catalog, но без <Use>), "account-flag" (признак учёта ПС:
-    #   как account, но без <Indexing>/<FullTextSearch>, тип по умолчанию Boolean; elem_tag = AccountingFlag/ExtDimensionAccountingFlag)
+
+
+
     attr_name = parsed['name']
     ctx_reserved = RESERVED_BY_CONTEXT.get(context)
     if ctx_reserved is not None:
@@ -2467,7 +2467,7 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
         X(f'{indent}\t\t<Comment/>')
     type_str = parsed['type']
     if parsed.get('typeEmpty'):
-        # Явный пустой тип (реквизит без типа / произвольный) → <Type/>.
+
         X(f'{indent}\t\t<Type/>')
     elif type_str:
         emit_value_type(f'{indent}\t\t', type_str)
@@ -2495,8 +2495,8 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
     X(f'{indent}\t\t<ExtendedEdit>{ext_edit}</ExtendedEdit>')
     emit_min_max_value(f'{indent}\t\t', 'MinValue', parsed.get('minValue'))
     emit_min_max_value(f'{indent}\t\t', 'MaxValue', parsed.get('maxValue'))
-    # FillFromFillingValue / FillValue — not for tabular/processor/chart/register-other
-    # (Chart*, AccumulationRegister/AccountingRegister/CalculationRegister don't support these)
+
+
     if context not in ('tabular', 'processor', 'chart', 'register-other', 'register-accum', 'register-calc', 'register-account'):
         ffv = 'true' if (parsed.get('fillFromFillingValue') is True or (elem_tag == 'Dimension' and 'master' in parsed.get('flags', []))) else 'false'
         X(f'{indent}\t\t<FillFromFillingValue>{ffv}</FillFromFillingValue>')
@@ -2508,8 +2508,8 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
     if parsed.get('fillChecking'):
         fill_checking = parsed['fillChecking']
     X(f'{indent}\t\t<FillChecking>{fill_checking}</FillChecking>')
-    # Поле внешнего источника (eds-field) не имеет ChoiceFoldersAndItems и LinkByType, а ChoiceForm
-    # у него стоит ПОСЛЕ ChoiceHistoryOnInput, а не перед — порядок снят с выгрузки платформы.
+
+
     if context != 'eds-field':
         X(f'{indent}\t\t<ChoiceFoldersAndItems>{parsed.get("choiceFoldersAndItems") or "Items"}</ChoiceFoldersAndItems>')
     emit_choice_parameter_links(f'{indent}\t\t', parsed.get('choiceParameterLinks'))
@@ -2530,7 +2530,7 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
         X(f'{indent}\t\t<ReadOnly>{ro}</ReadOnly>')
         an = 'true' if (parsed.get('allowNull') is True or 'nullable' in parsed.get('flags', [])) else 'false'
         X(f'{indent}\t\t<AllowNull>{an}</AllowNull>')
-    # Измерение регистра сведений: Master/MainFilter/DenyIncompleteValues (между ChoiceHistoryOnInput и Indexing).
+
     if elem_tag == 'Dimension' and context == 'register-info':
         master = 'true' if (parsed.get('master') is True or 'master' in parsed.get('flags', [])) else 'false'
         main_filter = 'true' if (parsed.get('mainFilter') is True or 'mainfilter' in parsed.get('flags', [])) else 'false'
@@ -2538,23 +2538,23 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
         X(f'{indent}\t\t<Master>{master}</Master>')
         X(f'{indent}\t\t<MainFilter>{main_filter}</MainFilter>')
         X(f'{indent}\t\t<DenyIncompleteValues>{deny_incomplete}</DenyIncompleteValues>')
-    # Измерение регистра накопления: DenyIncompleteValues (между ChoiceHistoryOnInput и Indexing).
+
     if elem_tag == 'Dimension' and context == 'register-accum':
         deny_incomplete = 'true' if (parsed.get('denyIncompleteValues') is True or 'denyincomplete' in parsed.get('flags', [])) else 'false'
         X(f'{indent}\t\t<DenyIncompleteValues>{deny_incomplete}</DenyIncompleteValues>')
-    # Измерение регистра расчёта: DenyIncompleteValues + BaseDimension.
+
     if elem_tag == 'Dimension' and context == 'register-calc':
         deny_incomplete = 'true' if (parsed.get('denyIncompleteValues') is True or 'denyincomplete' in parsed.get('flags', [])) else 'false'
         base_dimension = 'true' if (parsed.get('baseDimension') is True or 'base' in parsed.get('flags', [])) else 'false'
         X(f'{indent}\t\t<DenyIncompleteValues>{deny_incomplete}</DenyIncompleteValues>')
         X(f'{indent}\t\t<BaseDimension>{base_dimension}</BaseDimension>')
-    # Регистр расчёта: ScheduleLink у измерений и реквизитов (НЕ ресурсов), перед Indexing. Дефолт пустой.
+
     if context == 'register-calc' and elem_tag in ('Dimension', 'Attribute'):
         if parsed.get('scheduleLink'):
             X(f'{indent}\t\t<ScheduleLink>{esc_xml_text(str(parsed["scheduleLink"]))}</ScheduleLink>')
         else:
             X(f'{indent}\t\t<ScheduleLink/>')
-    # Измерение/ресурс регистра бухгалтерии: Balance + AccountingFlag, затем DenyIncompleteValues (изм.) / ExtDimensionAccountingFlag (рес.).
+
     if context == 'register-account' and elem_tag in ('Dimension', 'Resource'):
         balance = 'true' if (parsed.get('balance') is True or 'balance' in parsed.get('flags', [])) else 'false'
         X(f'{indent}\t\t<Balance>{balance}</Balance>')
@@ -2570,18 +2570,18 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
                 X(f'{indent}\t\t<ExtDimensionAccountingFlag>{esc_xml_text(str(parsed["extDimensionAccountingFlag"]))}</ExtDimensionAccountingFlag>')
             else:
                 X(f'{indent}\t\t<ExtDimensionAccountingFlag/>')
-    # Use — у реквизитов справочника и ПВХ. Позиция РАЗНАЯ: справочник пишет Use ПЕРЕД
-    # Indexing, ПВХ — ПОСЛЕ него (корпус acc+erp: Catalog `Use,Indexing,FullTextSearch`,
-    # ПВХ `Indexing,Use,FullTextSearch,DataHistory`). Отсюда отдельный контекст 'cct':
-    # структурно реквизит ПВХ совпадает со справочником, расходится только этим порядком.
+
+
+
+
     use_value = parsed.get("use") or "ForItem"
     if context == 'catalog':
         X(f'{indent}\t\t<Use>{use_value}</Use>')
-    # и не для полей внешнего источника: индексами и полнотекстовым поиском чужой таблицы 1С не владеет.
+
     if context not in ('processor', 'processor-tabular', 'eds-field'):
-        # Признаки учёта ПС (account-flag) не имеют <Indexing>/<FullTextSearch>, но имеют <DataHistory>.
+
         if context != 'account-flag':
-            # Ресурс регистра накопления НЕ имеет <Indexing> (только <FullTextSearch>); измерение/реквизит — имеют.
+
             if not (context in ('register-accum', 'register-calc', 'register-account') and elem_tag == 'Resource'):
                 indexing = 'DontIndex'
                 if 'index' in parsed.get('flags', []):
@@ -2593,30 +2593,30 @@ def emit_attribute(indent, parsed, context, elem_tag='Attribute'):
                 X(f'{indent}\t\t<Indexing>{indexing}</Indexing>')
             if context == 'cct':
                 X(f'{indent}\t\t<Use>{use_value}</Use>')
-            # Реквизит адресации задачи: AddressingDimension (между Indexing и FullTextSearch).
+
             if context == 'task-addressing' and elem_tag == 'AddressingAttribute':
                 if parsed.get('addressingDimension'):
                     X(f'{indent}\t\t<AddressingDimension>{esc_xml_text(str(parsed["addressingDimension"]))}</AddressingDimension>')
                 else:
                     X(f'{indent}\t\t<AddressingDimension/>')
             X(f'{indent}\t\t<FullTextSearch>{parsed.get("fullTextSearch") or "Use"}</FullTextSearch>')
-        # Измерение регистра накопления: UseInTotals (после FullTextSearch, дефолт true).
+
         if elem_tag == 'Dimension' and context == 'register-accum':
             use_in_totals = 'false' if (parsed.get('useInTotals') is False or 'nouseintotals' in parsed.get('flags', [])) else 'true'
             X(f'{indent}\t\t<UseInTotals>{use_in_totals}</UseInTotals>')
-        # DataHistory — not for Chart* types and non-InformationRegister register family
+
         if context not in ('chart', 'register-other', 'register-accum', 'register-calc', 'register-account'):
             X(f'{indent}\t\t<DataHistory>{parsed.get("dataHistory") or "Use"}</DataHistory>')
-    # Формат 2.18 (8.3.25): режим приведения типов — последним в Properties и ТОЛЬКО у измерений
-    # регистра сведений (у реквизитов/ресурсов и у прочих семейств регистров платформа его не пишет).
+
+
     if is_format_218 and elem_tag == 'Dimension' and context == 'register-info':
         X(f'{indent}\t\t<TypeReductionMode>{parsed.get("typeReductionMode") or "TransformValues"}</TypeReductionMode>')
     X(f'{indent}\t</Properties>')
     X(f'{indent}</{elem_tag}>')
 
-# ---------------------------------------------------------------------------
-# 9. TabularSection emitter
-# ---------------------------------------------------------------------------
+
+
+
 
 def emit_command_picture(indent, cmd):
     """<Picture> команды — структурный блок (зеркало form-compile). Дефолт LoadTransparent=true (конвенция
@@ -2713,17 +2713,17 @@ def emit_tabular_section(indent, ts_name, columns, object_type, object_name, ts_
     emit_mltext(f'{indent}\t\t', 'ToolTip', ts_tooltip)
     ts_fc = normalize_enum_value('FillChecking', str(ts_fill_checking)) if ts_fill_checking else 'DontCheck'
     X(f'{indent}\t\t<FillChecking>{ts_fc}</FillChecking>')
-    # TS-блок стандартных реквизитов (LineNumber) эмитим ВСЕГДА, кроме подавления `lineNumber: ""` (дом-конвенция
-    # суппресса): ~6% ТЧ исторически опускают блок (правило не выводимо — Товары all-default его имеет, соседи нет).
+
+
     if not (isinstance(ts_line_number, str) and ts_line_number == ''):
         emit_tabular_standard_attributes(f'{indent}\t\t', ts_line_number)
     if object_type in ('Catalog', 'ChartOfCharacteristicTypes'):
         X(f'{indent}\t\t<Use>{normalize_enum_value("TabularSection.Use", str(ts_use)) if ts_use else "ForItem"}</Use>')
-    # Формат 2.20 (8.3.27): длина номера строки ТЧ (5..9 → до 999 999 999 строк вместо 99 999).
-    # Последним в Properties. Дефолт платформа берёт из режима совместимости на момент создания ТЧ.
-    # ТОЛЬКО у объектов с хранением в БД: обработкам и отчётам платформа тег не пишет вовсе
-    # (проверено на двух конфигурациях: 0 из 235+257 ТЧ обработок и 0 из 106+8 ТЧ отчётов).
-    # Свойство задаёт разрядность физического номера строки в таблице — у обработок таблицы нет.
+
+
+
+
+
     if is_format_220 and object_type not in ('DataProcessor', 'Report', 'ExternalDataProcessor', 'ExternalReport'):
         lnl = int(ts_line_number_length) if ts_line_number_length not in (None, '') else line_number_length_default
         X(f'{indent}\t\t<LineNumberLength>{lnl}</LineNumberLength>')
@@ -2736,9 +2736,9 @@ def emit_tabular_section(indent, ts_name, columns, object_type, object_name, ts_
     X(f'{indent}\t</ChildObjects>')
     X(f'{indent}</TabularSection>')
 
-# ---------------------------------------------------------------------------
-# 10. EnumValue emitter
-# ---------------------------------------------------------------------------
+
+
+
 
 def emit_enum_value(indent, parsed):
     uid = new_uuid()
@@ -2750,16 +2750,16 @@ def emit_enum_value(indent, parsed):
         X(f'{indent}\t\t<Comment>{esc_xml_text(parsed["comment"])}</Comment>')
     else:
         X(f'{indent}\t\t<Comment/>')
-    # Цвет значения перечисления — свойство формата 2.21 (8.5), последним в Properties.
+
     if is_format_221:
         color = str(parsed['color']) if parsed.get('color') else 'auto'
         X(f'{indent}\t\t<Color>{esc_xml_text(color)}</Color>')
     X(f'{indent}\t</Properties>')
     X(f'{indent}</EnumValue>')
 
-# ---------------------------------------------------------------------------
-# 11. Dimension emitter
-# ---------------------------------------------------------------------------
+
+
+
 
 def emit_dimension(indent, parsed, register_type):
     uid = new_uuid()
@@ -2827,9 +2827,9 @@ def emit_dimension(indent, parsed, register_type):
     X(f'{indent}\t</Properties>')
     X(f'{indent}</Dimension>')
 
-# ---------------------------------------------------------------------------
-# 12. Resource emitter
-# ---------------------------------------------------------------------------
+
+
+
 
 def emit_resource(indent, parsed, register_type):
     uid = new_uuid()
@@ -2887,9 +2887,9 @@ def emit_resource(indent, parsed, register_type):
     X(f'{indent}\t</Properties>')
     X(f'{indent}</Resource>')
 
-# ---------------------------------------------------------------------------
-# 13. Property emitters per type
-# ---------------------------------------------------------------------------
+
+
+
 
 def emit_catalog_properties(indent):
     i = indent
@@ -2945,7 +2945,7 @@ def emit_catalog_properties(indent):
     choice_mode = get_enum_prop('ChoiceMode', 'choiceMode', 'BothWays')
     X(f'{i}<QuickChoice>{quick_choice}</QuickChoice>')
     X(f'{i}<ChoiceMode>{choice_mode}</ChoiceMode>')
-    # InputByString: override `inputByString` (массив имён, авто-резолв; [] = пусто) ЛИБО дефолт [Descr при D>0]+[Code при C>0].
+
     if 'inputByString' in defn:
         ib_fields = [expand_data_path(str(x)) for x in (defn.get('inputByString') or [])]
     else:
@@ -3017,9 +3017,9 @@ def emit_document_properties(indent):
     emit_standard_attributes(i, 'Document')
     emit_characteristics(i, defn.get('characteristics'))
     emit_based_on(i, defn.get('basedOn'))
-    # InputByString: override `inputByString` ЛИБО дефолт [Номер при N>0].
-    # Номер — в дефолт ввода по строке только при ненулевой длине номера, как код у справочника:
-    # «Указано неверное поле для ввода по строке: Номер» (8.3.24, 8.5.1).
+
+
+
     if 'inputByString' in defn:
         ib_fields = [expand_data_path(str(x)) for x in (defn.get('inputByString') or [])]
     else:
@@ -3040,7 +3040,7 @@ def emit_document_properties(indent):
     X(f'{i}<RegisterRecordsDeletion>{get_enum_prop("RegisterRecordsDeletion", "registerRecordsDeletion", "AutoDelete")}</RegisterRecordsDeletion>')
     X(f'{i}<RegisterRecordsWritingOnPost>{get_enum_prop("RegisterRecordsWritingOnPost", "registerRecordsWritingOnPost", "WriteSelected")}</RegisterRecordsWritingOnPost>')
     X(f'{i}<SequenceFilling>{get_enum_prop("SequenceFilling", "sequenceFilling", "AutoFill")}</SequenceFilling>')
-    # RegisterRecords — движения (список MDObjectRef, синонимы типов резолвятся).
+
     reg_records = []
     if defn.get('registerRecords'):
         for rr in defn['registerRecords']:
@@ -3115,7 +3115,7 @@ def emit_constant_properties(indent):
         X(f'{i}<Comment>{esc_xml_text(str(defn["comment"]))}</Comment>')
     else:
         X(f'{i}<Comment/>')
-    # Type — valueType (явный '' → <Type/>, реквизит без типа; отсутствие → String дефолт).
+
     value_type = build_type_str(defn, value_type_only=True)
     type_empty = defn.get('valueType') is not None and str(defn.get('valueType')).strip() == ''
     if type_empty:
@@ -3226,7 +3226,7 @@ def emit_accumulation_register_properties(indent):
     emit_mltext(i, 'ExtendedListPresentation', defn.get('extendedListPresentation'))
     emit_mltext(i, 'Explanation', defn.get('explanation'))
 
-# --- 13a. DefinedType, CommonModule, ScheduledJob, EventSubscription ---
+
 
 def emit_defined_type_properties(indent):
     i = indent
@@ -3236,7 +3236,7 @@ def emit_defined_type_properties(indent):
         X(f'{i}<Comment>{esc_xml_text(str(defn["comment"]))}</Comment>')
     else:
         X(f'{i}<Comment/>')
-    # Type — единый эмиттер emit_value_type/emit_type_content (составной через ' + '); valueType или valueTypes.
+
     if defn.get('valueType'):
         vt = str(defn['valueType'])
     elif defn.get('valueTypes'):
@@ -3244,10 +3244,10 @@ def emit_defined_type_properties(indent):
     else:
         vt = ''
     if vt:
-        # Состав определяемого типа — только конкретные типы. Тип-множество внутри платформа не
-        # принимает: загрузка падает целиком с «ОпределяемыйТип.<Имя> - Недопустимый тип» (замерено
-        # на 8.3.24.1691 для ОпределяемыйТип, Характеристика, ЛюбаяСсылка и голых ссылок).
-        # Отказываем здесь, чтобы ошибка называла причину, а не приходила из Конфигуратора.
+
+
+
+
         mark = len(lines)
         emit_value_type(i, vt)
         sets = get_emitted_type_sets(mark)
@@ -3268,15 +3268,15 @@ def emit_functional_option_properties(indent):
         X(f'{i}<Comment>{esc_xml_text(str(defn["comment"]))}</Comment>')
     else:
         X(f'{i}<Comment/>')
-    # Location — хранилище значения опции (ссылка verbatim; location или value).
+
     loc = str(defn['location']) if defn.get('location') else (str(defn['value']) if defn.get('value') else '')
     if loc:
         X(f'{i}<Location>{esc_xml_text(normalize_md_object_ref(loc))}</Location>')
     else:
         X(f'{i}<Location/>')
-    # PrivilegedGetMode — дефолт true (корпус 2864/2864).
+
     X(f'{i}<PrivilegedGetMode>{"true" if get_bool_prop("privilegedGetMode", True) else "false"}</PrivilegedGetMode>')
-    # Content — зависимые объекты (список MDObjectRef-путей). omit-on-empty.
+
     content = list(defn['content']) if defn.get('content') else []
     if content:
         X(f'{i}<Content>')
@@ -3391,8 +3391,8 @@ def emit_common_form_properties(indent):
         X(f'{i}</UsePurposes>')
     else:
         X(f'{i}<UsePurposes/>')
-    # Использование в режиме совместимости интерфейса — свойство формата 2.21 (8.5),
-    # между UsePurposes и UseStandardCommands.
+
+
     if is_format_221:
         X(f'{i}<UseInInterfaceCompatibilityMode>'
           f'{get_enum_prop("UseInInterfaceCompatibilityMode", "useInInterfaceCompatibilityMode", "Any")}'
@@ -3644,19 +3644,19 @@ def emit_scheduled_job_properties(indent):
     else:
         X(f'{i}<Comment/>')
     method_name = str(defn['methodName']) if defn.get('methodName') else ''
-    # Ensure CommonModule. prefix
+
     if method_name and not method_name.startswith('CommonModule.'):
         method_name = f'CommonModule.{method_name}'
     X(f'{i}<MethodName>{esc_xml_text(method_name)}</MethodName>')
-    # Description — плоская строка (дефолт ПУСТО, не синоним — иначе роундтрип рвётся).
+
     description = str(defn['description']) if defn.get('description') else ''
     if description:
         X(f'{i}<Description>{esc_xml_text(description)}</Description>')
     else:
         X(f'{i}<Description/>')
     key = str(defn['key']) if defn.get('key') else ''
-    # Пустое значение → самозакрывающийся, как у <Description> выше: Конфигуратор
-    # не пишет пустых пар.
+
+
     if key:
         X(f'{i}<Key>{esc_xml_text(key)}</Key>')
     else:
@@ -3689,12 +3689,12 @@ def emit_event_subscription_properties(indent):
     event = str(defn['event']) if defn.get('event') else 'BeforeWrite'
     X(f'{i}<Event>{event}</Event>')
     handler = str(defn['handler']) if defn.get('handler') else ''
-    # Ensure CommonModule. prefix
+
     if handler and not handler.startswith('CommonModule.'):
         handler = f'CommonModule.{handler}'
     X(f'{i}<Handler>{esc_xml_text(handler)}</Handler>')
 
-# --- 13b. Report, DataProcessor ---
+
 
 def emit_report_properties(indent):
     i = indent
@@ -3704,8 +3704,8 @@ def emit_report_properties(indent):
         X(f'{i}<Comment>{esc_xml_text(defn["comment"])}</Comment>')
     else:
         X(f'{i}<Comment/>')
-    # UseStandardCommands: дефолт true (авторски-безопасно — доступность через стандартный командный интерфейс;
-    # при false и без переопределения размещения команд объект доступен лишь по навигационной ссылке).
+
+
     use_std_cmds = 'true' if get_bool_prop('useStandardCommands', True) else 'false'
     X(f'{i}<UseStandardCommands>{use_std_cmds}</UseStandardCommands>')
     emit_verbatim_ref(i, 'DefaultForm', defn.get('defaultForm'))
@@ -3714,7 +3714,7 @@ def emit_report_properties(indent):
     emit_verbatim_ref(i, 'DefaultSettingsForm', defn.get('defaultSettingsForm'))
     emit_verbatim_ref(i, 'AuxiliarySettingsForm', defn.get('auxiliarySettingsForm'))
     emit_verbatim_ref(i, 'DefaultVariantForm', defn.get('defaultVariantForm'))
-    # Вспомогательная форма варианта отчёта — свойство формата 2.21 (8.5).
+
     if is_format_221:
         emit_verbatim_ref(i, 'AuxiliaryVariantForm', defn.get('auxiliaryVariantForm'))
     emit_verbatim_ref(i, 'VariantsStorage', defn.get('variantsStorage'))
@@ -3741,7 +3741,7 @@ def emit_data_processor_properties(indent):
     emit_mltext(i, 'ExtendedPresentation', defn.get('extendedPresentation'))
     emit_mltext(i, 'Explanation', defn.get('explanation'))
 
-# --- 13c. ExchangePlan, ChartOfCharacteristicTypes, DocumentJournal ---
+
 
 def emit_exchange_plan_properties(indent):
     i = indent
@@ -3762,7 +3762,7 @@ def emit_exchange_plan_properties(indent):
     X(f'{i}<EditType>{get_enum_prop("EditType", "editType", "InDialog")}</EditType>')
     X(f'{i}<QuickChoice>{"true" if defn.get("quickChoice") is True else "false"}</QuickChoice>')
     X(f'{i}<ChoiceMode>{get_enum_prop("ChoiceMode", "choiceMode", "BothWays")}</ChoiceMode>')
-    # InputByString: override `inputByString` ЛИБО дефолт [Descr при D>0]+[Code при C>0] (prefix ExchangePlan).
+
     if 'inputByString' in defn:
         ib_fields = [expand_data_path(str(x)) for x in (defn.get('inputByString') or [])]
     else:
@@ -3825,11 +3825,11 @@ def emit_chart_of_characteristic_types_properties(indent):
         X(f'{i}<Type>')
         mark = len(lines)
         emit_type_content(f'{i}\t', str(vt))
-        # В типе значения ПВХ Конфигуратор предлагает единственное множество — ОпределяемыйТип.
-        # Голого метатипа (СправочникСсылка/ДокументСсылка/…) и ЛюбойСсылки в дереве выбора нет
-        # вовсе, Характеристики — тоже (тип значения характеристики не может быть значением
-        # характеристики). Загрузку платформа пропускает, но ЛюбаяСсылка молча превращается в
-        # ЛюбаяСсылкуИБ на выгрузке. Предупреждаем: не ошибка, но руками так не собрать.
+
+
+
+
+
         warn_defined_type_in_composite(mark)
         for ts in get_emitted_type_sets(mark):
             if not re.match(r'^DefinedType[.]', ts):
@@ -3958,13 +3958,13 @@ def emit_chart_of_accounts_properties(indent):
     X(f'{i}<UseStandardCommands>{"true" if get_bool_prop("useStandardCommands", True) else "false"}</UseStandardCommands>')
     X(f'{i}<IncludeHelpInContents>{"true" if get_bool_prop("includeHelpInContents", False) else "false"}</IncludeHelpInContents>')
     emit_based_on(i, defn.get('basedOn'))
-    # ExtDimensionTypes — ссылка на ПВХ видов субконто (прощающий ввод: ПланВидовХарактеристик.X → ChartOfCharacteristicTypes.X).
+
     ext_dim_types = resolve_type_prefix_syn(str(defn['extDimensionTypes'])) if defn.get('extDimensionTypes') else ''
     if ext_dim_types:
         X(f'{i}<ExtDimensionTypes>{esc_xml_text(ext_dim_types)}</ExtDimensionTypes>')
     else:
         X(f'{i}<ExtDimensionTypes/>')
-    # Количество субконто: без ПВХ (extDimensionTypes) платформа не даёт > 0 → дефолт 0; с ПВХ — 3.
+
     max_ext_dim = str(defn['maxExtDimensionCount']) if defn.get('maxExtDimensionCount') is not None else ('3' if ext_dim_types else '0')
     X(f'{i}<MaxExtDimensionCount>{max_ext_dim}</MaxExtDimensionCount>')
     if defn.get('codeMask'):
@@ -3980,8 +3980,8 @@ def emit_chart_of_accounts_properties(indent):
     X(f'{i}<DefaultPresentation>{get_enum_prop("DefaultPresentation", "defaultPresentation", "AsCode")}</DefaultPresentation>')
     emit_standard_attributes(i, 'ChartOfAccounts')
     emit_characteristics(i, defn.get('characteristics'))
-    # StandardTabularSections — ExtDimensionTypes (обёртка платформенно-константна: Synonym с пустым lang «Виды субконто»,
-    # Comment/ToolTip/FillChecking; 4 вложенных стандартных реквизита, ExtDimensionType → FillChecking=ShowError).
+
+
     X(f'{i}<StandardTabularSections>')
     X(f'{i}\t<xr:StandardTabularSection name="ExtDimensionTypes">')
     X(f'{i}\t\t<xr:Synonym>')
@@ -4004,7 +4004,7 @@ def emit_chart_of_accounts_properties(indent):
     X(f'{i}<EditType>{get_enum_prop("EditType", "editType", "InDialog")}</EditType>')
     X(f'{i}<QuickChoice>{"true" if defn.get("quickChoice") is True else "false"}</QuickChoice>')
     X(f'{i}<ChoiceMode>{get_enum_prop("ChoiceMode", "choiceMode", "BothWays")}</ChoiceMode>')
-    # InputByString: override ЛИБО дефолт [Descr при D>0]+[Code при C>0] (prefix ChartOfAccounts).
+
     if 'inputByString' in defn:
         ib_fields = [expand_data_path(str(x)) for x in (defn.get('inputByString') or [])]
     else:
@@ -4075,8 +4075,8 @@ def emit_accounting_register_properties(indent):
     emit_mltext(i, 'ExtendedListPresentation', defn.get('extendedListPresentation'))
     emit_mltext(i, 'Explanation', defn.get('explanation'))
 
-# Стандартные ТЧ ПВР: Ведущие/Вытесняющие/Базовые виды расчёта (обёртка платформенно-константна, пустой lang;
-# вложены Predefined/CalculationType(ShowError)/LineNumber).
+
+
 CALC_TYPES_STD_TABULAR = [
     ('LeadingCalculationTypes', 'Ведущие виды расчета'),
     ('DisplacingCalculationTypes', 'Вытесняющие виды расчета'),
@@ -4231,7 +4231,7 @@ def emit_business_process_properties(indent):
     if 'inputByString' in defn:
         ib_fields = [expand_data_path(str(x)) for x in (defn.get('inputByString') or [])]
     else:
-        ib_fields = [f'BusinessProcess.{obj_name}.StandardAttribute.Number'] if (defn.get('numberLength') is None or int(defn['numberLength']) > 0) else []   # Номер — при N>0
+        ib_fields = [f'BusinessProcess.{obj_name}.StandardAttribute.Number'] if (defn.get('numberLength') is None or int(defn['numberLength']) > 0) else []
     emit_field_block(i, 'InputByString', ib_fields)
     X(f'{i}<CreateOnInput>{get_enum_prop("CreateOnInput", "createOnInput", "DontUse")}</CreateOnInput>')
     X(f'{i}<SearchStringModeOnInputByString>{get_enum_prop("SearchStringModeOnInputByString", "searchStringModeOnInputByString", "Begin")}</SearchStringModeOnInputByString>')
@@ -4311,7 +4311,7 @@ def emit_task_properties(indent):
     if 'inputByString' in defn:
         ib_fields = [expand_data_path(str(x)) for x in (defn.get('inputByString') or [])]
     else:
-        ib_fields = [f'Task.{obj_name}.StandardAttribute.Number'] if (defn.get('numberLength') is None or int(defn['numberLength']) > 0) else []   # Номер — при N>0
+        ib_fields = [f'Task.{obj_name}.StandardAttribute.Number'] if (defn.get('numberLength') is None or int(defn['numberLength']) > 0) else []
     emit_field_block(i, 'InputByString', ib_fields)
     X(f'{i}<SearchStringModeOnInputByString>{get_enum_prop("SearchStringModeOnInputByString", "searchStringModeOnInputByString", "Begin")}</SearchStringModeOnInputByString>')
     X(f'{i}<FullTextSearchOnInputByString>{get_enum_prop("FullTextSearchOnInputByString", "fullTextSearchOnInputByString", "DontUse")}</FullTextSearchOnInputByString>')
@@ -4366,10 +4366,10 @@ def emit_web_service_properties(indent):
     emit_mltext(i, 'Synonym', synonym)
     X(f'{i}<Comment>{esc_xml_text(str(defn["comment"]))}</Comment>' if defn.get('comment') else f'{i}<Comment/>')
     namespace = str(defn['namespace']) if defn.get('namespace') else ''
-    # Пустое значение → самозакрывающийся, как у <Comment> выше.
+
     X(f'{i}<Namespace>{esc_xml_text(namespace)}</Namespace>' if namespace else f'{i}<Namespace/>')
-    # XDTOPackages — СПИСОК элементов: ссылка на пакет конфигурации (xr:MDObjectRef) либо URI
-    # внешнего пространства имён (xs:string). Presentation пуст, CheckState 0 (корпус: 19/19).
+
+
     pkgs = defn.get('xdtoPackages') or []
     if not isinstance(pkgs, list):
         pkgs = [pkgs]
@@ -4386,7 +4386,7 @@ def emit_web_service_properties(indent):
         X(f'{i}</XDTOPackages>')
     else:
         X(f'{i}<XDTOPackages/>')
-    # Имя файла дескриптора не выводится из имени сервиса (DMILService -> dmil.1cws) — только дефолт.
+
     descriptor = str(defn['descriptorFileName']) if defn.get('descriptorFileName') else f'{obj_name}.1cws'
     X(f'{i}<DescriptorFileName>{esc_xml_text(descriptor)}</DescriptorFileName>')
     reuse_sessions = get_enum_prop('ReuseSessions', 'reuseSessions', 'DontUse')
@@ -4395,7 +4395,7 @@ def emit_web_service_properties(indent):
     X(f'{i}<SessionMaxAge>{session_max_age}</SessionMaxAge>')
 
 
-# --- 13g. ChildObjects emitters for new types ---
+
 
 def emit_column(indent, col_def):
     uid = new_uuid()
@@ -4409,7 +4409,7 @@ def emit_column(indent, col_def):
         col_synonym = split_camel_case(name)
     else:
         name = str(col_def.get('name', ''))
-        col_synonym = col_def['synonym'] if col_def.get('synonym') is not None else split_camel_case(name)  # строка ИЛИ {ru,en}
+        col_synonym = col_def['synonym'] if col_def.get('synonym') is not None else split_camel_case(name)
         if col_def.get('comment'):
             comment = str(col_def['comment'])
         if col_def.get('indexing'):
@@ -4446,12 +4446,12 @@ def emit_url_template(indent, tmpl_name, tmpl_def):
     else:
         template = str(tmpl_def['template']) if tmpl_def.get('template') else f'/{tmpl_name.lower()}'
         if tmpl_def.get('synonym'):
-            tmpl_synonym = tmpl_def['synonym']   # объект {ru,en} НЕ приводить к строке
+            tmpl_synonym = tmpl_def['synonym']
         if tmpl_def.get('comment'):
             tmpl_comment = str(tmpl_def['comment'])
         if tmpl_def.get('methods'):
             for k, v in tmpl_def['methods'].items():
-                methods[k] = v   # строка (HTTP-метод) ЛИБО объект {httpMethod, handler, synonym, comment}
+                methods[k] = v
     X(f'{indent}<URLTemplate uuid="{uid}">')
     X(f'{indent}\t<Properties>')
     X(f'{indent}\t\t<Name>{esc_xml_text(tmpl_name)}</Name>')
@@ -4461,12 +4461,12 @@ def emit_url_template(indent, tmpl_name, tmpl_def):
     X(f'{indent}\t</Properties>')
     if methods:
         X(f'{indent}\t<ChildObjects>')
-        # Порядок — как в DSL (он же порядок исходного XML), а не отсортированный: иначе
-        # порты расходятся между собой и с выгрузкой платформы.
+
+
         for method_name, m_def in methods.items():
             method_uuid = new_uuid()
-            # Строка — сокращение "только HTTP-метод"; объект — полная форма. Обработчик по
-            # умолчанию ИмяШаблона+ИмяМетода, но в реальных конфигурациях он произвольный.
+
+
             if isinstance(m_def, str):
                 http_method = normalize_enum_value('HTTPMethod', m_def)
                 handler = f'{tmpl_name}{method_name}'
@@ -4499,7 +4499,7 @@ def emit_operation(indent, op_name, op_def):
     transactioned = 'false'
     handler = op_name
     op_comment = ''
-    data_lock = 'Managed'   # у всех 192 операций корпуса
+    data_lock = 'Managed'
     params = {}
     if isinstance(op_def, str):
         return_type = op_def
@@ -4536,7 +4536,7 @@ def emit_operation(indent, op_name, op_def):
     X(f'{indent}\t</Properties>')
     if params:
         X(f'{indent}\t<ChildObjects>')
-        # Порядок — как в DSL (он же порядок исходного XML), а не отсортированный.
+
         for param_name, param_def in params.items():
             param_uuid = new_uuid()
             param_synonym = split_camel_case(param_name)
@@ -4573,15 +4573,15 @@ def emit_operation(indent, op_name, op_def):
     X(f'{indent}</Operation>')
 
 def emit_addressing_attribute(indent, addr_def):
-    # Реквизит адресации = полный object-слой реквизита (контекст task-addressing) + AddressingDimension.
+
     parsed = parse_attribute_shorthand(addr_def)
     emit_attribute(indent, parsed, 'task-addressing', 'AddressingAttribute')
 
-# ---------------------------------------------------------------------------
-# 13h. Внешние источники данных
-# ---------------------------------------------------------------------------
-# Источник пишется в один файл, каждая его таблица — в свой. Функции живут ВНУТРИ файла источника
-# полными узлами, наравне со списком имён таблиц: так их выгружает платформа.
+
+
+
+
+
 
 def get_eds_tables(val):
     """Таблицы: dict имя → массив полей ЛИБО объект со свойствами и ключом fields/columns."""
@@ -4702,7 +4702,7 @@ def emit_eds_table_properties(indent, src_name, table_name, t, char_xml, default
 
     table_type = normalize_enum_value('TableType', str(t['tableType'])) if t.get('tableType') else 'Table'
     X(f'{i}<TableType>{table_type}</TableType>')
-    # Имя в источнике по умолчанию равно имени объекта — так поступает и платформа.
+
     if t.get('nameInDataSource'):
         nids = str(t['nameInDataSource'])
     elif table_type == 'Expression':
@@ -4717,11 +4717,11 @@ def emit_eds_table_properties(indent, src_name, table_name, t, char_xml, default
     emit_eds_field_ref_list(i, 'KeyFields', t.get('keyFields'), src_name, table_name)
     emit_eds_field_ref_scalar(i, 'PresentationField', t.get('presentationField'), src_name, table_name)
     emit_eds_field_ref_scalar(i, 'ParentField', t.get('parentField'), src_name, table_name)
-    # Признака незаполненного родителя отдельным узлом нет: NULL против «Заданного значения»
-    # различаются формой самого значения (xsi:nil против типизированного).
-    # ВАЖНО: платформа при загрузке XML сбрасывает заданное значение в пустую строку — проверено
-    # на её собственной выгрузке. Задать его можно только интерактивно, поэтому дефолт у таблицы
-    # с полем родителя — пустая строка (как после загрузки), а без него — nil.
+
+
+
+
+
     if t.get('parentField'):
         X(f'{i}<UnfilledParentValue xsi:type="xs:string"/>')
     else:
@@ -4733,8 +4733,8 @@ def emit_eds_table_properties(indent, src_name, table_name, t, char_xml, default
 
     X(f'{i}<UseStandardCommands>{"false" if t.get("useStandardCommands") is False else "true"}</UseStandardCommands>')
     X(f'{i}<QuickChoice>{"true" if t.get("quickChoice") is True else "false"}</QuickChoice>')
-    # Ввод по строке: ключа нет → выводим из поля представления (так делает платформа при загрузке).
-    # Явный список, в том числе пустой, уважаем как есть — отсюда presence-aware проверка.
+
+
     if 'inputByString' in t:
         ibs = t.get('inputByString')
     elif t.get('presentationField'):
@@ -4747,7 +4747,7 @@ def emit_eds_table_properties(indent, src_name, table_name, t, char_xml, default
     X(f'{i}<ChoiceDataGetModeOnInputByString>{normalize_enum_value("ChoiceDataGetModeOnInputByString", str(t["choiceDataGetModeOnInputByString"])) if t.get("choiceDataGetModeOnInputByString") else "Directly"}</ChoiceDataGetModeOnInputByString>')
     X(f'{i}<ChoiceHistoryOnInput>{get_enum_field(t, "choiceHistoryOnInput", "ChoiceHistoryOnInput") or "Auto"}</ChoiceHistoryOnInput>')
 
-    # Пустая строка — четыре слота всё равно обязаны быть: в свойствах таблицы их ровно 38.
+
     if default_forms_xml:
         X(default_forms_xml.rstrip('\r\n'))
     else:
@@ -4791,8 +4791,8 @@ def build_eds_table_xml(src_name, table_name, entry, fields_xml, char_xml, defau
     X('<?xml version="1.0" encoding="UTF-8"?>')
     X(f'<MetaDataObject {xmlns_decl} version="{format_version}">')
     X(f'\t<Table uuid="{new_uuid()}">')
-    # InternalInfo у таблицы эмитится здесь, а не через generated_types: имя элемента
-    # трёхчастное (Префикс.Источник.Таблица), общая карта такой формы не знает.
+
+
     X('\t\t<InternalInfo>')
     for prefix, category in EDS_TABLE_GENERATED_TYPES:
         X(f'\t\t\t<xr:GeneratedType name="{prefix}.{src_name}.{table_name}" category="{category}">')
@@ -4819,20 +4819,20 @@ def build_eds_table_xml(src_name, table_name, entry, fields_xml, char_xml, defau
     return chunk
 
 
-# ---------------------------------------------------------------------------
-# 14. Namespaces
-# ---------------------------------------------------------------------------
+
+
+
 
 xmlns_decl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# ---------------------------------------------------------------------------
-# 14a. Detect format version from existing Configuration.xml
-# ---------------------------------------------------------------------------
+
+
+
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -4888,26 +4888,26 @@ def format_rank(ver):
 
 format_version = detect_format_version(output_dir)
 compat_mode = detect_compatibility_mode(output_dir)
-# У каждого свойства свой порог: <TypeReductionMode> появился в формате 2.18 (платформа 8.3.25),
-# <LineNumberLength> — в 2.20 (8.3.27). Один общий флаг здесь неверен: на проекте 2.18/2.19 он
-# глушил бы TypeReductionMode, который платформа этих версий пишет, и роундтрип бы разъезжался.
+
+
+
 is_format_218 = format_rank(format_version) >= 218
 is_format_220 = format_rank(format_version) >= 220
 is_format_221 = format_rank(format_version) >= 221
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту.
-# Только для шапок MetaDataObject и Form — в файлах с корнем extrnprops
-# (Ext/ClientApplicationInterface.xml и т.п.) платформа его не пишет.
+
+
+
+
 if is_format_221:
     xmlns_decl = xmlns_decl.replace(
         ' xmlns:style=',
         ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style=')
-# Дефолт длины номера строки ТЧ: с режима 8.3.27 платформа заводит новые ТЧ с 9 разрядами.
+
 line_number_length_default = 9 if compat_mode_rank(compat_mode) >= 80327 else 5
 
-# ---------------------------------------------------------------------------
-# 15. Main assembler
-# ---------------------------------------------------------------------------
+
+
+
 
 obj_uuid = new_uuid()
 
@@ -4915,10 +4915,10 @@ X('<?xml version="1.0" encoding="UTF-8"?>')
 X(f'<MetaDataObject {xmlns_decl} version="{format_version}">')
 X(f'\t<{obj_type} uuid="{obj_uuid}">')
 
-# InternalInfo
+
 emit_internal_info('\t\t', obj_type, obj_name)
 
-# Properties
+
 X('\t\t<Properties>')
 
 property_emitters = {
@@ -4966,17 +4966,17 @@ property_emitters[obj_type]('\t\t\t')
 
 X('\t\t</Properties>')
 
-# ChildObjects
+
 has_children = False
 
-# --- Types with Attributes + TabularSections ---
+
 types_with_attr_ts = [
     'Catalog', 'Document', 'Report', 'DataProcessor', 'ExchangePlan',
     'ChartOfCharacteristicTypes', 'ChartOfAccounts', 'ChartOfCalculationTypes',
     'BusinessProcess', 'Task',
 ]
 
-commands = []   # заполняется внутри блока types_with_attr_ts; на уровне модуля для записи модулей команд
+commands = []
 if obj_type in types_with_attr_ts:
     def _as_list(val):
         """Normalize attributes: dict {"K":"V"} → ["K:V"], list/other → list."""
@@ -4994,7 +4994,7 @@ if obj_type in types_with_attr_ts:
     ts_order = []
     if defn.get('tabularSections'):
         ts_data = defn['tabularSections']
-        # Значение ТЧ: массив колонок (синоним авто) ЛИБО объект {attributes/columns, synonym, tooltip, comment}.
+
         def new_ts_entry(val):
             if isinstance(val, list):
                 return {'columns': val, 'synonym': None, 'tooltip': None, 'comment': None, 'lineNumber': None, 'fillChecking': None, 'use': None, 'lineNumberLength': None}
@@ -5009,8 +5009,8 @@ if obj_type in types_with_attr_ts:
             for k, v in ts_data.items():
                 ts_sections[k] = new_ts_entry(v)
                 ts_order.append(k)
-    # ChartOfAccounts: AccountingFlags + ExtDimensionAccountingFlags (признаки учёта — структурно как реквизит,
-    # но без Indexing/FullTextSearch/Use; тип по умолчанию Boolean). Парсим как реквизиты.
+
+
     acct_flags = []
     ext_dim_flags = []
     if obj_type == 'ChartOfAccounts':
@@ -5018,11 +5018,11 @@ if obj_type in types_with_attr_ts:
             acct_flags = [parse_attribute_shorthand(af) for af in _as_list(defn['accountingFlags'])]
         if defn.get('extDimensionAccountingFlags'):
             ext_dim_flags = [parse_attribute_shorthand(edf) for edf in _as_list(defn['extDimensionAccountingFlags'])]
-    # Task: AddressingAttributes
+
     addr_attrs = []
     if obj_type == 'Task' and defn.get('addressingAttributes'):
         addr_attrs = _as_list(defn['addressingAttributes'])
-    # Commands (map имя→объект ИЛИ array [{name,...}])
+
     commands = []
     if defn.get('commands'):
         cd = defn['commands']
@@ -5043,9 +5043,9 @@ if obj_type in types_with_attr_ts:
         elif obj_type in ('DataProcessor', 'Report'):
             context = 'processor'
         elif obj_type == 'ChartOfCharacteristicTypes':
-            context = 'cct'   # как catalog (Use/FillFromFillingValue/DataHistory), но Use ПОСЛЕ Indexing
+            context = 'cct'
         elif obj_type in ('ChartOfAccounts', 'ChartOfCalculationTypes'):
-            context = 'account'   # как catalog, но БЕЗ <Use> (реквизиты ПС/ПВР не иерархичны как справочник)
+            context = 'account'
         else:
             context = 'object'
         for a in attrs:
@@ -5065,7 +5065,7 @@ if obj_type in types_with_attr_ts:
     else:
         X('\t\t<ChildObjects/>')
 
-# --- Enum: enum values ---
+
 if obj_type == 'Enum':
     values = []
     if defn.get('values'):
@@ -5080,9 +5080,9 @@ if obj_type == 'Enum':
     else:
         X('\t\t<ChildObjects/>')
 
-# --- Constant, DefinedType, ScheduledJob, EventSubscription: no ChildObjects ---
 
-# --- Registers: dimensions + resources + attributes ---
+
+
 if obj_type in ('InformationRegister', 'AccumulationRegister', 'AccountingRegister', 'CalculationRegister'):
     dims = []
     resources = []
@@ -5108,16 +5108,16 @@ if obj_type in ('InformationRegister', 'AccumulationRegister', 'AccountingRegist
     if dims or resources or reg_attrs or reg_commands:
         has_children = True
         X('\t\t<ChildObjects>')
-        # InformationRegister.Attribute несёт FillFromFillingValue/FillValue/DataHistory; CalculationRegister.Attribute
-        # несёт <ScheduleLink> (register-calc); прочие — register-other.
+
+
         reg_ctx = {'InformationRegister': 'register-info', 'CalculationRegister': 'register-calc'}.get(obj_type, 'register-other')
-        # Все семейства регистров: ресурсы/измерения — через богатый emit_attribute (общий слой object-свойств).
+
         dim_res_ctx = {'InformationRegister': 'register-info', 'AccumulationRegister': 'register-accum',
                        'CalculationRegister': 'register-calc', 'AccountingRegister': 'register-account'}.get(obj_type)
-        # Порядок видов детей — канон выгрузки, снят с корпуса (acc+erp, разброса внутри
-        # типа нет): у большинства регистров Resource, Attribute, Dimension, а у
-        # бухгалтерского — Dimension, Resource, Attribute. Команды у платформы идут
-        # последними, как и здесь.
+
+
+
+
         kind_order = ['dim', 'res', 'attr'] if obj_type == 'AccountingRegister' else ['res', 'attr', 'dim']
         for kind in kind_order:
             if kind == 'res':
@@ -5141,7 +5141,7 @@ if obj_type in ('InformationRegister', 'AccumulationRegister', 'AccountingRegist
     else:
         X('\t\t<ChildObjects/>')
 
-# --- DocumentJournal: columns + commands ---
+
 if obj_type == 'DocumentJournal':
     columns = list(defn.get('columns', []))
     dj_commands = []
@@ -5164,7 +5164,7 @@ if obj_type == 'DocumentJournal':
     else:
         X('\t\t<ChildObjects/>')
 
-# --- Sequence: dimensions ---
+
 if obj_type == 'Sequence':
     seq_dims = list(defn.get('dimensions', []))
     if seq_dims:
@@ -5176,7 +5176,7 @@ if obj_type == 'Sequence':
     else:
         X('\t\t<ChildObjects/>')
 
-# --- FilterCriterion / SettingsStorage: ChildObjects (формы стрипаются; FilterCriterion может нести <Command>) ---
+
 if obj_type in ('FilterCriterion', 'SettingsStorage'):
     fc_commands = []
     if defn.get('commands'):
@@ -5195,9 +5195,9 @@ if obj_type in ('FilterCriterion', 'SettingsStorage'):
         X('\t\t</ChildObjects>')
     else:
         X('\t\t<ChildObjects/>')
-# DocumentNumerator: ChildObjects нет вовсе (не эмитим).
 
-# --- HTTPService: URLTemplates ---
+
+
 if obj_type == 'HTTPService':
     url_templates = {}
     url_tmpl_order = []
@@ -5208,14 +5208,14 @@ if obj_type == 'HTTPService':
     if url_templates:
         has_children = True
         X('\t\t<ChildObjects>')
-        # Порядок — как в DSL (он же порядок исходного XML), а не отсортированный.
+
         for tmpl_name in url_tmpl_order:
             emit_url_template('\t\t\t', tmpl_name, url_templates[tmpl_name])
         X('\t\t</ChildObjects>')
     else:
         X('\t\t<ChildObjects/>')
 
-# --- WebService: Operations ---
+
 if obj_type == 'WebService':
     operations = {}
     op_order = []
@@ -5226,14 +5226,14 @@ if obj_type == 'WebService':
     if operations:
         has_children = True
         X('\t\t<ChildObjects>')
-        # Порядок — как в DSL (он же порядок исходного XML), а не отсортированный.
+
         for op_name in op_order:
             emit_operation('\t\t\t', op_name, operations[op_name])
         X('\t\t</ChildObjects>')
     else:
         X('\t\t<ChildObjects/>')
 
-# --- ExternalDataSource: Tables (именами) + Functions (полными узлами) ---
+
 eds_tables = {}
 if obj_type == 'ExternalDataSource':
     eds_tables = get_eds_tables(defn.get('tables'))
@@ -5263,16 +5263,16 @@ if obj_type == 'ExternalDataSource':
     else:
         X('\t\t<ChildObjects/>')
 
-# --- CommonModule: no ChildObjects ---
+
 
 X(f'\t</{obj_type}>')
 X('</MetaDataObject>')
 
 metadata_xml = '\r\n'.join(lines)
 
-# ---------------------------------------------------------------------------
-# 16. Write files
-# ---------------------------------------------------------------------------
+
+
+
 
 type_plural_map = {
     'Catalog': 'Catalogs',
@@ -5318,10 +5318,10 @@ type_plural_map = {
 type_plural = type_plural_map[obj_type]
 type_dir = os.path.join(output_dir, type_plural)
 
-# Main XML file
+
 main_xml_path = os.path.join(type_dir, f'{obj_name}.xml')
 
-# Types that don't have subdirectory structure
+
 types_no_sub_dir = ['DefinedType', 'ScheduledJob', 'EventSubscription']
 
 obj_sub_dir = os.path.join(type_dir, obj_name)
@@ -5331,16 +5331,16 @@ os.makedirs(type_dir, exist_ok=True)
 if obj_type not in types_no_sub_dir:
     os.makedirs(obj_sub_dir, exist_ok=True)
 
-# Объект с таким именем уже есть: компиляция заменит его файл ЦЕЛИКОМ и выдаст новый uuid —
-# ссылки на прежний объект (из кода, состава подсистем, типов реквизитов) станут висячими.
-# Для доработки существующего объекта есть meta-edit; молчать об этом нельзя.
+
+
+
 if os.path.exists(main_xml_path):
     print(f"WARNING: {obj_type} '{obj_name}' уже существует ({type_plural}/{obj_name}.xml) — файл будет перезаписан, объект получит НОВЫЙ uuid, ссылки на прежний сломаются. Для правки существующего объекта используйте meta-edit.", file=sys.stderr)
 
 write_xml_file_keep_eol(main_xml_path, metadata_xml)
 
-# Таблицы внешнего источника — отдельными файлами в <Источник>/Tables/.
-# Единственный вид, у которого объект складывается более чем из одного XML.
+
+
 eds_tables_created = []
 if obj_type == 'ExternalDataSource' and eds_tables:
     tables_dir = os.path.join(obj_sub_dir, 'Tables')
@@ -5358,8 +5358,8 @@ if obj_type == 'ExternalDataSource' and eds_tables:
         char_xml = '\r\n'.join(lines[char_before:])
         del lines[char_before:]
 
-        # Слот формы: короткое имя разворачивается в полный путь таблицы внешнего источника —
-        # голое имя платформа отвергает («Неизвестный объект метаданных»).
+
+
         forms_before = len(lines)
         for form_tag in ('DefaultObjectForm', 'DefaultRecordForm', 'DefaultListForm', 'DefaultChoiceForm'):
             key = form_tag[0].lower() + form_tag[1:]
@@ -5375,7 +5375,7 @@ if obj_type == 'ExternalDataSource' and eds_tables:
         write_xml_file_keep_eol(table_path, table_xml)
         eds_tables_created.append(table_path)
 
-# Module files
+
 modules_created = []
 
 types_with_object_module = [
@@ -5428,7 +5428,7 @@ if obj_type in types_with_module:
         write_utf8_bom(module_path, '')
         modules_created.append(module_path)
 
-# CommonCommand — заготовка модуля команды (CommandModule.bsl).
+
 if obj_type == 'CommonCommand':
     module_path = os.path.join(ext_dir, 'CommandModule.bsl')
     if not os.path.isfile(module_path):
@@ -5436,7 +5436,7 @@ if obj_type == 'CommonCommand':
         write_utf8_bom(module_path, '')
         modules_created.append(module_path)
 
-# CommonForm — заготовка структуры формы под компиляцию (form-compile наполняет содержимое).
+
 if obj_type == 'CommonForm':
     ensure_ext_dir()
     cf_form_xml_path = os.path.join(ext_dir, 'Form.xml')
@@ -5449,7 +5449,7 @@ if obj_type == 'CommonForm':
                  'xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" '
                  'xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" '
                  'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"')
-        # Шапка Form на 2.21 тоже несёт палитру — см. комментарий у xmlns_decl.
+
         if is_format_221:
             cf_ns = cf_ns.replace(' xmlns:style=',
                                   ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style=')
@@ -5465,11 +5465,11 @@ if obj_type == 'CommonForm':
         write_utf8_bom(cf_module_path, '')
         modules_created.append(cf_module_path)
 
-# --- Predefined data (Ext/Predefined.xml). Элемент: "(Код) Имя [Наименование]" ИЛИ объект (+рус. синонимы).
-# Наименование: нет [..]/ключа → авто(Split-CamelCase); [] / "" → пусто; [текст]/текст → как есть.
+
+
 def resolve_predef_item(val):
     if isinstance(val, str):
-        # Грамматика "(Код) Имя [Наименование]: Тип": сначала вынуть [Наим] (может содержать ':'), затем тип по ':'.
+
         s = val
         ptype = None
         desc_raw = None
@@ -5482,7 +5482,7 @@ def resolve_predef_item(val):
         if ':' in s:
             left, right = s.split(':', 1)
             s = left
-            ptype = right.strip()   # '' → пустой <Type/>
+            ptype = right.strip()
         m = re.match(r'^\s*(?:\(([^)]*)\)\s*)?(\S+)\s*$', s.strip())
         name = m.group(2)
         code = m.group(1) if m.group(1) is not None else ''
@@ -5501,7 +5501,7 @@ def resolve_predef_item(val):
     desc = ('' if desc_v is None else str(desc_v)) if has_desc else split_camel_case(name)
     is_folder = gv(['isFolder', 'группа']) is True
     subs = gv(['childItems', 'подчиненные']) or []
-    type_v = gv(['type', 'тип'])   # тип значения характеристики (ПВХ): строка "A + B" ИЛИ массив
+    type_v = gv(['type', 'тип'])
     if isinstance(type_v, list):
         type_v = ' + '.join(type_v)
     return {'name': name, 'code': code, 'desc': desc, 'isFolder': is_folder, 'children': list(subs), 'type': type_v}
@@ -5520,7 +5520,7 @@ def emit_predef_item(out, val, indent, code_type):
         out.append(f'{indent}\t<Description/>')
     else:
         out.append(f'{indent}\t<Description>{esc_xml_text(r["desc"])}</Description>')
-    # Type — тип значения предопределённой характеристики (ПВХ). None→нет блока; ''→<Type/>; 'A + B'→наполненный.
+
     rt = r.get('type')
     if rt is not None and str(rt) == '':
         out.append(f'{indent}\t<Type/>')
@@ -5544,8 +5544,8 @@ def emit_predef_item(out, val, indent, code_type):
 def build_predefined_xml(items, xsi_type, code_type):
     out = ['<?xml version="1.0" encoding="UTF-8"?>']
     out.append(f'<PredefinedData xmlns="http://v8.1c.ru/8.3/xcf/predef" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="{xsi_type}" version="{format_version}">')
-    # Шапка Predefined.xml не объявляет cfg (predef/v8/xr/xs/xsi) — на время сборки этого
-    # файла ссылочный тип уходит на локальную форму, как делает и платформа.
+
+
     global cfg_prefix
     saved_cfg_prefix = cfg_prefix
     cfg_prefix = None
@@ -5557,8 +5557,8 @@ def build_predefined_xml(items, xsi_type, code_type):
     out.append('</PredefinedData>')
     return '\r\n'.join(out)
 
-# --- Предопределённые СЧЕТА Плана счетов (отдельная грамматика: AccountType/OffBalance/Order/AccountingFlags/
-# ExtDimensionTypes/ChildItems). Флаги перечисляем по def-порядку признаков плана; в DSL — только TRUE. ---
+
+
 def _predef_acc_get(o, keys):
     for k in keys:
         if isinstance(o, dict):
@@ -5605,7 +5605,7 @@ def emit_predef_account(out, val, indent, obj_nm, acct_flag_names, ext_dim_flag_
     else:
         out.append(f'{indent}\t<ExtDimensionTypes>')
         for sc in sub_arr:
-            # Строковая форма "Тип | Признак1, Признак2" (флаги после |, turnover=false). Объектная — {type, turnover?, flags?}.
+
             if isinstance(sc, str):
                 sc_turn_v = None
                 if '|' in sc:
@@ -5619,13 +5619,13 @@ def emit_predef_account(out, val, indent, obj_nm, acct_flag_names, ext_dim_flag_
                 sc_type = str(_predef_acc_get(sc, ('type', 'тип')) or '')
                 sc_turn_v = _predef_acc_get(sc, ('turnover', 'толькоОбороты', 'оборотный'))
                 sc_flags = _predef_acc_get(sc, ('flags', 'признаки'))
-            # Короткая запись: голое имя значения → префикс ПВХ видов субконто плана (extDimensionTypes); иначе резолв синонима.
+
             if '.' not in sc_type:
                 if ext_dim_types_ref:
                     sc_type = f'{ext_dim_types_ref}.{sc_type}'
             else:
                 sc_type = resolve_type_prefix_syn(sc_type)
-            # «Только обороты» — токен в списке flags (или отдельный ключ turnover); вынимаем из настоящих признаков.
+
             sc_turn = 'true' if sc_turn_v is True else 'false'
             real_flags = []
             for f in (sc_flags or []):
@@ -5650,7 +5650,7 @@ def emit_predef_account(out, val, indent, obj_nm, acct_flag_names, ext_dim_flag_
 def build_predefined_account_xml(items, obj_nm, acct_flag_names, ext_dim_flag_names, ext_dim_types_ref=''):
     out = ['<?xml version="1.0" encoding="UTF-8"?>']
     out.append(f'<PredefinedData xmlns="http://v8.1c.ru/8.3/xcf/predef" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ChartOfAccountsPredefinedItems" version="{format_version}">')
-    # См. build_predefined_xml: шапка этого файла cfg не объявляет.
+
     global cfg_prefix
     saved_cfg_prefix = cfg_prefix
     cfg_prefix = None
@@ -5662,7 +5662,7 @@ def build_predefined_account_xml(items, obj_nm, acct_flag_names, ext_dim_flag_na
     out.append('</PredefinedData>')
     return '\r\n'.join(out)
 
-# Предопределённые ВИДЫ РАСЧЁТА (плоские: Name/Code/Description/ActionPeriodIsBase).
+
 def emit_predef_calc_type(out, val, indent):
     r = resolve_predef_item(val)
     apib = 'false'
@@ -5684,9 +5684,9 @@ def build_predefined_calc_type_xml(items):
     out.append('</PredefinedData>')
     return '\r\n'.join(out)
 
-# Special files
-# --- Состав плана обмена (ExchangePlan, Ext/Content.xml). Ключ `content`/`Состав`:
-# [ "MDRef" (AutoRecord=Deny, дефолт) | "MDRef: autoRecord" (Allow) | {metadata, autoRecord} ]. ---
+
+
+
 def parse_exchange_content_item(entry):
     if isinstance(entry, str):
         ref, ar = entry, 'Deny'
@@ -5739,9 +5739,9 @@ if obj_type == 'ExchangePlan':
         write_xml_file_keep_eol(content_path, ''.join(parts))
         modules_created.append(content_path)
     elif not os.path.isfile(content_path):
-        # При пустом составе платформа всё равно пишет пустой <ExchangePlanContent/> — проверено на
-        # ОДНОЙ конфигурации, снятой 8.3.24/8.3.25/8.3.26/8.3.27: во всех четырёх файл есть.
-        # (Единственный план обмена БЕЗ файла найден в УТ — хвостовая аномалия конфигурации, не правило.)
+
+
+
         ensure_ext_dir()
         content_xml = f'<?xml version="1.0" encoding="UTF-8"?>\r\n<ExchangePlanContent {xep_ns} version="{format_version}"/>\r\n'
         write_xml_file_keep_eol(content_path, content_xml)
@@ -5755,10 +5755,10 @@ if obj_type == 'BusinessProcess':
         write_xml_file_keep_eol(flowchart_path, flowchart_xml)
         modules_created.append(flowchart_path)
 
-# Предопределённые элементы (Ext/Predefined.xml). Root-элемент по типу.
+
 predef_root_by_type = {'Catalog': 'CatalogPredefinedItems', 'ChartOfCharacteristicTypes': 'PlanOfCharacteristicKindPredefinedItems'}
 if obj_type == 'ChartOfAccounts' and defn.get('predefined'):
-    # Предопределённые СЧЕТА — отдельная грамматика (флаги разворачиваются по def-порядку признаков плана).
+
     ensure_ext_dir()
     af_names = [parse_attribute_shorthand(af)['name'] for af in _as_list(defn['accountingFlags'])] if defn.get('accountingFlags') else []
     edf_names = [parse_attribute_shorthand(edf)['name'] for edf in _as_list(defn['extDimensionAccountingFlags'])] if defn.get('extDimensionAccountingFlags') else []
@@ -5781,7 +5781,7 @@ elif obj_type in predef_root_by_type and defn.get('predefined'):
     write_xml_file_keep_eol(predef_path, predef_xml)
     modules_created.append(predef_path)
 
-# Модули команд (Commands/<Имя>/Ext/CommandModule.bsl) — заготовка обработчика.
+
 if commands:
     cmd_module_stub = '&НаКлиенте\r\nПроцедура ОбработкаКоманды(ПараметрКоманды, ПараметрыВыполненияКоманды)\r\n\r\n\t// Вставьте обработчик команды.\r\n\r\nКонецПроцедуры\r\n'
     for cmd in commands:
@@ -5791,9 +5791,9 @@ if commands:
         write_utf8_bom(cmd_mod_path, cmd_module_stub)
         modules_created.append(cmd_mod_path)
 
-# ---------------------------------------------------------------------------
-# 17. Register in Configuration.xml
-# ---------------------------------------------------------------------------
+
+
+
 
 def get_new_object_position(cfg_dir):
     """Куда навык ставит новую запись в <ChildObjects> — настройка newObjectPosition.
@@ -5871,10 +5871,10 @@ def compare_metadata_names(a, b):
     return 0
 
 
-# Канонический порядок видов в <ChildObjects> — эталон в docs/1c-configuration-spec.md,
-# таблица «Порядок типов в ChildObjects». Нужен, чтобы новая группа вида вставала на своё
-# место: иначе платформа переставит её при первой же выгрузке и даст диф на ровном месте.
-# Реестр карт: tests/skills/check-type-maps.mjs.
+
+
+
+
 CHILD_OBJECT_TYPES = [
     'Language', 'Subsystem', 'StyleItem', 'Style',
     'CommonPicture', 'SessionParameter', 'Role', 'CommonTemplate',
@@ -5901,25 +5901,25 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     if not os.path.isfile(parent_xml_path):
         return 'no-config'
 
-    # Read raw content, preserving BOM/EOL byte-for-byte (newline='' => no translation)
+
     with open(parent_xml_path, 'r', encoding='utf-8-sig', newline='') as f:
         config_content = f.read()
 
     ns = 'http://v8.1c.ru/8.3/MDClasses'
-    # ET is used ONLY read-only here: to locate ChildObjects and detect a duplicate.
-    # We deliberately do NOT re-serialize Configuration.xml with ElementTree.write():
-    # it drops every xmlns declaration used only inside attribute VALUES (e.g.
-    # xsi:type="app:ApplicationUsePurpose" in UsePurposes) because ET never sees such
-    # prefixes in element/attribute names. The dropped declaration makes XDTO read the
-    # value as anyType and Designer refuses to load the file (issue #38). Registration is
-    # therefore done by raw-text insertion, preserving BOM, EOL and all namespaces
-    # byte-for-byte (same approach as subsystem-compile).
+
+
+
+
+
+
+
+
     tree = ET.parse(parent_xml_path)
     root = tree.getroot()
 
     child_objects = root.find(f'{{{ns}}}{parent_tag}/{{{ns}}}ChildObjects')
     if child_objects is None:
-        # Try direct path
+
         parent_elem = root.find(f'{{{ns}}}{parent_tag}')
         if parent_elem is not None:
             child_objects = parent_elem.find(f'{{{ns}}}ChildObjects')
@@ -5936,7 +5936,7 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
 
     block = re.search(r'<ChildObjects\s*>.*?</ChildObjects>', config_content, re.S)
     if block is None:
-        # Empty self-closing <ChildObjects/> => open it with the first entry.
+
         empty = re.search(r'<ChildObjects\s*/>', config_content)
         if empty is None:
             return 'no-childobj'
@@ -5945,8 +5945,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
         write_utf8_bom(parent_xml_path, new_content)
         return 'added'
 
-    # byName: перед первым объектом того же вида, чьё имя больше нового.
-    # Виды с осмысленным порядком в дереве пропускаем — см. is_order_sensitive_type.
+
+
     if (not is_order_sensitive_type(child_tag)
             and get_new_object_position(os.path.dirname(os.path.abspath(parent_xml_path))) == 'byName'):
         line_rx = re.compile(rf'(?m)^([ \t]*)<{child_tag}>([^<]*)</{child_tag}>')
@@ -5961,15 +5961,15 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     close_same = f'</{child_tag}>'
     last_same = config_content.rfind(close_same, block.start(), block.end())
     if last_same != -1:
-        # After the last element of the same type (keeps them grouped).
+
         insert_at = last_same + len(close_same)
         new_content = (config_content[:insert_at]
                        + f'{eol}\t\t\t{entry}'
                        + config_content[insert_at:])
     else:
-        # Группы своего вида ещё нет: ставим её в канонический порядок видов — перед первой
-        # группой вида старше по CHILD_OBJECT_TYPES. Дописать в конец блока нельзя: платформа
-        # переставит группу при первой же выгрузке и даст диф на ровном месте.
+
+
+
         anchor = None
         if child_tag in CHILD_OBJECT_TYPES:
             own_idx = CHILD_OBJECT_TYPES.index(child_tag)
@@ -5984,8 +5984,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
                            + f'{anchor.group(1)}{entry}{eol}'
                            + config_content[anchor.start():])
         else:
-            # Видов старше в файле нет — новая строка перед </ChildObjects>,
-            # отступ закрывающего тега переиспользуется.
+
+
             close_at = config_content.rfind('</ChildObjects>', block.start(), block.end())
             new_content = (config_content[:close_at]
                            + f'\t{entry}{eol}\t\t'
@@ -5998,9 +5998,9 @@ child_tag = obj_type
 config_xml_path = os.path.join(output_dir, 'Configuration.xml')
 reg_result = register_in_childobjects(config_xml_path, 'Configuration', child_tag, obj_name)
 
-# ---------------------------------------------------------------------------
-# 18. Summary
-# ---------------------------------------------------------------------------
+
+
+
 
 attr_count = len(defn.get('attributes', []))
 ts_count = 0
@@ -6048,7 +6048,7 @@ elif reg_result == 'no-childobj':
 elif reg_result == 'no-config':
     print(f'     Configuration.xml: not found at {config_xml_path} (register manually)')
 
-# Cross-reference hints
+
 if std_attr_tail_hint:
     print(f'[HINT] {std_attr_tail_hint}')
 if obj_type == 'AccountingRegister' and not defn.get('chartOfAccounts'):

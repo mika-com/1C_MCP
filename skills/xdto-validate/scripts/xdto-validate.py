@@ -1,13 +1,11 @@
-# xdto-validate v1.4 — Validate a 1C XDTO package (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
 import sys
 
 from lxml import etree
 
-# Эти пространства имён предоставляет сама платформа — пакетов в конфигурации
-# для них нет и быть не должно (выведено по корпусу)
+
+
 PLATFORM_NS = {
     "http://v8.1c.ru/8.1/data/core",
     "http://v8.1c.ru/8.1/data/enterprise",
@@ -21,8 +19,8 @@ PLATFORM_NS = {
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -30,7 +28,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -60,7 +58,7 @@ detailed = args.Detailed
 max_errors = args.MaxErrors
 out_file = args.OutFile
 
-# ── reporting ────────────────────────────────────────────────
+
 
 state = {"errors": 0, "warnings": 0, "ok": 0, "stopped": False}
 output = []
@@ -88,7 +86,7 @@ def report_warn(msg):
     out_line(f"[WARN]  {msg}")
 
 
-# ── resolve paths ────────────────────────────────────────────
+
 
 bin_path = None
 md_path = None
@@ -122,7 +120,7 @@ file_name = os.path.basename(os.path.dirname(os.path.dirname(bin_path)))
 
 config_dir = args.ConfigDir
 if not config_dir:
-    # .../XDTOPackages/<Имя>/Ext/Package.bin -> .../XDTOPackages -> корень
+
     config_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(bin_path))))
 
 
@@ -161,11 +159,11 @@ def local(el):
     return etree.QName(el).localname
 
 
-# ── 1. well-formedness ───────────────────────────────────────
+
 
 try:
     doc = _parse_xml(bin_path)
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     report_error(f"Package.bin не является корректным XML: {e}")
     finalize()
     sys.exit(1)
@@ -183,7 +181,7 @@ if not target_ns:
 else:
     report_ok(f"targetNamespace: {target_ns}")
 
-# ── 2. encoding ──────────────────────────────────────────────
+
 
 with open(bin_path, "rb") as f:
     head = f.read(3)
@@ -192,7 +190,7 @@ if head != b"\xef\xbb\xbf":
 else:
     report_ok("Кодировка: UTF-8 с BOM")
 
-# ── 3. declarations ──────────────────────────────────────────
+
 
 imports = []
 local_types = set()
@@ -217,9 +215,9 @@ for n in pkg:
     elif ln == "property" and n.get("name"):
         global_props.add(n.get("name"))
 
-# ── порядок элементов верхнего уровня ────────────────────────
-# Модель требует import -> property -> valueType -> objectType. Нарушение платформа
-# не прощает: db-update падает с «Ошибка преобразования данных XDTO».
+
+
+
 TOP_ORDER = ["import", "property", "valueType", "objectType"]
 prev_rank = -1
 order_ok = True
@@ -237,7 +235,7 @@ for t in top_sequence:
 if order_ok:
     report_ok("Порядок элементов верхнего уровня корректен")
 
-# ── 4. duplicate type names ──────────────────────────────────
+
 
 seen = set()
 for n in pkg:
@@ -254,7 +252,7 @@ for n in pkg:
 if local_types:
     report_ok(f"{len(local_types)} тип(ов), имена уникальны")
 
-# ── 5. type references resolve ───────────────────────────────
+
 
 used_namespaces = set()
 any_type_props = []
@@ -320,7 +318,7 @@ if state["stopped"]:
     finalize()
     sys.exit(1)
 
-# ── 6. silent degradation to xs:anyType ──────────────────────
+
 
 if any_type_props and imports:
     names = [p.get("name") for p in any_type_props if p.get("name")]
@@ -331,10 +329,10 @@ if any_type_props and imports:
         "чужой тип на anyType без ошибки"
     )
 
-# ── 7. unused imports ────────────────────────────────────────
 
-# Сам по себе неиспользуемый импорт безвреден и встречается в четверти пакетов
-# типовых конфигураций. Сигналом он становится только вместе с anyType.
+
+
+
 unused = [i for i in imports if i not in used_namespaces]
 if unused and any_type_props:
     report_warn(f'Импорт(ы) без единого использованного типа: {", ".join(unused)} — '
@@ -342,7 +340,7 @@ if unused and any_type_props:
 if imports and not unused:
     report_ok(f"{len(imports)} импорт(ов) — все используются")
 
-# ── 8. nillable on attribute-form properties ─────────────────
+
 
 nill_attrs = [p.get("name") for p in pkg.iter()
               if isinstance(p.tag, str) and local(p) == "property"
@@ -353,7 +351,7 @@ if nill_attrs:
         "Спецификация XSD не допускает nillable у атрибутов — экспорт XML-схемы в Конфигураторе их потеряет"
     )
 
-# ── 9. facet consistency ─────────────────────────────────────
+
 
 facet_checked = 0
 for t in pkg.iter():
@@ -365,7 +363,7 @@ for t in pkg.iter():
     nm = t.get("name") or "(анонимный тип)"
 
     if t.get("length") and (t.get("minLength") or t.get("maxLength")):
-        # Спецификация XSD это запрещает, но платформа такие типы хранит — предупреждение, не ошибка
+
         report_warn(f"{nm} : length задан вместе с minLength/maxLength — "
                     "спецификация XSD считает их взаимоисключающими")
     min_l, max_l = t.get("minLength"), t.get("maxLength")
@@ -391,7 +389,7 @@ if state["stopped"]:
     finalize()
     sys.exit(1)
 
-# ── 10. property form / bounds ───────────────────────────────
+
 
 for p in pkg.iter():
     if not isinstance(p.tag, str) or local(p) != "property":
@@ -407,8 +405,8 @@ for p in pkg.iter():
         report_error(f'Свойство "{p.get("name")}": lowerBound ({lb}) больше upperBound ({ub})')
     if p.get("name") is None and p.get("ref") is None:
         report_error("Свойство без name и без ref")
-    # В модели XDTO fixed — булев признак, само значение лежит в default.
-    # В XML-схеме наоборот: fixed="V" совмещает признак и значение.
+
+
     fx = p.get("fixed")
     if fx is not None:
         p_name = p.get("name") if p.get("name") is not None else p.get("ref")
@@ -427,7 +425,7 @@ for p in pkg.iter():
 if not state["stopped"]:
     report_ok("Свойства: form, кратности и фиксированные значения корректны")
 
-# ── 10b. structural consistency ──────────────────────────────
+
 
 struct_ok = True
 for t in pkg.iter():
@@ -466,7 +464,7 @@ for p_ in pkg.iter():
     if state["stopped"]:
         break
 
-# Анонимный тип внутри valueType задаёт базовый тип и xsi:type не несёт
+
 for vt in pkg.iter():
     if not isinstance(vt.tag, str) or local(vt) != "valueType":
         continue
@@ -475,7 +473,7 @@ for vt in pkg.iter():
             report_warn(f'{vt.get("name")} : у <typeDef> внутри <valueType> задан xsi:type — '
                         "платформа его здесь не пишет")
 
-# Род базового типа должен совпадать
+
 for t in pkg.iter():
     if not isinstance(t.tag, str) or t.get("base") is None:
         continue
@@ -496,7 +494,7 @@ for t in pkg.iter():
                      "а valueType может строиться только на простом типе")
         struct_ok = False
 
-# Union без состава
+
 for t in pkg.iter():
     if not isinstance(t.tag, str) or local(t) not in ("valueType", "typeDef"):
         continue
@@ -513,7 +511,7 @@ if state["stopped"]:
     finalize()
     sys.exit(1)
 
-# ── 11. metadata object ──────────────────────────────────────
+
 
 if md_path:
     md = _parse_xml(md_path)
@@ -532,7 +530,7 @@ if md_path:
 else:
     report_warn("Файл объекта метаданных <Имя>.xml не найден рядом с каталогом пакета")
 
-# ── 12. registration + namespace uniqueness ──────────────────
+
 
 config_xml = os.path.join(config_dir, "Configuration.xml")
 if os.path.exists(config_xml):
@@ -557,10 +555,10 @@ if os.path.exists(config_xml):
             try:
                 if _parse_xml(ob).getroot().get("targetNamespace") == target_ns:
                     clash.append(other)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
-        # Платформа отвергает пакет, если импортируемого namespace нет в конфигурации:
-        # «Ошибка проверки модели XDTO: xdto-package-3.3 … не определен»
+
+
         known_ns = {}
         for other in sorted(os.listdir(pkg_root)):
             ob = os.path.join(pkg_root, other, "Ext", "Package.bin")
@@ -568,7 +566,7 @@ if os.path.exists(config_xml):
                 continue
             try:
                 known_ns[_parse_xml(ob).getroot().get("targetNamespace")] = other
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         missing_imports = [i for i in imports if i not in known_ns and i not in PLATFORM_NS]
         if missing_imports:

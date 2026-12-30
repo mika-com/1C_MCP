@@ -1,24 +1,3 @@
-// web-test dom/row-state v1.0 — leading row-state sprite decoding
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-/**
- * Ведущая иконка состояния строки списка.
- *
- * 1С рисует состояние строки (проведён / помечен на удаление / выполнена / …) отдельным спрайтом,
- * приходящим из `e1cib/convertPicture?url=e1csys/<dir>/<file>.zip&…&gx=<N>`, где `gx` — индекс кадра.
- * Это НЕ то же самое, что именованные pic-колонки (`pictureCollection/picture/<id>`) — у тех другой
- * URL и другой смысл (значение ячейки), их разбирает picInfo() в grid.mjs.
- *
- * Ключ словаря — ПОЛНЫЙ путь спрайта, не имя файла: `basic/folder.zip` (справочники) и
- * `accnt/folder.zip` (план счетов) — разные файлы с одинаковым именем и РАЗНОЙ раскладкой gx
- * (у basic gx=1 — элемент, у accnt gx=1 — предопределённый). Нормализация до имени файла склеила бы
- * их и дала неверную расшифровку.
- *
- * Набор осей свой у каждого спрайта: docList → deleted+posted, folder → deleted+predefined,
- * Task → deleted+completed. Неприменимая ось не эмитится. Незнакомый путь или нерасшифрованный gx →
- * только `_rowPic`, без булевых: ОТСУТСТВИЕ БУЛЕВА ЗНАЧИТ «НЕ ЗНАЮ», а не false.
- *
- * Раскладки сняты живьём на ERP и подтверждены отрисовкой кадров спрайта (convertPicture&scale).
- */
 export const ROW_STATE_FN = `function rowStateInfo(line) {
   // Словарь: полный путь → (gx → набор осей). null = кадр не расшифрован (только _rowPic).
   const SPRITES = {

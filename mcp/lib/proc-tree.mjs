@@ -1,9 +1,3 @@
-// proc-tree.mjs — запуск дочернего процесса так, чтобы при любом завершении родителя
-// (EOF stdin, SIGTERM/SIGINT/SIGHUP, смерть родителя, выход) убивалось всё дерево процессов.
-//
-// Windows: taskkill /T /F /PID <pid> (bsl-language-server.exe порождает java и вложенные процессы).
-// Linux/macOS: ребёнок в своей группе процессов (detached), убиваем группу: SIGTERM, через 2 с SIGKILL.
-
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
@@ -15,7 +9,7 @@ export function isAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-// Командная строка процесса ('' если не удалось узнать) — защита от повторно занятых PID.
+
 export function processCommandLine(pid) {
   try {
     if (IS_WIN) {
@@ -30,8 +24,8 @@ export function processCommandLine(pid) {
   } catch { return ''; }
 }
 
-// Владелец и сеанс процесса. Windows: Win32_Process.GetOwner + SessionId; POSIX: uid.
-// Возвращает { user, sessionId, uid } или null (процесса нет / нет доступа).
+
+
 export function processOwner(pid) {
   try {
     if (IS_WIN) {
@@ -67,7 +61,7 @@ export function currentOwner() {
   return selfOwner;
 }
 
-// Процесс принадлежит текущему пользователю И текущему сеансу (RDP)? Только такие процессы можно гасить.
+
 export function isOwnProcess(pid, { owner = processOwner, me = currentOwner() } = {}) {
   const o = owner(pid);
   if (!o) return false;
@@ -75,15 +69,15 @@ export function isOwnProcess(pid, { owner = processOwner, me = currentOwner() } 
   return o.uid === me.uid;
 }
 
-// Синхронно убить дерево процессов с корнем pid (без ожиданий, годится для обработчика exit).
-// Вызывающий отвечает за то, что pid — свой (isOwnProcess); для собственного ребёнка это верно по построению.
+
+
 export function killTree(pid, { graceMs = 0 } = {}) {
   if (!pid) return;
   if (IS_WIN) {
     spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
     return;
   }
-  const sig = (s) => { try { process.kill(-pid, s); } catch { try { process.kill(pid, s); } catch { /* уже нет */ } } };
+  const sig = (s) => { try { process.kill(-pid, s); } catch { try { process.kill(pid, s); } catch {   } } };
   sig('SIGTERM');
   if (graceMs > 0) {
     const until = Date.now() + graceMs;
@@ -93,14 +87,8 @@ export function killTree(pid, { graceMs = 0 } = {}) {
   sig('SIGKILL');
 }
 
-/**
- * Запустить ребёнка под надзором.
- * @param {string} cmd
- * @param {string[]} args
- * @param {object} opts  опции spawn + { tag, onCleanup, watchStdin, parentPollMs }
- *   watchStdin — завершаться по EOF/закрытию нашего stdin (для stdio-прокси с stdin: 'pipe' ребёнку);
- *   parentPollMs — интервал проверки, жив ли родитель (0 — не проверять).
- */
+
+
 export function spawnSupervised(cmd, args, opts = {}) {
   const { tag = 'proc', onCleanup, watchStdin = false, parentPollMs = 2000, ...spawnOpts } = opts;
   const child = spawn(cmd, args, { ...spawnOpts, detached: !IS_WIN, windowsHide: true });
@@ -109,7 +97,7 @@ export function spawnSupervised(cmd, args, opts = {}) {
     if (done) return;
     done = true;
     if (process.env.BSL_LS_DEBUG) process.stderr.write(`[${tag}] завершение: ${reason}\n`);
-    try { onCleanup?.(reason); } catch { /* */ }
+    try { onCleanup?.(reason); } catch {   }
     if (child.exitCode === null && child.signalCode === null) killTree(child.pid, { graceMs: IS_WIN ? 0 : 1500 });
     process.exit(code);
   };
@@ -117,7 +105,7 @@ export function spawnSupervised(cmd, args, opts = {}) {
   child.on('exit', (code, signal) => cleanup(`ребёнок завершился (${code ?? signal})`, code ?? (signal ? 1 : 0)));
   child.on('error', (e) => { process.stderr.write(`[${tag}] ${e.message}\n`); cleanup('ошибка запуска', 1); });
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
-    try { process.on(sig, () => cleanup(sig, 0)); } catch { /* сигнал не поддерживается на платформе */ }
+    try { process.on(sig, () => cleanup(sig, 0)); } catch {   }
   }
   process.on('exit', () => { if (!done && child.exitCode === null) killTree(child.pid); });
   process.on('uncaughtException', (e) => { process.stderr.write(`[${tag}] ${e.stack || e}\n`); cleanup('исключение', 1); });
@@ -129,7 +117,7 @@ export function spawnSupervised(cmd, args, opts = {}) {
   if (parentPollMs > 0) {
     const ppid = process.ppid;
     const t = setInterval(() => {
-      // родитель умер: ppid сменился (переподвешены к init) или процесс не отвечает
+
       if (process.ppid !== ppid || !isAlive(ppid)) cleanup('родительский процесс завершился', 0);
     }, parentPollMs);
     t.unref();

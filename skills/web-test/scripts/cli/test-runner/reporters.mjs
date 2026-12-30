@@ -1,20 +1,11 @@
-// web-test cli/test-runner/reporters v1.0 — Allure/JUnit writers + extras sync
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { writeFileSync, existsSync, readdirSync, copyFileSync, statSync } from 'fs';
 import { resolve, dirname, basename, relative } from 'path';
 import { randomUUID } from 'crypto';
 import { xmlEscape } from '../util.mjs';
 import { resolveSeverity } from './severity.mjs';
 
-/**
- * Copy any files from `<testDir>/_allure/` into `reportDir`. Convention for
- * Allure customization that doesn't fit inside per-test JSON:
- *   - `categories.json` — failure classification (regex → bucket)
- *   - `environment.properties` — values shown in the Environment widget
- *   - `executor.json` — CI/CD metadata
- * Underscored folder mirrors `_hooks.mjs` convention (infra, not a test).
- * Silent if folder absent.
- */
+
+
 export function syncAllureExtras(testDir, reportDir) {
   const extrasDir = resolve(testDir, '_allure');
   if (!existsSync(extrasDir)) return;
@@ -24,13 +15,13 @@ export function syncAllureExtras(testDir, reportDir) {
   for (const entry of readdirSync(extrasDir, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
     try { copyFileSync(resolve(extrasDir, entry.name), resolve(reportDir, entry.name)); }
-    catch { /* best-effort */ }
+    catch {   }
   }
 }
 
 export function writeAllure(results, reportDir, severityIndex) {
   for (const tr of results) {
-    if (tr.status === 'skipped') continue; // Allure ignores skipped without start/stop
+    if (tr.status === 'skipped') continue;
     const uuid = randomUUID();
     const suite = dirname(tr.file);
     const suiteLabel = (suite && suite !== '.') ? suite : 'root';

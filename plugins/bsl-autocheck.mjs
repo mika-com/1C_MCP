@@ -1,27 +1,3 @@
-// bsl-autocheck.mjs v1.0 — плагин OpenCode v2: проверка BSL после каждой правки.
-//
-// После инструментов edit / write / patch, изменивших файлы .bsl / .os, запускает BSL Language Server
-// (`analyze`) только по этим файлам и дописывает к результату инструмента краткий список ошибок и
-// предупреждений (сначала ошибки, не больше N строк) — модель видит их сразу и исправляет.
-//
-// Как устроено:
-// - Правки, пришедшие почти одновременно (параллельные вызовы, patch по нескольким файлам), собираются
-//   в одну пачку (debounce) — один запуск JVM на пачку; каждый результат получает замечания своего файла.
-// - Файлы копируются во временный каталог пользователя (%TEMP% / $TMPDIR) с сохранением пути внутри
-//   проекта (тип модуля BSL LS определяет по пути); .bsl-language-server.json проекта передаётся через -c.
-// - Таймаут на пачку (30 с по умолчанию): по нему дерево процессов BSL LS гасится (proc-tree.killTree).
-//   Процессы — только свои; общих lock-файлов нет, поэтому несколько пользователей RDP друг другу не мешают.
-// - Нет BSL LS — одна подсказка за сеанс OpenCode, дальше молча.
-//
-// Настройки (переменные среды важнее .v8-project.json, тот — важнее options плагина):
-//   BSL_AUTOCHECK=0                    выключить          | .v8-project.json: "bslAutocheck": { "enabled": false }
-//   BSL_AUTOCHECK_SEVERITY=Error       порог (Error|Warning|Information|Hint, по умолчанию Warning) | "severity"
-//   BSL_AUTOCHECK_TIMEOUT_MS=30000     таймаут пачки, мс                                           | "timeoutMs"
-//   BSL_AUTOCHECK_LIMIT=20             сколько строк замечаний показывать                          | "limit"
-//   BSL_AUTOCHECK_MAX_KB=1024          файлы больше — не проверять                                 | "maxKb"
-//   BSL_AUTOCHECK_DEBOUNCE_MS=300      окно сбора пачки, мс                                        | "debounceMs"
-// Перед загрузкой в базу всё равно проверяй каталог целиком навыком bsl-check.
-
 import { spawn } from 'node:child_process';
 import { existsSync, statSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,7 +17,7 @@ const TAG = '[bsl-autocheck]';
 const ACTIVE = Symbol.for('1c-agent.bsl-autocheck.active');
 export const DEFAULTS = { enabled: true, severity: 'Warning', timeoutMs: 30000, limit: 20, maxKb: 1024, debounceMs: 300 };
 
-// ---------- настройки ----------
+
 
 function stripJsonComments(text) {
   let out = ''; let inStr = false;
@@ -78,10 +54,10 @@ export function loadSettings(dir, env = process.env, options = {}) {
   };
 }
 
-// ---------- какие файлы изменены ----------
 
-// Пути из входа и результата инструмента: edit/write — path (filePath в v1), patch — заголовки
-// «*** Add File:» / «*** Update File:» / «*** Move to:» и output.applied; удалённые файлы не проверяем.
+
+
+
 export function editedFiles(event, baseDir) {
   const found = new Set();
   const add = (p) => { if (typeof p === 'string' && p.trim()) found.add(resolve(baseDir, p.trim())); };
@@ -99,13 +75,13 @@ export function editedFiles(event, baseDir) {
   return [...found].filter((f) => BSL_EXT.test(f));
 }
 
-// ---------- запуск BSL LS ----------
 
-const running = new Set();   // pid запущенных BSL LS — гасим при выгрузке плагина
+
+const running = new Set();
 
 function uriToPath(uri) {
   const s = String(uri);
-  if (s.startsWith('file:')) { try { return resolve(fileURLToPath(s)); } catch { /* ниже */ } }
+  if (s.startsWith('file:')) { try { return resolve(fileURLToPath(s)); } catch {   } }
   let p = decodeURIComponent(s.replace(/^file:\/\//, ''));
   if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
   return resolve(p);
@@ -113,7 +89,7 @@ function uriToPath(uri) {
 
 const sameFile = (a, b) => (IS_WIN ? a.toLowerCase() === b.toLowerCase() : a === b);
 
-// Анализ пачки файлов → { status: 'ok', diags: Map<файл, [{lvl, line, col, code, msg}]> } | missing | timeout | failed
+
 export async function bslAnalyze(files, { root = process.cwd(), timeoutMs = DEFAULTS.timeoutMs, find = findBslLs, env } = {}) {
   const found = find();
   if (!found) return { status: 'missing' };
@@ -169,16 +145,16 @@ export async function bslAnalyze(files, { root = process.cwd(), timeoutMs = DEFA
     }
     return { status: 'ok', diags };
   } finally {
-    try { rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { /* антивирус держит файл — останется в TEMP */ }
+    try { rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch {   }
   }
 }
 
 export function killRunning() { for (const pid of running) killTree(pid); running.clear(); }
 
-// ---------- UTF-8 в оболочке (Windows PowerShell по умолчанию пишет в OEM/cp866) ----------
 
-// Хук OpenCode v2: ctx.shell.hook('create.before', …). В этой среде живой OpenCode не запускался —
-// контракт сверен с документацией v2 (event.command / event.shell / event.env).
+
+
+
 export const PS_UTF8_PREAMBLE = '$OutputEncoding = [Console]::InputEncoding = [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; ';
 
 export function applyShellUtf8(event) {
@@ -204,9 +180,9 @@ export function applyShellUtf8(event) {
 }
 
 async function registerShellUtf8(ctx) {
-  const run = (event) => { try { applyShellUtf8(event); } catch { /* команда без command */ } };
+  const run = (event) => { try { applyShellUtf8(event); } catch {   } };
   if (ctx.shell && typeof ctx.shell.hook === 'function') {
-    try { await ctx.shell.hook('create.before', run); } catch { /* хост без shell-хука */ }
+    try { await ctx.shell.hook('create.before', run); } catch {   }
   }
   if (ctx.tool && typeof ctx.tool.hook === 'function') {
     await ctx.tool.hook('execute.before', (event) => {
@@ -221,10 +197,10 @@ async function registerShellUtf8(ctx) {
   }
 }
 
-// ---------- пачки ----------
 
-// check(file) → Promise<{ status, diags: [...] }>. Файлы, пришедшие в окне debounceMs, — одна пачка;
-// пока пачка выполняется, новые копятся в следующую.
+
+
+
 export function createChecker({ analyze, debounceMs = DEFAULTS.debounceMs }) {
   let pending = new Map();
   let timer = null; let busy = false; let disposed = false;
@@ -261,14 +237,14 @@ export function createChecker({ analyze, debounceMs = DEFAULTS.debounceMs }) {
   };
 }
 
-// ---------- вывод ----------
+
 
 const plural = (n, one, few, many) => {
   const m10 = n % 10; const m100 = n % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
 };
 
-// results: [{ file, status, diags, message }] → текст для модели или '' (нечего сказать)
+
 export function formatResults(results, { root, severity = 'Warning', limit = 20, timeoutMs = 30000, state = {} } = {}) {
   const max = LEVELS.indexOf(level(severity) || 'Warning');
   const rel = (f) => { const r = relative(root || process.cwd(), f); return (r.startsWith('..') || isAbsolute(r) ? f : r).split(sep).join('/'); };
@@ -323,14 +299,14 @@ export function appendToResult(result, text) {
   return { ...result, content: base ? base + block : text };
 }
 
-// ---------- плагин ----------
+
 
 export function createPlugin({ analyze = bslAnalyze, env = process.env } = {}) {
   return {
     id: '1c-agent.bsl-autocheck',
     async setup(ctx) {
       const root = ctx?.location?.directory || process.cwd();
-      // Плагин подключён и глобально, и в проекте — проверяем один раз на каталог.
+
       const active = (globalThis[ACTIVE] ||= new Set());
       const key = IS_WIN ? resolve(root).toLowerCase() : resolve(root);
       if (active.has(key)) return undefined;

@@ -1,11 +1,3 @@
-// web-test engine/core/clipboard v1.17 — OS-clipboard preservation around trusted paste.
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-//
-// pasteText() — the only path 1C respects for autocomplete and Cyrillic input.
-// saveClipboard/restoreClipboard preserve full clipboard contents (all MIME
-// types) around the writeText+Ctrl+V pair so a user's concurrent Ctrl+C isn't
-// clobbered. Blobs are stashed on `window` to avoid CDP serialization.
-
 import {
   page, preserveClipboard, clipboardWarnLogged, setClipboardWarnLogged,
 } from './state.mjs';
@@ -30,7 +22,7 @@ export async function saveClipboard() {
       }
     });
   } catch {
-    // page.evaluate itself failed (closed page, navigation in flight) — skip.
+
   }
 }
 
@@ -45,10 +37,10 @@ export async function restoreClipboard() {
       delete window.__webTestClipboardError;
       try {
         if (!saved || saved.length === 0) {
-          // Save failed (e.g. CF_HDROP from Explorer not readable via Clipboard API)
-          // or buffer was empty. Either way, the test's writeText already destroyed
-          // any prior native formats in the OS clipboard, so explicitly clear here
-          // to avoid leaking the test value into the user's clipboard.
+
+
+
+
           await navigator.clipboard.writeText('');
           return captured;
         }
@@ -68,18 +60,8 @@ export async function restoreClipboard() {
   }
 }
 
-/**
- * Paste `text` via OS clipboard (the only trusted-paste path that 1C respects
- * for autocomplete and Cyrillic). Wraps the writeText+confirm-key pair in a
- * narrow save/restore so a user's clipboard survives the test run — the window
- * between save and restore is microseconds.
- *
- * - `confirm` — key (string) or sequence (array) to press after writeText.
- *   Defaults to 'Control+V'. Use ['Control+a', 'Control+v'] for select-all-then-paste,
- *   or 'Shift+F11' for the goto-link dialog.
- * - `postDelay` — ms to wait between confirm-press and restore, for dialogs
- *   that read clipboard asynchronously (e.g. Shift+F11). Default 0.
- */
+
+
 export async function pasteText(text, { confirm = 'Control+V', postDelay = 0 } = {}) {
   if (!page) return;
   if (preserveClipboard) await saveClipboard();

@@ -1,29 +1,18 @@
-// web-test dom/grid-edit v1.4 — DOM scripts for row-fill (grid edit-time operations)
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-//
 import { COLUMN_MODEL_FN } from './_shared.mjs';
-//
-// All helpers below accept an optional `gridSelector`. When passed, they target
-// that exact grid; when null/undefined they pick the LAST visible `.grid` on
-// the page (this matches the implicit "current grid" used by row-fill).
 
-/** Inline JS fragment that resolves the target grid into `const grid`. */
+
+
+
+
+
 function gridResolver(gridSelector) {
   return gridSelector
     ? `document.querySelector(${JSON.stringify(gridSelector)})`
     : `(() => { const grids = [...document.querySelectorAll('.grid')].filter(el => el.offsetWidth > 0); return grids[grids.length - 1]; })()`;
 }
 
-/**
- * Read the grid's column header texts paired with their `colindex` attribute,
- * fuzzy-match `fieldKeys` (lowercased) against them, and return the keys in
- * left-to-right colindex order.
- *
- * Keys that don't match a column get colindex `999` (pushed to the end);
- * caller is expected to preserve their original relative order.
- *
- * Returns `string[] | null` (null when no grid or no head).
- */
+
+
 export function sortFieldKeysByColindexScript(gridSelector, fieldKeys) {
   return `(() => {
     ${COLUMN_MODEL_FN}
@@ -48,16 +37,8 @@ export function sortFieldKeysByColindexScript(gridSelector, fieldKeys) {
   })()`;
 }
 
-/**
- * Resolve cell coords for row `row` by matching the first column whose header
- * fuzzy-matches any of `fieldKeys` (lowercased). Falls back to the second
- * visible (non-`.gridBoxComp`) box when no header matches.
- *
- * Returns one of:
- *   - `{ x, y, currentText }`                                  — coords + cell text
- *   - `{ error: 'no_grid' | 'no_grid_body' | 'no_cell' }`
- *   - `{ error: 'row_out_of_range', total }`
- */
+
+
 export function findCellCoordsByFieldsScript(gridSelector, row, fieldKeys) {
   return `(() => {
     ${COLUMN_MODEL_FN}
@@ -101,13 +82,8 @@ export function findCellCoordsByFieldsScript(gridSelector, row, fieldKeys) {
   })()`;
 }
 
-/**
- * Like `findCellCoordsByFieldsScript` but for a SINGLE key, with extra
- * "no-space/no-dash" fuzzy fallback (e.g. "Группа Контрагентов" header matches
- * key "ГруппаКонтрагентов").
- *
- * Returns `{ x, y, currentText } | null`.
- */
+
+
 export function findNextCellCoordsByKeyScript(gridSelector, row, key) {
   return `(() => {
     ${COLUMN_MODEL_FN}
@@ -146,13 +122,8 @@ export function findNextCellCoordsByKeyScript(gridSelector, row, key) {
   })()`;
 }
 
-/**
- * Inspect the element at point `(x, y)`. If it's inside a `.gridBox` containing
- * a `.checkbox`, return `{ checked, x, y }` (coords of the checkbox center for
- * direct click).
- *
- * Returns `null` when there's no cell, or the cell isn't a checkbox cell.
- */
+
+
 export function findCheckboxAtPointScript(x, y) {
   return `(() => {
     const el = document.elementFromPoint(${x}, ${y});
@@ -165,15 +136,8 @@ export function findCheckboxAtPointScript(x, y) {
   })()`;
 }
 
-/**
- * Find center coords of the first VISIBLE non-`.gridBoxComp` cell on a row
- * OTHER than `row` (used to commit an edit by clicking off the edited row —
- * Escape would cancel in tree grids).
- *
- * For `row === 0`, targets row 1; otherwise targets row 0.
- *
- * Returns `{ x, y } | null` (null when there's no other row).
- */
+
+
 export function findRowCommitClickCoordsScript(gridSelector, row) {
   return `(() => {
     const grid = ${gridResolver(gridSelector)};
@@ -192,13 +156,8 @@ export function findRowCommitClickCoordsScript(gridSelector, row) {
   })()`;
 }
 
-/**
- * Diagnostic: are we in grid edit mode (active INPUT inside `.grid` or
- * `.gridContent`)? Returns an OBJECT (not a boolean) suitable for diagnostics:
- *   - `{ inEdit: true }`                       — good
- *   - `{ inEdit: false, tag: 'DIV' }`          — active element wasn't INPUT
- *   - `{ inEdit: false, hint: 'input not inside grid' }` — input but no grid ancestor
- */
+
+
 export function getGridEditCheckScript() {
   return `(() => {
     const f = document.activeElement;
@@ -212,18 +171,8 @@ export function getGridEditCheckScript() {
   })()`;
 }
 
-/**
- * Read the currently focused element if it's an editable grid cell (INPUT or
- * TEXTAREA inside `.grid` / `.gridContent`). Resolves the header text by
- * matching x-overlap of the input's bounding rect against header boxes.
- *
- * Returns one of:
- *   - `{ tag: 'INPUT', id, fullName, headerText }`   — editable cell
- *   - `{ tag: 'DIV' | 'BODY' | ... }`                 — focused but not an editable cell
- *   - `{ tag: 'none' }`                                — nothing focused
- *
- * `fullName` strips both `form{N}_` prefix and `_i{M}` suffix.
- */
+
+
 export function readActiveGridCellScript() {
   return `(() => {
     ${COLUMN_MODEL_FN}
@@ -301,10 +250,8 @@ export function readActiveGridCellScript() {
   })()`;
 }
 
-/**
- * Return center coords of the element with the given id.
- * Returns `{ x, y } | null`.
- */
+
+
 export function getElementCenterCoordsByIdScript(elementId) {
   return `(() => {
     const el = document.getElementById(${JSON.stringify(elementId)});

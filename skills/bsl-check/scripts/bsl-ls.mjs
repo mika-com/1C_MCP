@@ -1,8 +1,3 @@
-// bsl-ls.mjs v1.0 — поиск и установка BSL Language Server для навыков 1С в OpenCode.
-// Используется навыком bsl-check и MCP-сервером mcp/bsl-ls.mjs.
-// BSL LS: https://github.com/1c-syntax/bsl-language-server (LGPL-3.0), ставится отдельно,
-// в репозиторий не входит.
-
 import { existsSync, statSync, readdirSync, mkdirSync, rmSync, chmodSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -25,14 +20,14 @@ function hasCommand(cmd) {
   return r.status === 0;
 }
 
-// Окружение: на Linux/macOS Java без UTF-8-локали не читает пути с кириллицей.
+
 export function bslEnv(base = process.env) {
   const env = { ...base };
   if (!IS_WIN && !/utf-?8/i.test(`${env.LC_ALL || ''}${env.LANG || ''}`)) {
     env.LC_ALL = 'C.UTF-8';
     env.LANG = 'C.UTF-8';
   }
-  // Память JVM для больших конфигураций: BSL_LS_XMX=4g → -Xmx4g (работает и для jar, и для сборки с JRE)
+
   const xmx = (env.BSL_LS_XMX || '').trim();
   if (/^\d+[kKmMgG]?$/.test(xmx) && !/-Xmx/.test(env.JAVA_TOOL_OPTIONS || '')) {
     env.JAVA_TOOL_OPTIONS = `${env.JAVA_TOOL_OPTIONS ? env.JAVA_TOOL_OPTIONS + ' ' : ''}-Xmx${xmx}`;
@@ -58,11 +53,11 @@ function candidatesIn(dir) {
   ];
   try {
     for (const f of readdirSync(dir)) if (/^bsl-language-server.*\.jar$/i.test(f)) c.push(join(dir, f));
-  } catch { /* нет каталога */ }
+  } catch {   }
   return c;
 }
 
-// Найти BSL LS: переменная BSL_LS_PATH (файл или каталог) → ~/.config/opencode/tools.
+
 export function findBslLs() {
   const env = process.env.BSL_LS_PATH;
   const places = [];
@@ -85,7 +80,7 @@ function run(cmd, args, opts = {}) {
 }
 
 function download(url, file) {
-  // curl есть в Windows 10+, Linux и macOS и понимает системный прокси; fetch — запасной путь.
+
   if (hasCommand('curl')) {
     const r = run('curl', ['-fL', '--retry', '2', '-o', file, url]);
     if (r.status === 0) return;
@@ -112,7 +107,7 @@ function extract(zip, dest) {
 }
 
 function makeExecutable(dir) {
-  // Права на исполнение для запускающих файлов и встроенной Java (Linux/macOS).
+
   const walk = (d, depth) => {
     if (depth > 6) return;
     let list;
@@ -120,13 +115,13 @@ function makeExecutable(dir) {
     for (const e of list) {
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p, depth + 1);
-      else if (/[\\/](bin|MacOS)$/.test(d) || e.name === 'jspawnhelper') { try { chmodSync(p, 0o755); } catch { /* */ } }
+      else if (/[\\/](bin|MacOS)$/.test(d) || e.name === 'jspawnhelper') { try { chmodSync(p, 0o755); } catch {   } }
     }
   };
   walk(dir, 0);
 }
 
-// Установить (или обновить) BSL LS в ~/.config/opencode/tools/bsl-language-server. Возвращает findBslLs().
+
 export function installBslLs({ log = console.log } = {}) {
   const asset = ASSETS[process.platform];
   if (!asset) throw new Error(`платформа ${process.platform} не поддерживается — поставьте BSL LS вручную и задайте BSL_LS_PATH`);

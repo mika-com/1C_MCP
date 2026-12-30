@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// search_code не читает выгрузку целиком: построчно и с бюджетом, чтобы не ронять процесс.
+
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

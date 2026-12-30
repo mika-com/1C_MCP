@@ -1,8 +1,3 @@
-// web-test cli/util v1.4 — generic helpers for CLI commands
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
-// Wall-clock bounds live in the engine (session.mjs needs them too, and the engine must not
-// depend on cli/). Re-exported here so CLI callers have one import site.
 export { withDeadline, softDeadline, DeadlineError } from '../engine/core/deadline.mjs';
 
 export function out(obj) {
@@ -46,13 +41,8 @@ const TRANSLIT = {
   э: 'e', ю: 'yu', я: 'ya',
 };
 
-/**
- * ASCII-only slug for artifact file names (screenshots, videos).
- * Non-ASCII names are unusable as Allure attachments: the Allure CLI silently
- * fails to resolve them and emits `"size": 0` with no link to the file
- * (JAVA_OPTS encoding flags do not help). Cyrillic is transliterated so the
- * name stays readable; anything else non-ASCII collapses to `-`.
- */
+
+
 export function slugify(s) {
   const ascii = String(s).trim().toLowerCase()
     .replace(/[а-яё]/g, ch => TRANSLIT[ch] ?? '-');

@@ -1,14 +1,3 @@
-// web-test dom v1.20 — facade re-exporting injectable DOM scripts from dom/
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-/**
- * Facade: re-exports DOM selector & semantic mapping script generators.
- * Внутренности живут в dom/*. Публичный набор имён неизменен.
- *
- * All functions return JavaScript strings for page.evaluate().
- * They produce clean semantic structures — no DOM IDs or CSS classes leak out.
- * Only non-default property values are included to minimize response size.
- */
-
 export {
   detectFormScript,
   closeCrossScript,

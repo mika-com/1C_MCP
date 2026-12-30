@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# form-decompile v0.153 — Decompile 1C managed Form.xml to JSON DSL (draft)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# ВНИМАНИЕ: раундтрип не гарантируется. Навык исключён из авто-использования моделью.
-#
-# Зеркало form-decompile.ps1 (канон). Структура 1:1 — те же имена функций, порядок,
-# комментарии. Изменения вносить сначала в .ps1, затем переносить сюда строка-в-строку.
+
+
+
+
+
+
 import argparse
 import os
 import re
@@ -13,8 +13,8 @@ import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from decimal import Decimal
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -22,7 +22,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -35,7 +35,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- 1. Namespaces ---
+
 NS_LF = "http://v8.1c.ru/8.3/xcf/logform"
 NS_V8 = "http://v8.1c.ru/8.1/data/core"
 NS_XR = "http://v8.1c.ru/8.3/xcf/readable"
@@ -47,7 +47,7 @@ NS_DCSCOR = "http://v8.1c.ru/8.1/data-composition-system/core"
 NS_V8UI = "http://v8.1c.ru/8.1/data/ui"
 NS_APP = "http://v8.1c.ru/8.2/managed-application/core"
 
-# Карта префиксов для ET.find/findall (зеркало XmlNamespaceManager).
+
 NS = {
     'lf': NS_LF,
     'v8': NS_V8,
@@ -60,20 +60,20 @@ NS = {
     'app': NS_APP,
 }
 
-# Каноничные GUID пустых контейнеров ListSettings (умолчание платформы, ~90% форм).
-# Если ListSettings = пустой скелет с этими GUID → декомпилятор опускает настройки вовсе,
-# компилятор регенерит тот же скелет → чистый раундтрип.
+
+
+
 CANON_FILTER_ID = 'dfcece9d-5077-440b-b6b3-45a5cb4538eb'
 CANON_ORDER_ID = '88619765-ccb3-46c6-ac52-38e9c992ebd4'
 CANON_CA_ID = 'b75fecce-942b-4aed-abc9-e6a02e460fb3'
 CANON_ITEMS_ID = '911b6018-f537-43e8-a417-da56b22f9aec'
 
-# Companion-элементы (авто-генерируемые компилятором) — пропускаем при обходе детей.
-# Дополнения (Search*/ViewStatus) БОЛЬШЕ не companion — декомпилируются как тип-элементы
-# (кастомные в AutoCommandBar/ChildItems → commandBar.children; стандартные на уровне таблицы → карта additions).
+
+
+
 COMPANION_TAGS = ['ContextMenu', 'ExtendedTooltip', 'AutoCommandBar']
 
-# Скрипт-скоуп состояние (зеркало $script:* канона). ROOT/NS_DOC ставятся в main().
+
 ROOT = None
 NSMAP_DOC = {}
 OUTPUT_DIR = None
@@ -81,7 +81,7 @@ OUTPUT_BASENAME = None
 QUERY_FILES_ACCUMULATOR = []
 QUERY_FILE_NAMES_USED = {}
 
-# Атрибут с пространством имён в формате ET ({uri}local) — зеркало GetAttribute("x", $NS_XSI).
+
 _XSI_TYPE = '{%s}type' % NS_XSI
 
 
@@ -94,11 +94,11 @@ def _attr(node, name, ns_uri=None):
     return v if v is not None else ''
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# JSON-сериализатор — точное зеркало ConvertTo-CompactJson/Try-InlineJson/
-# Convert-StringToJsonLiteral. json.dumps НЕ подходит (иная раскладка inline/
-# multiline и эскейпинг). Кириллица в выводе сырая (UTF-8 без эскейпа).
-# ═══════════════════════════════════════════════════════════════════════════
+
+
+
+
+
 
 def convert_string_to_json_literal(s):
     if s is None:
@@ -134,10 +134,10 @@ def _num_to_str(obj):
         return 'true' if obj else 'false'
     if isinstance(obj, int):
         return str(obj)
-    # Decimal — зеркало [decimal].ToString(): сохраняет масштаб ("1.50" остаётся "1.50").
+
     if isinstance(obj, Decimal):
         return str(obj)
-    # float — зеркало [double].ToString('R'/InvariantCulture): кратчайшее round-trip, без хвостового .0.
+
     r = repr(float(obj))
     if r.endswith('.0'):
         r = r[:-2]
@@ -211,14 +211,14 @@ def convert_to_compact_json(obj, depth=0, indent_unit='  ', line_limit=120):
     return convert_string_to_json_literal(str(obj))
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Низкоуровневые читатели текста.
-# .NET .InnerText = конкатенация текста всех потомков. PreserveWhitespace=false
-# в каноне сворачивает whitespace-only текст-узлы в "". ET не имеет такого режима,
-# поэтому два читателя на одном ws-сохраняющем дереве:
-#   _text     — main-doc семантика (whitespace-only → ""), для всех чтений значений;
-#   _text_ws  — сырой текст (для Resolve-WS: восстановление точного числа пробелов).
-# ═══════════════════════════════════════════════════════════════════════════
+
+
+
+
+
+
+
+
 
 def _text(node):
     if node is None:
@@ -235,7 +235,7 @@ def _text_ws(node):
     return ''.join(node.itertext())
 
 
-# Запрос ≥3 строк + есть outputDir → вынести в `<basename>-<listName>.sql`, вернуть "@file".
+
 def maybe_externalize_query(query_text, list_name):
     if not query_text:
         return query_text
@@ -269,8 +269,8 @@ def save_query_files():
     sys.stderr.write("Saved %d external query file(s)\n" % len(QUERY_FILES_ACCUMULATOR))
 
 
-# Есть ли в ListSettings содержательные настройки (реальные items фильтра/порядка/
-# условного оформления/параметров)? Пустой скелет (только viewMode+GUID) → false.
+
+
 def test_list_settings_has_content(ls_node):
     if ls_node is None:
         return False
@@ -281,8 +281,8 @@ def test_list_settings_has_content(ls_node):
     return False
 
 
-# Форма ListSettings: ordered-карта present top-level элементов. $null, если форма ==
-# полному каноничному скелету ИЛИ содержит неподдержанные top-level элементы → канон-fallback.
+
+
 def get_list_settings_shape(ls_node, has_grouping=False):
     if ls_node is None:
         return None
@@ -321,8 +321,8 @@ def get_list_settings_shape(ls_node, has_grouping=False):
     return shape
 
 
-# Группировка строк динамического списка: цепочка <dcsset:item StructureItemGroup>.
-# Плоский массив уровней ИЛИ $null (не «чистая линейная цепочка одно-польных уровней»).
+
+
 def build_group_level(fn):
     field = get_child(fn, 'field')
     gt = get_child(fn, 'groupType')
@@ -393,14 +393,14 @@ def build_list_grouping(item_node):
     return levels
 
 
-# Ring-3: конструкции вне зоны поддержки → stderr + exit 3 (см. ring3-скан в main).
+
 def fail_ring3(kind, loc):
     sys.stderr.write("form-decompile: декомпиляция пока не поддерживает %s (path: %s)\n" % (kind, loc))
     sys.stderr.write("Для точечной работы с этой формой используй /form-edit.\n")
     sys.exit(3)
 
 
-# Извлечь мультиязычный Title/Presentation → string (ru) или ordered hash {ru,en,...}
+
 def get_lang_text(node):
     if node is None:
         return None
@@ -418,15 +418,15 @@ def get_lang_text(node):
     return m
 
 
-# Точное число пробелов whitespace-only <v8:content>: ET хранит .text дословно,
-# второй WS-парс не нужен — читаем сырой текст того же узла (_text_ws).
+
+
 def resolve_ws(content_node):
     if content_node is None:
         return None
     return _text_ws(content_node)
 
 
-# Точное восстановление пробела: whitespace-only content → реальная строка пробелов.
+
 def restore_ws_content(content_node):
     ws = resolve_ws(content_node)
     if ws and ws.strip() == '':
@@ -453,7 +453,7 @@ def get_lang_text_ws(node):
     return t
 
 
-# Авто-вывод заголовка из имени — ТОЧНОЕ зеркало Title-FromName из form-compile.
+
 def title_from_name(name):
     if not name:
         return ''
@@ -468,7 +468,7 @@ def title_from_name(name):
     return ' '.join(out)
 
 
-# Детектор «настоящей» inline-разметки форматированного текста (идентичен form-compile!).
+
 FMT_MARKUP_RE = r'</>|<\s*(?:link|b|i|u|s|color|colorStyle|bgColor|bgColorStyle|font|fontSize|fontStyle|img)(?:\s|>)'
 
 
@@ -477,12 +477,12 @@ def test_has_real_markup(text):
         return False
     vals = list(text.values()) if isinstance(text, dict) else [str(text)]
     for v in vals:
-        if re.search(FMT_MARKUP_RE, str(v), re.I):  # как -match в PS: без учёта регистра
+        if re.search(FMT_MARKUP_RE, str(v), re.I):
             return True
     return False
 
 
-# Title-узел → DSL-значение ML-поля (гибрид): строка/мапа или явный {text, formatted}.
+
 def get_ml_formatted_value(title_node):
     if title_node is None:
         return None
@@ -498,7 +498,7 @@ def get_ml_formatted_value(title_node):
     return o
 
 
-# Прочитать дочерний скаляр (по local-name, без namespace)
+
 def get_child(node, name):
     if node is None:
         return None
@@ -518,7 +518,7 @@ def to_bool(v):
     return v == 'true'
 
 
-# Значение с учётом xsi:type → нативный JSON-тип (число/булево/строка).
+
 def convert_typed_value(raw, xsi_type):
     if re.search(r'decimal$', xsi_type):
         if re.match(r'^-?\d+$', raw):
@@ -529,7 +529,7 @@ def convert_typed_value(raw, xsi_type):
     return raw
 
 
-# Прочитать дочерний скаляр по xpath (с NS). Аналог skd Get-Text.
+
 def get_text(node, xpath):
     if node is None:
         return None
@@ -541,12 +541,12 @@ def get_text(node, xpath):
     return None
 
 
-# Мультиязычный текст (LocalStringType) → string (ru) или ordered hash. Алиас Get-LangText.
+
 def get_ml_text(node):
     return get_lang_text(node)
 
 
-# Презентация: либо мультиязычный LocalStringType, либо плоский xs:string.
+
 def get_pres_text(node):
     if node is None:
         return None
@@ -559,7 +559,7 @@ def get_pres_text(node):
     return None
 
 
-# Presentation, сохраняющий ФОРМУ по xsi:type (ru-only LocalStringType ≠ xs:string).
+
 def get_pres_by_type(node):
     if node is None:
         return None
@@ -580,7 +580,7 @@ def get_pres_by_type(node):
     return None
 
 
-# Снять namespace-префикс с xsi:type ("dcsset:Foo" → "Foo")
+
 def get_local_xsi_type(node):
     if node is None:
         return None
@@ -591,9 +591,9 @@ def get_local_xsi_type(node):
     return t
 
 
-# Зеркало булевой коэрции PowerShell `if ($x)`: одноэлементный массив коэрсится в truthiness
-# СВОЕГО элемента (а не «непустой список → true», как в Python). Нужно там, где канон пишет
-# `if ($arr)` на результате билдера: напр. вырожденный FunctionalOptions @("") → falsy → дроп.
+
+
+
 def _ps_truthy(v):
     if v is None:
         return False
@@ -604,7 +604,7 @@ def _ps_truthy(v):
     if isinstance(v, (int, float)):
         return v != 0
     if isinstance(v, dict):
-        return True   # Hashtable/[ordered] — объект, всегда truthy
+        return True
     if isinstance(v, (list, tuple)):
         if len(v) == 0:
             return False
@@ -614,8 +614,8 @@ def _ps_truthy(v):
     return True
 
 
-# Зеркало PowerShell "$v" (строковая интерполяция): bool→True/False, float без хвостового .0,
-# $null→'', иначе str(). Используется везде, где канон делает "$value".
+
+
 def _ps_str(v):
     if isinstance(v, bool):
         return 'True' if v else 'False'
@@ -626,7 +626,7 @@ def _ps_str(v):
     return str(v)
 
 
-# Шрифт оформления → объект {@type:Font, ...} (bit-perfect для compile).
+
 def get_font_value(val_node):
     f = OrderedDict([('@type', 'Font')])
     for attr_name in ('ref', 'faceName', 'height', 'bold', 'italic', 'underline', 'strikeout', 'kind', 'scale'):
@@ -636,7 +636,7 @@ def get_font_value(val_node):
     return f
 
 
-# Линия (граница) оформления → объект {@type:Line, width, gap, style}.
+
 def get_line_value(val_node):
     obj = OrderedDict([('@type', 'Line')])
     w = _attr(val_node, 'width')
@@ -651,14 +651,14 @@ def get_line_value(val_node):
     return obj
 
 
-# Прочитать <dcscor:value> в JSON-значение: Font/Line/Field/multilang/raw text.
+
 def read_appearance_value_node(val_node):
     if val_node is None:
         return None
     vt = get_local_xsi_type(val_node)
     if vt == 'LocalStringType':
-        # НЕ схлопываем одноязычный в строку: значение параметра оформления различает
-        # xs:string (плоская строка) и LocalStringType (локализуемый текст).
+
+
         m = OrderedDict()
         for it in val_node.findall('v8:item', NS):
             lang = it.find('v8:lang', NS)
@@ -675,7 +675,7 @@ def read_appearance_value_node(val_node):
     return _text(val_node)
 
 
-# Обратная карта comparisonType → короткий оператор фильтра (зеркало skd).
+
 FILTER_OP_MAP = {
     'Equal': '=', 'NotEqual': '<>', 'Greater': '>', 'GreaterOrEqual': '>=',
     'Less': '<', 'LessOrEqual': '<=', 'InList': 'in', 'NotInList': 'notIn',
@@ -686,12 +686,12 @@ FILTER_OP_MAP = {
     'Filled': 'filled', 'NotFilled': 'notFilled',
 }
 
-# Авто-детект DTV-ссылки (Перечисление.X/Catalog.X/…): компилятор сам выводит DesignTimeValue
-# для таких значений → не фиксируем явный valueType. Инлайн в каноне (дважды) — держим как константу.
+
+
 _DTV_REF_RE = r'^(Перечисление|Справочник|ПланСчетов|Документ|ПланВидовХарактеристик|ПланВидовРасчета|БизнесПроцесс|Задача|РегистрСведений|ПланОбмена|Catalog|Enum|Document|ChartOfAccounts|ChartOfCharacteristicTypes|ChartOfCalculationTypes|BusinessProcess|Task|InformationRegister|ExchangePlan)\.'
 
 
-# Render filter value node → shorthand-acceptable scalar string
+
 def get_filter_value(val_node):
     if val_node is None:
         return '_'
@@ -709,7 +709,7 @@ def get_filter_value(val_node):
     return txt
 
 
-# Get-FilterValue + xsi:type значения (для valueType, например dcscor:Field).
+
 def get_filter_value_with_type(val_node):
     if val_node is None:
         return {'value': '_', 'type': None}
@@ -720,8 +720,8 @@ def get_filter_value_with_type(val_node):
     v_type = get_local_xsi_type(val_node)
     if v_type == 'LocalStringType':
         return {'value': get_ml_text(val_node), 'type': raw_type}
-    # Стандартная дата начала/окончания: SBD Custom+date → голая ISO-дата без valueType;
-    # именованный вариант → строка + valueType; SED Custom/нетипичное → {variant, date} + valueType.
+
+
     if v_type == 'StandardBeginningDate' or v_type == 'StandardEndDate':
         variant_n = val_node.find('v8:variant', NS)
         date_n = val_node.find('v8:date', NS)
@@ -743,7 +743,7 @@ def get_filter_value_with_type(val_node):
     return {'value': txt, 'type': raw_type}
 
 
-# Convert filter item node → shorthand string или object form (рекурсивно для групп).
+
 def build_filter_item(item_node, loc):
     xtype = get_local_xsi_type(item_node)
     if xtype == 'FilterItemGroup':
@@ -756,7 +756,7 @@ def build_filter_item(item_node, loc):
                 items.append(bi)
         g_obj = OrderedDict([('group', group_name), ('items', items)])
         if get_text(item_node, 'dcsset:use') == 'false':
-            g_obj['use'] = False   # группа отключена (@off)
+            g_obj['use'] = False
         g_pres_node = item_node.find('dcsset:presentation', NS)
         if g_pres_node is not None:
             g_pres = get_pres_by_type(g_pres_node)
@@ -801,7 +801,7 @@ def build_filter_item(item_node, loc):
             if vt['type'] and not re.match(r'^xs:', vt['type']) and not auto_detects_dtv:
                 value_type_attr = vt['type']
             elif vt['type'] == 'xs:string' and isinstance(value, str) and re.search(r'^(-?\d+(\.\d+)?|\d{4}-\d{2}-\d{2}T)', value):
-                # Значение-строка "1"/"2020-..." с xs:string: компилятор авто-детектит число/дату → фиксируем явный valueType.
+
                 value_type_attr = 'xs:string'
     elif len(right_nodes) > 1:
         arr = []
@@ -843,7 +843,7 @@ def build_filter_item(item_node, loc):
 
     no_value_ops = ('filled', 'notFilled')
 
-    # Пустой xs:string right ≠ отсутствие <right>; пробельные значения рвут shorthand → форсим объект.
+
     val_needs_obj = False
     if len(right_nodes) == 1 and not value_is_array_flag and op not in no_value_ops:
         if _ps_str(value) == '_':
@@ -878,7 +878,7 @@ def build_filter_item(item_node, loc):
             obj['userSettingPresentation'] = get_pres_text(user_pres_node)
         return obj
 
-    s = field if field is not None else ''   # $null + строка в PS → '' (избегаем TypeError)
+    s = field if field is not None else ''
     if op in no_value_ops:
         s += ' ' + op
     else:
@@ -894,7 +894,7 @@ def build_filter_item(item_node, loc):
     return s
 
 
-# Рекурсивный хелпер одного элемента selection (для conditionalAppearance).
+
 def build_selection_item(item, loc):
     xt = get_local_xsi_type(item)
     if not xt:
@@ -946,7 +946,7 @@ def build_selection_item(item, loc):
     return None
 
 
-# Build selection items array (для conditionalAppearance).
+
 def build_selection(sel_node, loc):
     if sel_node is None:
         return []
@@ -958,7 +958,7 @@ def build_selection(sel_node, loc):
     return out
 
 
-# Build order items array.
+
 def build_order(ord_node, loc):
     if ord_node is None:
         return []
@@ -992,7 +992,7 @@ def build_order(ord_node, loc):
     return out
 
 
-# Build appearance dict из <dcsset:appearance> (Line/Font/multilang/nested items).
+
 def get_settings_appearance(app_node):
     if app_node is None:
         return None
@@ -1035,7 +1035,7 @@ def get_settings_appearance(app_node):
     return d
 
 
-# Build conditionalAppearance array.
+
 def build_conditional_appearance(ca_node, loc):
     if ca_node is None:
         return []
@@ -1096,7 +1096,7 @@ def build_conditional_appearance(ca_node, loc):
     return out
 
 
-# Общие layout-свойства → в obj (симметрично Emit-Layout компилятора).
+
 def add_layout(obj, node):
     if get_child(node, 'DefaultItem') == 'true':
         obj['defaultItem'] = True
@@ -1112,7 +1112,7 @@ def add_layout(obj, node):
     fdm = get_child(node, 'FileDragMode')
     if fdm:
         obj['fileDragMode'] = fdm
-    # AutoMaxWidth: компилятор додумывает false для multiLine-input → захват факт. значения.
+
     amw_node = get_child(node, 'AutoMaxWidth')
     if amw_node == 'false':
         obj['autoMaxWidth'] = False
@@ -1169,7 +1169,7 @@ def add_layout(obj, node):
             obj['headerFormat'] = hf
 
 
-# TitleLocation у check/radio: тега нет → ""; значение = умный дефолт → опускаем; иначе пишем.
+
 def add_title_location(obj, node, smart_default):
     tl = get_child(node, 'TitleLocation')
     if tl is None:
@@ -1178,7 +1178,7 @@ def add_title_location(obj, node, smart_default):
         obj['titleLocation'] = tl.lower()
 
 
-# Разобрать <Events> элемента → упорядоченная мапа { ИмяСобытия: ИмяОбработчика }.
+
 def get_events(node, el_name):
     ev = node.find('lf:Events', NS)
     if ev is None:
@@ -1191,7 +1191,7 @@ def get_events(node, el_name):
     return events
 
 
-# Инверсия Emit-XrFlag: role-adjustable boolean (UserVisible/View/Edit/Use).
+
 def decompile_xr_flag(node, tag):
     el = node.find('{*}%s' % tag)
     if el is None:
@@ -1213,7 +1213,7 @@ def decompile_xr_flag(node, tag):
     return o
 
 
-# Командный интерфейс формы (<CommandInterface>): панели CommandBar + NavigationPanel.
+
 def decompile_command_interface():
     ci_node = ROOT.find('lf:CommandInterface', NS)
     if ci_node is None:
@@ -1246,7 +1246,7 @@ def decompile_command_interface():
             vis = decompile_xr_flag(it, 'Visible')
             if vis is not None:
                 o['visible'] = vis
-            # Голый элемент (только command) → строка-shorthand; иначе объект
+
             if len(o) == 1:
                 items.append(_ps_str(cmd))
             else:
@@ -1258,7 +1258,7 @@ def decompile_command_interface():
     return None
 
 
-# <FunctionalOptions><Item>FunctionalOption.X</Item>…> → массив строк (префикс снят; GUID — как есть).
+
 def decompile_functional_options(node):
     fo_node = node.find('lf:FunctionalOptions', NS)
     if fo_node is None:
@@ -1272,7 +1272,7 @@ def decompile_functional_options(node):
     return None
 
 
-# Колонка реквизита (прямая или внутри AdditionalColumns): name/type/title/functionalOptions.
+
 def decompile_attr_column(c):
     co = OrderedDict()
     co['name'] = _attr(c, 'name')
@@ -1299,7 +1299,7 @@ def decompile_attr_column(c):
     return co
 
 
-# Картинка-ссылка с прозрачностью (HeaderPicture/FooterPicture/…). Дефолт loadTransparent=false.
+
 def get_picture_ref(node, pic_tag):
     ref = node.find('lf:%s/xr:Ref' % pic_tag, NS)
     abs_ = node.find('lf:%s/xr:Abs' % pic_tag, NS)
@@ -1319,7 +1319,7 @@ def get_picture_ref(node, pic_tag):
     return o
 
 
-# <Picture> кнопки/попапа/команды. Дефолт LoadTransparent=true (обратная конвенция).
+
 def set_command_picture(obj, node):
     ref = node.find('lf:Picture/xr:Ref', NS)
     abs_ = node.find('lf:Picture/xr:Abs', NS)
@@ -1341,7 +1341,7 @@ def set_command_picture(obj, node):
             obj['loadTransparent'] = False
 
 
-# Шрифт <Font ...> → строка-ref (если только ref+kind=StyleItem) или объект-атрибуты.
+
 def build_font_value(f):
     present = []
     for a in ('ref', 'faceName', 'height', 'bold', 'italic', 'underline', 'strikeout', 'kind', 'scale'):
@@ -1361,7 +1361,7 @@ def build_font_value(f):
     return o
 
 
-# Граница <Border> → строка-ref (из стиля) или объект {width, style}.
+
 def build_border_value(b):
     if 'ref' in b.attrib:
         return _attr(b, 'ref')
@@ -1375,7 +1375,7 @@ def build_border_value(b):
     return o
 
 
-# Порядок ключей цвета = .NET Hashtable enumeration (захвачено из PS 5.1), НЕ порядок литерала.
+
 COLOR_MAP = [
     ('BackColor', 'backColor'),
     ('TitleBackColor', 'titleBackColor'),
@@ -1387,7 +1387,7 @@ COLOR_MAP = [
 ]
 
 
-# Оформление элемента (цвета/шрифты/граница) → canonical DSL-ключи. Цвет — verbatim-строка.
+
 def add_appearance(obj, node):
     for tag, key in COLOR_MAP:
         c = node.find('lf:%s' % tag, NS)
@@ -1435,7 +1435,7 @@ def add_common_props(obj, node, el_name):
     ev = get_events(node, el_name)
     if ev:
         obj['events'] = ev
-    # CommandSet — список отключённых команд редактора (только <ExcludedCommand>).
+
     cs_node = node.find('lf:CommandSet', NS)
     if cs_node is not None:
         exc = []
@@ -1445,7 +1445,7 @@ def add_common_props(obj, node, el_name):
             obj['excludedCommands'] = exc
 
 
-# --- 3. Type decompile (inverse of Emit-Type) ---
+
 def decompile_type(type_node):
     if type_node is None:
         return None
@@ -1453,15 +1453,15 @@ def decompile_type(type_node):
     for vt in type_node.findall('v8:Type', NS):
         raw = (_text(vt) or '').strip()
         short = raw
-        # break-эквивалент: ветви взаимоисключающи (общий v8|v8ui не перетирает специфичные).
+
         if re.match(r'^xs:string$', raw):
             ln = type_node.find('v8:StringQualifiers/v8:Length', NS)
             al = type_node.find('v8:StringQualifiers/v8:AllowedLength', NS)
-            fixed = (al is not None and _text(al) == 'Fixed')   # Variable = дефолт; Fixed — явно
+            fixed = (al is not None and _text(al) == 'Fixed')
             if ln is not None and int(_text(ln)) > 0:
                 short = ('string(%s,fixed)' % _text(ln)) if fixed else ('string(%s)' % _text(ln))
             else:
-                short = 'string'   # Length=0 → всегда Variable (корпус)
+                short = 'string'
         elif re.match(r'^xs:decimal$', raw):
             d = type_node.find('v8:NumberQualifiers/v8:Digits', NS)
             f = type_node.find('v8:NumberQualifiers/v8:FractionDigits', NS)
@@ -1488,7 +1488,7 @@ def decompile_type(type_node):
             if m_cfg:
                 short = m_cfg.group(1)
             elif re.match(r'^(v8|v8ui):', raw):
-                # Платформенный тип: friendly-шорткат если есть, иначе verbatim (не теряем v8:UUID и т.п.).
+
                 rev = {
                     'v8:ValueTable': 'ValueTable', 'v8:ValueTree': 'ValueTree', 'v8:ValueListType': 'ValueList',
                     'v8:TypeDescription': 'TypeDescription', 'v8:Universal': 'Universal',
@@ -1499,12 +1499,12 @@ def decompile_type(type_node):
             else:
                 short = raw
         parts.append(short)
-    # TypeSet (набор типов): префикс cfg:/v8: снимаем — обратный роутинг в компиляторе по форме токена.
+
     for ts in type_node.findall('v8:TypeSet', NS):
         raw = (_text(ts) or '').strip()
         short = re.sub(r'^(v8ui|v8|cfg):', '', raw)
         parts.append(short)
-    # TypeId — тип по глобальному стабильному GUID → маркер 'typeid:GUID' (компилятор разворачивает).
+
     for ti in type_node.findall('v8:TypeId', NS):
         parts.append('typeid:' + (_text(ti) or '').strip())
     if len(parts) == 0:
@@ -1514,7 +1514,7 @@ def decompile_type(type_node):
     return ' | '.join(parts)
 
 
-# Ограничения использования (useRestriction/attributeUseRestriction) → объект {field?,condition?,group?,order?}.
+
 def build_restrict_obj(node):
     r = OrderedDict()
     for k in ('field', 'condition', 'group', 'order'):
@@ -1523,7 +1523,7 @@ def build_restrict_obj(node):
     return r
 
 
-# Вычисляемое поле DataSet динамического списка (<CalculatedField>) → объектная модель.
+
 def build_calc_field(cf_node):
     o = OrderedDict()
     o['dataPath'] = get_child(cf_node, 'dataPath')
@@ -1567,7 +1567,7 @@ def build_calc_field(cf_node):
     return o
 
 
-# Параметры выбора входа дин-списка (<inputParameters>) → массив. Зеркало Emit-DLInputParameters.
+
 def build_dl_input_parameters(ip_node):
     items = []
     for it in ip_node.findall('dcscor:item', NS):
@@ -1602,7 +1602,7 @@ def build_dl_input_parameters(ip_node):
                     cpls.append(cpo)
                 io['choiceParameterLinks'] = cpls
             elif re.search(r'TypeLink$', vt):
-                # Связь по типу: field + linkItem — структурное значение, НЕ склеивать InnerText в строку.
+
                 tlo = OrderedDict()
                 tlf = get_child(val_n, 'field')
                 if tlf is not None:
@@ -1618,7 +1618,7 @@ def build_dl_input_parameters(ip_node):
     return items
 
 
-# dcsset:dataParameters → массив (shorthand "Имя @off" / объект для типизированного значения).
+
 def build_form_data_parameters(dp_node):
     entries = []
     for it in dp_node.findall('dcscor:item', NS):
@@ -1632,7 +1632,7 @@ def build_form_data_parameters(dp_node):
         if val_node is not None or usid_n is not None or vm_n is not None or usp_n is not None:
             obj = OrderedDict([('parameter', pn)])
             if len(val_nodes) > 1:
-                # Список значений параметра (valueListAllowed) — все <dcscor:value> массивом
+
                 obj['value'] = [_text(v) for v in val_nodes]
                 vt0 = _attr(val_nodes[0], 'type', NS_XSI)
                 if vt0:
@@ -1674,17 +1674,17 @@ def build_dl_parameter(p_node):
     name = get_child(p_node, 'name')
     o = OrderedDict()
     o['name'] = name
-    # title — опускаем, если совпадает с авто-выводом из имени (ru-only)
+
     title_node = p_node.find('dcssch:title', NS)
     if title_node is not None:
-        # get_lang_text_ws, а не get_lang_text: заголовком-пробелом гасят подпись, а обычное
-        # чтение схлопывает whitespace-only в '' — и компилятор подставил бы авто-вывод.
+
+
         t = get_lang_text_ws(title_node)
         if t is not None:
-            # Сравнение байт в байт (в ps1 — [string]::Equals(..., Ordinal)): эталон — компилятор,
-            # он пишет заголовок как есть. Регистронезависимое сравнение теряло заголовок,
-            # отличающийся от авто-вывода только регистром («Организации ВетИС» при авто
-            # «Организации ВЕТИС»).
+
+
+
+
             auto = title_from_name(name)
             if not (isinstance(t, str) and t == auto):
                 o['title'] = t
@@ -1694,7 +1694,7 @@ def build_dl_parameter(p_node):
         type_val = decompile_type(vt_node)
         if type_val:
             o['type'] = type_val
-    # value — опускаем nil (дефолт), КРОМЕ valueListAllowed+nil (явный маркер value:null).
+
     v_nodes = p_node.findall('dcssch:value', NS)
     if len(v_nodes) > 1:
         o['value'] = [convert_typed_value(_text(v), _attr(v, 'type', NS_XSI)) for v in v_nodes]
@@ -1734,14 +1734,14 @@ def build_dl_parameter(p_node):
     if ip_node is not None:
         ip = build_dl_input_parameters(ip_node)
         if len(ip) > 0:
-            o['inputParameters'] = ip[0] if len(ip) == 1 else ip   # PS unwrap @() одноэлементного → объект
+            o['inputParameters'] = ip[0] if len(ip) == 1 else ip
     if get_child(p_node, 'denyIncompleteValues') == 'true':
         o['denyIncompleteValues'] = True
     use = get_child(p_node, 'use')
     if use is not None and use != '':
         o['use'] = use
 
-    # Компактизация: {name} → "name"; {name, type} → "name: type"; иначе объект.
+
     keys = list(o.keys())
     if len(keys) == 1:
         return name
@@ -1750,8 +1750,8 @@ def build_dl_parameter(p_node):
     return o
 
 
-# --- 4. Element dispatch ---
-# Lookup-карта (диспетчер по тегу → DSL-ключ); порядок не влияет на вывод.
+
+
 ELEMENT_KEY = {
     'UsualGroup': 'group', 'ColumnGroup': 'columnGroup', 'ButtonGroup': 'buttonGroup', 'InputField': 'input', 'CheckBoxField': 'check',
     'RadioButtonField': 'radio', 'LabelDecoration': 'label', 'LabelField': 'labelField',
@@ -1764,7 +1764,7 @@ ELEMENT_KEY = {
     'PeriodField': 'periodField', 'DendrogramField': 'dendrogram', 'GanttChartField': 'ganttChart',
 }
 
-# Простые скаляры элемента (pass-through, зеркало $script:genericScalars). ПОРЯДОК значим (ordered).
+
 GENERIC_SCALARS = [
     ('VerticalAlign', 'verticalAlign', 'value'),
     ('ThroughAlign', 'throughAlign', 'value'),
@@ -1845,7 +1845,7 @@ GENERIC_SCALARS = [
 ]
 
 
-# Захват generic-скаляров. Специфичная обработка (если ключ уже задан) — побеждает.
+
 def add_generic_scalars(obj, node):
     for tag, key, kind in GENERIC_SCALARS:
         if key in obj:
@@ -1875,7 +1875,7 @@ def decompile_children(parent_node, child_container='ChildItems'):
     return lst
 
 
-# Инверсия Emit-CompanionPanel: companion-панель (ContextMenu/AutoCommandBar) с контентом → объект либо None.
+
 def decompile_companion_panel(node, tag, is_dyn_list_table=False):
     p = node.find('lf:%s' % tag, NS)
     if p is None:
@@ -1886,8 +1886,8 @@ def decompile_companion_panel(node, tag, is_dyn_list_table=False):
     has_kids = kids is not None and len(kids) > 0
     if is_dyn_list_table and tag == 'AutoCommandBar' and not has_kids and not halign:
         if autofill_raw == 'false':
-            return None                                  # = дефолт эвристики → молчим
-        return OrderedDict([('autofill', True)])         # голая панель → отклонение
+            return None
+        return OrderedDict([('autofill', True)])
     if not has_kids and autofill_raw is None and not halign:
         return None
     o = OrderedDict()
@@ -1902,7 +1902,7 @@ def decompile_companion_panel(node, tag, is_dyn_list_table=False):
     return o
 
 
-# Инверсия Emit-ChoiceList: <ChoiceList><xr:Item>… → [ { value, presentation? } ] либо None.
+
 def decompile_choice_list(node):
     cl = node.find('lf:ChoiceList', NS)
     if cl is None:
@@ -1914,16 +1914,16 @@ def decompile_choice_list(node):
         ci = OrderedDict()
         if val_node is not None:
             if _attr(val_node, 'nil', NS_XSI) == 'true':
-                # nil-значение — компилятор эмитит <Value xsi:nil="true"/>.
+
                 ci['valueType'] = 'nil'
             else:
                 xsi_type = _attr(val_node, 'type', NS_XSI)
                 ci['value'] = convert_typed_value(_text(val_node), xsi_type)
-                # Не-примитивный тип / raw-ссылка по GUID → сохраняем valueType.
+
                 if xsi_type and not re.match(r'^xs:(string|decimal|boolean|dateTime)$', xsi_type) and \
                         (xsi_type != 'xr:DesignTimeRef' or re.match(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-', _text(val_node) or '')):
                     ci['valueType'] = xsi_type
-        # Presentation: непустой → текст; пустой <Presentation/> → "" суппресс-маркер.
+
         if pres_node is not None:
             p = get_lang_text_ws(pres_node)
             if p is not None and p != '':
@@ -1936,7 +1936,7 @@ def decompile_choice_list(node):
     return None
 
 
-# Значение Параметра выбора (<lf:Value>): скаляр или v8:FixedArray → массив скаляров.
+
 def convert_choice_param_value(val_node):
     vt = _attr(val_node, 'type', NS_XSI)
     if re.search(r'FixedArray$', vt):
@@ -1949,7 +1949,7 @@ def convert_choice_param_value(val_node):
     return convert_typed_value(_text(val_node), vt)
 
 
-# Инверсия Emit-ChoiceParameters: <ChoiceParameters><app:item name="X"><app:value><Value…> → [{name, value}].
+
 def decompile_choice_parameters(node):
     cpn = node.find('lf:ChoiceParameters', NS)
     if cpn is None:
@@ -1967,7 +1967,7 @@ def decompile_choice_parameters(node):
     return None
 
 
-# Инверсия Emit-ChoiceParameterLinks → [{name, dataPath, valueChange?}].
+
 def decompile_choice_parameter_links(node):
     cln = node.find('lf:ChoiceParameterLinks', NS)
     if cln is None:
@@ -1986,7 +1986,7 @@ def decompile_choice_parameter_links(node):
     return None
 
 
-# Инверсия Emit-TypeLink: <TypeLink><xr:DataPath><xr:LinkItem> → {dataPath, linkItem}.
+
 def decompile_type_link(node):
     tn = node.find('lf:TypeLink', NS)
     if tn is None:
@@ -1999,7 +1999,7 @@ def decompile_type_link(node):
     return o
 
 
-# Захват <Format>/<EditFormat> (LocalStringType) → format/editFormat.
+
 def add_format_props(obj, node):
     fmt = node.find('lf:Format', NS)
     if fmt is not None:
@@ -2013,7 +2013,7 @@ def add_format_props(obj, node):
             obj['editFormat'] = t
 
 
-# Ядро дополнения: source + Add-CommonProps + horizontalLocation. Layout добавляется отдельно.
+
 def add_addition_core(obj, node, el_name):
     src = node.find('lf:AdditionSource/lf:Item', NS)
     if src is not None:
@@ -2024,7 +2024,7 @@ def add_addition_core(obj, node, el_name):
         obj['horizontalLocation'] = hl.lower()
 
 
-# Стандартные дополнения уровня таблицы → карта { тип: {отклонения} }.
+
 def decompile_table_additions(table_node, table_name):
     tag_to_key = {'SearchStringAddition': 'searchString', 'ViewStatusAddition': 'viewStatus', 'SearchControlAddition': 'searchControl'}
     m = OrderedDict()
@@ -2038,9 +2038,9 @@ def decompile_table_additions(table_node, table_name):
         o[key] = nm
         add_addition_core(o, child, nm)
         add_layout(o, child)
-        del o[key]                                                          # имя авто
+        del o[key]
         if 'source' in o and o['source'] == table_name:
-            del o['source']                                                 # source=таблица дефолт
+            del o['source']
         if len(o) > 0:
             m[key] = o
     if len(m) > 0:
@@ -2048,7 +2048,7 @@ def decompile_table_additions(table_node, table_name):
     return None
 
 
-# Спец-поля «документ/датчик» — общий скелет поля.
+
 def decompile_simple_field(obj, node, name, key):
     obj[key] = name
     dp = get_child(node, 'DataPath')
@@ -2063,7 +2063,7 @@ def decompile_simple_field(obj, node, name, key):
         obj['editMode'] = em
 
 
-# Числовые скаляры датчиков (ProgressBar/TrackBar) — без xsi:type.
+
 def add_gauge_scalars(obj, node, tags):
     for p in tags:
         v = get_child(node, p)
@@ -2305,7 +2305,7 @@ def decompile_element(node):
         em = get_child(node, 'EditMode')
         if em:
             obj['editMode'] = em
-        if get_child(node, 'Hiperlink') == 'true':   # тег <Hiperlink> (опечатка платформы)
+        if get_child(node, 'Hiperlink') == 'true':
             obj['hyperlink'] = True
         pm = get_child(node, 'PasswordMode')
         if pm is not None:
@@ -2446,7 +2446,7 @@ def decompile_element(node):
         rr = get_child(node, 'RefreshRequest')
         if rr:
             obj['refreshRequest'] = rr
-        # CommandBarLocation: дин-список-таблица авто-инжектит "None" → инвертируем суппресс-маркером.
+
         cbl = get_child(node, 'CommandBarLocation')
         if has_child(node, 'UpdateOnDataChange'):
             if cbl is None:
@@ -2700,11 +2700,11 @@ def decompile_element(node):
         if tbl_node is not None:
             obj['ganttTable'] = decompile_element(tbl_node)
 
-    # DisplayImportance — атрибут открывающего тега, захват «как есть».
+
     di = _attr(node, 'DisplayImportance')
     if di:
         obj['displayImportance'] = di
-    # title: "" — подавление авто-вывода компилятора там, где <Title> отсутствует.
+
     if 'title' not in obj:
         auto_title = False
         if tag in ('LabelDecoration', 'Page', 'Popup'):
@@ -2717,7 +2717,7 @@ def decompile_element(node):
             obj['title'] = ''
     add_layout(obj, node)
     add_generic_scalars(obj, node)
-    # extendedTooltip: companion <ExtendedTooltip> (LabelDecoration). Текст-форма или own-content объект.
+
     et_node = node.find('lf:ExtendedTooltip', NS)
     if et_node is not None:
         et_title = et_node.find('lf:Title', NS)
@@ -2753,7 +2753,7 @@ def decompile_element(node):
             obj['extendedTooltip'] = et_obj
         elif text_val is not None:
             obj['extendedTooltip'] = text_val
-    # companion-панели с контентом: AutoCommandBar → commandBar, ContextMenu → contextMenu
+
     is_dyn_list_table = (tag == 'Table') and has_child(node, 'UpdateOnDataChange')
     cb = decompile_companion_panel(node, 'AutoCommandBar', is_dyn_list_table)
     if cb is not None:
@@ -2764,8 +2764,8 @@ def decompile_element(node):
     return obj
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Planner design-time <Settings xsi:type="pl:Planner"> → объект planner на реквизите.
+
+
 def pld_bool(v):
     if v is None:
         return None
@@ -2993,8 +2993,8 @@ def build_planner_settings(set_node):
     return pl
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Chart design-time <Settings xsi:type="d4p1:Chart"> → объект chart (генерик-движок).
+
+
 CHART_ML_FIELDS = {'title', 'lbFormat', 'lbpFormat', 'vsFormat', 'dtFormat', 'dataSourceDescription', 'labelFormat', 'text'}
 CHART_SERIES_FIELDS = {'realSeriesData', 'realExSeriesData', 'realPointData', 'realDataItems'}
 CHART_ATTR_FIELDS = {'gaugeQualityBands'}
@@ -3009,7 +3009,7 @@ def conv_chart_scalar(v):
 
 
 def build_chart_node(n, name):
-    # ML-поле → строка/мапа/"" (даже ru-only форсим в ML на эмите по имени)
+
     if name in CHART_ML_FIELDS:
         ml = get_lang_text(n)
         if ml is None:
@@ -3017,7 +3017,7 @@ def build_chart_node(n, name):
         return ml
     kids = list(n)
     if len(kids) == 0:
-        # лист: attrs-only (шрифт/gaugeQualityBands) или текст
+
         attrs = [(k, v) for k, v in n.attrib.items() if k != _XSI_TYPE and k != ('{%s}nil' % NS_XSI)]
         if len(attrs) > 0:
             o = OrderedDict()
@@ -3025,7 +3025,7 @@ def build_chart_node(n, name):
                 o[k] = conv_chart_scalar(v)
             return o
         return conv_chart_scalar(_text(n))
-    # line/border: дочерний v8ui:style (+ width[/gap])
+
     style_child = n.find('{*}style')
     if style_child is not None:
         o = OrderedDict()
@@ -3037,7 +3037,7 @@ def build_chart_node(n, name):
             o['gap'] = (g == 'true')
         o['style'] = _text(style_child)
         return o
-    # вложенный объект d4p1: группируем детей по имени
+
     o = OrderedDict()
     for c in kids:
         ln = _local_name(c.tag)
@@ -3059,7 +3059,7 @@ def build_chart_settings(set_node):
     return build_chart_node(set_node, '')
 
 
-# Зеркало компилятор-эвристики B3: есть ли cmdBar-элемент где-либо в дереве.
+
 def test_any_cmd_bar(lst):
     if not lst:
         return False
@@ -3074,7 +3074,7 @@ def test_any_cmd_bar(lst):
     return False
 
 
-# Объектный тип (зеркало Test-IsObjectLikeType) — кандидат на авто-main эвристики 11b.3.
+
 def test_is_object_like_type_dec(type_):
     if not type_:
         return False
@@ -3083,9 +3083,9 @@ def test_is_object_like_type_dec(type_):
     return bool(re.match(r'^(CatalogObject|DocumentObject|DataProcessorObject|ReportObject|ExternalDataProcessorObject|ExternalReportObject|BusinessProcessObject|TaskObject|ChartOfAccountsObject|ChartOfCharacteristicTypesObject|ChartOfCalculationTypesObject|ExchangePlanObject|InformationRegisterRecordSet|AccumulationRegisterRecordSet|AccountingRegisterRecordSet|CalculationRegisterRecordSet|InformationRegisterRecordManager)\.', type_))
 
 
-# Ring 3: конструкции вне зоны поддержки (зеркало inline-скана канона 219-235).
+
 def _ring3_scan(root, form_path):
-    # ConditionalAppearance со scope (привязка к области) пока не воспроизводим.
+
     for ca in root.iter():
         if _local_name(ca.tag) != 'ConditionalAppearance':
             continue
@@ -3097,7 +3097,7 @@ def _ring3_scan(root, form_path):
                     continue
                 if len(scope) > 0 or (scope.text or '').strip():
                     fail_ring3("ConditionalAppearance со scope", "form/ConditionalAppearance/item/scope")
-    # Реквизит с design-time <Settings> chart-типа (кроме TypeDescription/DynamicList/Planner/Chart).
+
     for attr in root.iter():
         if _local_name(attr.tag) != 'Attribute':
             continue
@@ -3108,7 +3108,7 @@ def _ring3_scan(root, form_path):
             if st and not re.search(r'TypeDescription$', st) and not re.search(r'DynamicList$', st) and not re.search(r'Planner$', st) and not re.search(r'd4p1:(Gantt)?Chart$', st):
                 fail_ring3("Attribute>Settings типа '%s' (design-time конфигурация, напр. диаграмма)" % st, "Attribute/Settings")
             elif re.search(r'd4p1:(Gantt)?Chart$', st):
-                # Chart/GanttChart с типизированными значениями/осями/точками (d4p1 xsi:type/nil/item).
+
                 chart_uri = NSMAP_DOC.get('d4p1')
                 typed = False
                 if chart_uri:
@@ -3124,9 +3124,9 @@ def _ring3_scan(root, form_path):
                     fail_ring3("Attribute>Settings %s с точками/осями (типизированные значения/d4p1-ML)" % st, "Attribute/Settings")
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# MAIN
-# ═══════════════════════════════════════════════════════════════════════════
+
+
+
 
 def main():
     global ROOT, NSMAP_DOC, OUTPUT_DIR, OUTPUT_BASENAME, QUERY_FILES_ACCUMULATOR, QUERY_FILE_NAMES_USED
@@ -3138,38 +3138,38 @@ def main():
     form_path = args.FormPath
     output_path = args.OutputPath
 
-    # --- 0. Resolve and validate input ---
+
     if not os.path.exists(form_path):
         sys.stderr.write("Form not found: %s\n" % form_path)
         sys.exit(1)
     form_path = os.path.abspath(form_path)
 
-    # Префикс→URI (для ring3-проверки d4p1-чартов). Первое связывание на префикс.
+
     NSMAP_DOC = {}
     for _ev, (_pfx, _uri) in ET.iterparse(form_path, events=['start-ns']):
         if _pfx not in NSMAP_DOC:
             NSMAP_DOC[_pfx] = _uri
 
-    # .NET XmlDocument сохраняет литеральные \r\n в InnerText; ET (expat) нормализует CRLF→LF
-    # по XML-спеке. Чтобы совпасть с каноном, превращаем \r\n→&#13;\n (символьные ссылки не
-    # подлежат EOL-нормализации) в содержимом документа — но только от <Form (в прологе char-ref
-    # невалиден). Покрывает многострочные title/tooltip/content/QueryText.
+
+
+
+
     raw = open(form_path, 'rb').read()
     rs = raw.find(b'<Form')
     re_end = raw.rfind(b'</Form>')
     if rs >= 0 and re_end >= 0:
         end = re_end + len(b'</Form>')
-        # Только ВНУТРИ корневого элемента: в прологе/эпилоге char-ref невалиден (хвостовой </Form>\r\n).
+
         raw = raw[:rs] + raw[rs:end].replace(b'\r\n', b'&#13;\n') + raw[end:]
     root = ET.fromstring(raw)
     ROOT = root
 
-    # Ring 2: not a managed Form
+
     if _local_name(root.tag) != 'Form':
         sys.stderr.write("form-decompile: корневой элемент <%s> не <Form> — это не управляемая форма.\n" % _local_name(root.tag))
         sys.exit(2)
 
-    # --- Вынос запроса динсписка в .sql рядом с output ---
+
     QUERY_FILES_ACCUMULATOR = []
     QUERY_FILE_NAMES_USED = {}
     if output_path:
@@ -3179,10 +3179,10 @@ def main():
         OUTPUT_DIR = od
         OUTPUT_BASENAME = os.path.splitext(os.path.basename(output_path))[0]
 
-    # --- 1b. Ring-3 scan ---
+
     _ring3_scan(root, form_path)
 
-    # --- 5. Form-level assembly ---
+
     dsl = OrderedDict()
 
     title_node = root.find('lf:Title', NS)
@@ -3191,7 +3191,7 @@ def main():
         if t is not None:
             dsl['title'] = t
 
-    # properties (прямые скаляры под <Form>, PascalCase → camelCase)
+
     known_form_props = ['AutoTitle', 'ReportResult', 'DetailsData', 'ReportFormType', 'AutoShowState', 'ReportResultViewMode', 'ViewModeApplicationOnSetReportResult', 'WindowOpeningMode', 'CommandBarLocation', 'SaveDataInSettings', 'AutoSaveDataInSettings', 'AutoTime', 'UsePostingMode', 'RepostOnWrite', 'AutoURL', 'AutoFillCheck', 'Customizable', 'EnterKeyBehavior', 'VerticalScroll', 'Width', 'Height', 'Group', 'UseForFoldersAndItems', 'SaveWindowSettings', 'ScalingMode', 'VerticalSpacing', 'VariantAppearance', 'ShowCloseButton', 'HorizontalAlign', 'ChildrenAlign', 'ShowTitle', 'ConversationsRepresentation', 'CollapseItemsByImportanceVariant', 'GroupList', 'ChildItemsWidth', 'VerticalAlign', 'HorizontalSpacing', 'CustomSettingsFolder', 'SettingsStorage', 'Enabled', 'Scale']
     props = OrderedDict()
     for pn in known_form_props:
@@ -3206,12 +3206,12 @@ def main():
                 props[camel] = int(v)
             else:
                 props[camel] = v
-    # Ссылка на члена формы по id ("N:uuid") в groupList/customSettingsFolder НЕ воспроизводима.
+
     for ref_key in ('groupList', 'customSettingsFolder'):
         if ref_key in props and re.match(r'^\d+:[0-9a-fA-F]{8}-', _ps_str(props[ref_key])):
             sys.stderr.write("form-decompile: %s = '%s' — ссылка на члена формы по id, не воспроизводима (id переназначаются), опущена. Задайте по имени через form-edit.\n" % (ref_key, props[ref_key]))
             del props[ref_key]
-    # AutoTitle при наличии title: компилятор инъектит false (~95%). Зеркалим.
+
     if 'title' in dsl:
         if 'autoTitle' not in props:
             props['autoTitle'] = ''
@@ -3220,7 +3220,7 @@ def main():
     if len(props) > 0:
         dsl['properties'] = props
 
-    # MobileDeviceCommandBarContent (form-level) → список имён
+
     mdcb = root.find('lf:MobileDeviceCommandBarContent', NS)
     if mdcb is not None:
         names = []
@@ -3231,7 +3231,7 @@ def main():
         if len(names) > 0:
             dsl['mobileCommandBarContent'] = names
 
-    # excludedCommands (form-level <CommandSet>)
+
     cs_form = root.find('lf:CommandSet', NS)
     if cs_form is not None:
         exc_form = []
@@ -3240,7 +3240,7 @@ def main():
         if len(exc_form) > 0:
             dsl['excludedCommands'] = exc_form
 
-    # events (form-level) → {Event: handler} напрямую
+
     ev_form = get_events(root, None)
     if ev_form:
         ev_map = OrderedDict()
@@ -3250,7 +3250,7 @@ def main():
         if len(ev_map) > 0:
             dsl['events'] = ev_map
 
-    # elements (+ форменный AutoCommandBar как autoCmdBar-элемент)
+
     elem_list = []
     elements = decompile_children(root)
     form_has_cmd_bar = test_any_cmd_bar(elements)
@@ -3284,11 +3284,11 @@ def main():
     if len(elem_list) > 0:
         dsl['elements'] = elem_list
 
-    # attributes
+
     attrs_node = root.find('lf:Attributes', NS)
     if attrs_node is not None:
         attrs = []
-        # Подавление авто-main (эвристика 11b.3): нет <MainAttribute> И ровно 1 объектный реквизит.
+
         all_attr_nodes = attrs_node.findall('lf:Attribute', NS)
         any_main_attr = False
         obj_like_nodes = []
@@ -3305,7 +3305,7 @@ def main():
             ty = decompile_type(a.find('lf:Type', NS))
             if ty:
                 ao['type'] = ty
-            # valueType: <Settings xsi:type="v8:TypeDescription">; Planner/Chart — отдельно.
+
             set_node = a.find('lf:Settings', NS)
             if set_node is not None and re.search(r'TypeDescription$', _attr(set_node, 'type', NS_XSI)):
                 vt = decompile_type(set_node)
@@ -3329,9 +3329,9 @@ def main():
             if t_node is not None:
                 t = get_lang_text_ws(t_node)
                 if t is not None:
-                    # Заголовок опускаем только при ТОЧНОМ, побайтовом совпадении с авто-выводом
-                    # (в ps1 — [string]::Equals(..., Ordinal)): компилятор восстановит его как есть,
-                    # значим и регистр, и мягкий перенос, и форма нормализации.
+
+
+
                     if is_main or not isinstance(t, str) or t != title_from_name(ao['name']):
                         ao['title'] = t
             elif not is_main:
@@ -3380,7 +3380,7 @@ def main():
                         ac_obj['columns'] = ac_cols
                         add_list.append(ac_obj)
                     ao['additionalColumns'] = add_list
-            # UseAlways: префикс "ИмяРеквизита." снимаем; маркер "~" сохраняем (префикс после него).
+
             ua_node = a.find('lf:UseAlways', NS)
             if ua_node is not None:
                 prefix = _ps_str(ao['name']) + '.'
@@ -3411,7 +3411,7 @@ def main():
                         ao['useAlways'] = rest_list
                 elif len(shorts) > 0:
                     ao['useAlways'] = shorts
-            # Settings динамического списка (xsi:type=DynamicList)
+
             set_node = a.find('lf:Settings', NS)
             if set_node is not None and re.search(r'DynamicList$', _attr(set_node, 'type', NS_XSI)):
                 so = OrderedDict()
@@ -3492,7 +3492,7 @@ def main():
                         if fip_node is not None:
                             fip = build_dl_input_parameters(fip_node)
                             if len(fip) > 0:
-                                fo['inputParameters'] = fip[0] if len(fip) == 1 else fip   # PS unwrap
+                                fo['inputParameters'] = fip[0] if len(fip) == 1 else fip
                         fields.append(fo)
                     so['fields'] = fields
                 calc_nodes = set_node.findall('lf:CalculatedField', NS)
@@ -3548,7 +3548,7 @@ def main():
         if len(attrs) > 0:
             dsl['attributes'] = attrs
 
-    # conditionalAppearance формы (<ConditionalAppearance> — последний child <Attributes>)
+
     if attrs_node is not None:
         ca_node = attrs_node.find('lf:ConditionalAppearance', NS)
         if ca_node is not None:
@@ -3556,7 +3556,7 @@ def main():
             if len(ca) > 0:
                 dsl['conditionalAppearance'] = ca
 
-    # parameters
+
     pars_node = root.find('lf:Parameters', NS)
     if pars_node is not None:
         pars = []
@@ -3572,7 +3572,7 @@ def main():
         if len(pars) > 0:
             dsl['parameters'] = pars
 
-    # commands
+
     cmds_node = root.find('lf:Commands', NS)
     if cmds_node is not None:
         cmds = []
@@ -3619,12 +3619,12 @@ def main():
         if len(cmds) > 0:
             dsl['commands'] = cmds
 
-    # commandInterface (форменный <CommandInterface>)
+
     ci = decompile_command_interface()
     if ci is not None:
         dsl['commandInterface'] = ci
 
-    # --- 6. Output ---
+
     js = convert_to_compact_json(dsl)
     if output_path:
         with open(output_path, 'w', encoding='utf-8', newline='') as f:

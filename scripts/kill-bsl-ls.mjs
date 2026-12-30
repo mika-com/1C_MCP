@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// kill-bsl-ls.mjs — завершить зависшие процессы BSL Language Server (1c-bsl, bsl-autocheck, bsl-check) ТЕКУЩЕГО пользователя
-// в ТЕКУЩЕМ сеансе. Процессы других пользователей (RDP) не трогаются, даже если запущено от администратора.
-//   node scripts/kill-bsl-ls.mjs              — завершить свои
-//   node scripts/kill-bsl-ls.mjs --dry-run    — только показать
-//   node scripts/kill-bsl-ls.mjs --all-users  — все пользователи (только администратор / root, явно)
-// Windows: taskkill /T /F по каждому PID. Linux/macOS: SIGKILL.
+
+
+
+
+
+
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ function isAdmin() {
   return /true/i.test(r.stdout || '');
 }
 
-// Список процессов с владельцем: { pid, mb, cmd, own }
+
 export function listProcesses() {
   if (IS_WIN) {
     const ps = '$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name.ToLowerInvariant(); ' +
@@ -63,7 +63,7 @@ function main() {
     if (!dry) {
       for (const p of targets) {
         if (IS_WIN) spawnSync('taskkill', ['/T', '/F', '/PID', String(p.pid)], { stdio: 'ignore', windowsHide: true });
-        else { try { process.kill(p.pid, 'SIGKILL'); } catch { /* уже завершён */ } }
+        else { try { process.kill(p.pid, 'SIGKILL'); } catch {   } }
       }
       console.log('Завершены.');
     }

@@ -107,7 +107,7 @@ CommonForms/
 #### В ChildObjects родительского объекта
 
 ```xml
-<!-- В файле Documents/АвансовыйОтчет.xml (или Catalogs/Контрагенты.xml и т.д.) -->
+
 <ChildObjects>
 	<Form>ФормаДокумента</Form>
 	<Form>ФормаСписка</Form>
@@ -396,11 +396,11 @@ Commands · Parameters · CommandInterface
 
 ```xml
 <AutoCommandBar name="ФормаКоманднаяПанель" id="-1">
-  <HorizontalAlign>Right</HorizontalAlign>    <!-- Left | Center | Right -->
-  <Autofill>false</Autofill>                  <!-- true | false -->
-  <EnableContentChange>true</EnableContentChange>  <!-- optional -->
+  <HorizontalAlign>Right</HorizontalAlign>
+  <Autofill>false</Autofill>
+  <EnableContentChange>true</EnableContentChange>
   <ChildItems>
-    <!-- Button, ButtonGroup, Popup -->
+
   </ChildItems>
 </AutoCommandBar>
 ```
@@ -525,25 +525,25 @@ ChildItems
 
 ```xml
 <UsualGroup name="..." id="...">
-  <!-- Компоновка -->
+
   <Group>Vertical | Horizontal | AlwaysHorizontal | AlwaysVertical</Group>
   <Behavior>Usual | Collapsible | CommandBar</Behavior>
   <Representation>None | NormalSeparation | WeakSeparation | StrongSeparation</Representation>
   <ShowTitle>true | false</ShowTitle>
   <United>true | false</United>
 
-  <!-- Расположение дочерних -->
+
   <ChildItemsWidth>LeftWidest | RightWidest | Equal</ChildItemsWidth>
   <HorizontalSpacing>Single | Half | Double</HorizontalSpacing>
   <VerticalSpacing>Single | Half | Double</VerticalSpacing>
   <ThroughAlign>Use | DontUse</ThroughAlign>
 
-  <!-- Внешний вид -->
+
   <BackColor>style:... | web:... | win:...</BackColor>
   <TextColor>style:...</TextColor>
   <TitleTextColor>style:...</TitleTextColor>
   <EnableContentChange>true | false</EnableContentChange>
-  <!-- Отображение управления свёрткой у Behavior=Collapsible; TitleHyperlink — по умолчанию (не сериализуется) -->
+
   <ControlRepresentation>TitleHyperlink | Picture</ControlRepresentation>
 
   <ChildItems>...</ChildItems>
@@ -558,16 +558,16 @@ ChildItems
 <InputField name="..." id="...">
   <DataPath>Объект.Организация</DataPath>
 
-  <!-- Заголовок -->
+
   <TitleLocation>Left | Right | Top | Bottom | None</TitleLocation>
   <TitleHeight>N</TitleHeight>
   <TitleWidth>N</TitleWidth>
 
-  <!-- Размеры -->
+
   <AutoMaxWidth>true | false</AutoMaxWidth>
   <AutoMaxHeight>true | false</AutoMaxHeight>
 
-  <!-- Режим редактирования -->
+
   <EditMode>Enter | EnterOnInput</EditMode>
   <MultiLine>true | false</MultiLine>
   <Wrap>true | false</Wrap>
@@ -575,7 +575,7 @@ ChildItems
   <PasswordMode>true | false</PasswordMode>
   <DefaultItem>true | false</DefaultItem>
 
-  <!-- Кнопки -->
+
   <ChoiceButton>true | false</ChoiceButton>
   <ChoiceButtonRepresentation>ShowInInputField | ShowInToolbar | Auto</ChoiceButtonRepresentation>
   <OpenButton>true | false</OpenButton>
@@ -586,14 +586,14 @@ ChildItems
   <TextEdit>true | false</TextEdit>
   <ListChoiceMode>true | false</ListChoiceMode>
 
-  <!-- Автозаполнение и проверка -->
+
   <AutoMarkIncomplete>true | false</AutoMarkIncomplete>
   <MarkIncomplete>true | false</MarkIncomplete>
   <AutoComplete>true | false</AutoComplete>
   <QuickChoice>true | false</QuickChoice>
   <ChoiceHistoryOnInput>Auto | Never | Always</ChoiceHistoryOnInput>
 
-  <!-- Подсказка ввода -->
+
   <InputHint>
     <v8:item>
       <v8:lang>ru</v8:lang>
@@ -602,7 +602,7 @@ ChildItems
   </InputHint>
   <Mask>маска ввода</Mask>
 
-  <!-- Параметры выбора -->
+
   <ChoiceFoldersAndItems>Items | Folders | FoldersAndItems</ChoiceFoldersAndItems>
   <ChoiceParameters>
     <v8:Parameter>
@@ -611,13 +611,13 @@ ChildItems
     </v8:Parameter>
   </ChoiceParameters>
 
-  <!-- Стилизация -->
+
   <TextColor>style:... | web:... | win:...</TextColor>
   <BackColor>style:... | web:... | win:...</BackColor>
   <BorderColor>style:... | web:... | win:...</BorderColor>
   <Font>...</Font>
 
-  <!-- События -->
+
   <Events>
     <Event name="OnChange">...</Event>
     <Event name="StartChoice">...</Event>
@@ -669,7 +669,7 @@ ChildItems
     <xr:Ref>CommonPicture.Name</xr:Ref>
   </RowsPicture>
 
-  <!-- Отображение -->
+
   <Representation>List | Tree | HierarchicalList</Representation>
   <TitleLocation>Top | None</TitleLocation>
   <HeightInTableRows>N</HeightInTableRows>
@@ -679,52 +679,52 @@ ChildItems
   <VerticalLines>true | false</VerticalLines>
   <UseAlternationRowColor>true | false</UseAlternationRowColor>
 
-  <!-- Редактирование -->
+
   <SelectionMode>SingleRow | MultiRow</SelectionMode>
   <ChangeRowSet>true | false</ChangeRowSet>
   <ChangeRowOrder>true | false</ChangeRowOrder>
   <AutoInsertNewRow>true | false</AutoInsertNewRow>
 
-  <!-- Панели -->
+
   <CommandBarLocation>None | Top | Bottom | Auto</CommandBarLocation>
   <SearchStringLocation>None | Top | Bottom | CommandBar | Auto</SearchStringLocation>
   <ViewStatusLocation>Top | Bottom | None</ViewStatusLocation>
   <SearchControlLocation>Top | Bottom | Auto</SearchControlLocation>
 
-  <!-- D&D -->
+
   <EnableStartDrag>true | false</EnableStartDrag>
   <EnableDrag>true | false</EnableDrag>
   <FileDragMode>AsFile | AsFileRef</FileDragMode>
 
-  <!-- Дерево -->
+
   <TopLevelParent xsi:nil="true"/>
   <ShowRoot>true | false</ShowRoot>
   <AllowRootChoice>true | false</AllowRootChoice>
   <ChoiceFoldersAndItems>Items | Folders | FoldersAndItems</ChoiceFoldersAndItems>
 
-  <!-- Обновление -->
+
   <AutoRefresh>true | false</AutoRefresh>
   <AutoRefreshPeriod>seconds</AutoRefreshPeriod>
   <UpdateOnDataChange>Auto | DontUpdate</UpdateOnDataChange>
 
-  <!-- Исключённые команды таблицы -->
+
   <CommandSet>
     <ExcludedCommand>...</ExcludedCommand>
   </CommandSet>
 
-  <!-- Служебные элементы -->
+
   <ContextMenu name="..." id="..."/>
   <AutoCommandBar name="..." id="..."/>
   <SearchStringAddition name="..." id="..."/>
   <ViewStatusAddition name="..." id="..."/>
   <SearchControlAddition name="..." id="..."/>
 
-  <!-- Колонки -->
+
   <ChildItems>
-    <!-- InputField, LabelField, CheckBoxField, PictureField -->
+
   </ChildItems>
 
-  <!-- События -->
+
   <Events>
     <Event name="Selection">...</Event>
     <Event name="OnActivateRow">...</Event>
@@ -760,7 +760,7 @@ ChildItems
       <ChildItemsWidth>LeftWidest | RightWidest | Equal</ChildItemsWidth>
 
       <ChildItems>
-        <!-- Любые UI-элементы -->
+
       </ChildItems>
     </Page>
   </ChildItems>
@@ -778,7 +778,7 @@ ChildItems
   <VerticalLocation>Top | Bottom</VerticalLocation>
 
   <ChildItems>
-    <!-- Button, ButtonGroup, Popup -->
+
   </ChildItems>
 </CommandBar>
 ```
@@ -791,7 +791,7 @@ ChildItems
   <CommandSource>Form | FormCommandPanelGlobalCommands | CommandPanel</CommandSource>
 
   <ChildItems>
-    <!-- Button, ButtonGroup -->
+
   </ChildItems>
 </ButtonGroup>
 ```
@@ -809,7 +809,7 @@ ChildItems
   <LocationInCommandBar>InCommandBar | InAdditionalSubmenu | Auto</LocationInCommandBar>
 
   <ChildItems>
-    <!-- Button, ButtonGroup, Popup -->
+
   </ChildItems>
 </Popup>
 ```
@@ -949,14 +949,14 @@ ChildItems
 ```xml
 <Attributes>
   <Attribute name="ИмяРеквизита" id="N">
-    <Title>...</Title>                          <!-- multilang, необязательный -->
-    <ToolTip>...</ToolTip>                      <!-- multilang, необязательный -->
-    <Type>...</Type>                            <!-- определение типа -->
-    <MainAttribute>true</MainAttribute>         <!-- основной реквизит формы -->
-    <SavedData>true</SavedData>                 <!-- сохраняемые данные -->
-    <FillChecking>Show | DontShow</FillChecking>  <!-- проверка заполнения -->
+    <Title>...</Title>
+    <ToolTip>...</ToolTip>
+    <Type>...</Type>
+    <MainAttribute>true</MainAttribute>
+    <SavedData>true</SavedData>
+    <FillChecking>Show | DontShow</FillChecking>
     <UseAlwaysAttributes>true</UseAlwaysAttributes>
-    <Columns>...</Columns>                      <!-- для ValueTable/ValueTree -->
+    <Columns>...</Columns>
   </Attribute>
 </Attributes>
 ```
@@ -971,39 +971,39 @@ ChildItems
 #### Примитивные типы (xs:*)
 
 ```xml
-<!-- Строка -->
+
 <Type>
   <v8:Type>xs:string</v8:Type>
   <v8:StringQualifiers>
-    <v8:Length>100</v8:Length>              <!-- 0 = неограниченная -->
-    <v8:AllowedLength>Variable</v8:AllowedLength>  <!-- Variable | Fixed -->
+    <v8:Length>100</v8:Length>
+    <v8:AllowedLength>Variable</v8:AllowedLength>
   </v8:StringQualifiers>
 </Type>
 
-<!-- Число -->
+
 <Type>
   <v8:Type>xs:decimal</v8:Type>
   <v8:NumberQualifiers>
-    <v8:Digits>15</v8:Digits>              <!-- всего цифр -->
-    <v8:FractionDigits>2</v8:FractionDigits>  <!-- дробная часть -->
-    <v8:AllowedSign>Any</v8:AllowedSign>   <!-- Any | Nonnegative -->
+    <v8:Digits>15</v8:Digits>
+    <v8:FractionDigits>2</v8:FractionDigits>
+    <v8:AllowedSign>Any</v8:AllowedSign>
   </v8:NumberQualifiers>
 </Type>
 
-<!-- Булево -->
+
 <Type>
   <v8:Type>xs:boolean</v8:Type>
 </Type>
 
-<!-- Дата -->
+
 <Type>
   <v8:Type>xs:dateTime</v8:Type>
   <v8:DateQualifiers>
-    <v8:DateFractions>Date</v8:DateFractions>  <!-- Date | Time | DateTime -->
+    <v8:DateFractions>Date</v8:DateFractions>
   </v8:DateQualifiers>
 </Type>
 
-<!-- Двоичные данные -->
+
 <Type>
   <v8:Type>xs:binary</v8:Type>
   <v8:BinaryDataQualifiers>
@@ -1099,7 +1099,7 @@ ChildItems
 #### Пустой тип
 
 ```xml
-<Type/>  <!-- нетипизированный / произвольный -->
+<Type/>
 ```
 
 ### 9.2. Составные типы
@@ -1149,8 +1149,8 @@ ChildItems
 ```xml
 <Parameters>
   <Parameter name="ИмяПараметра">
-    <Type>...</Type>                        <!-- идентично типам Attributes -->
-    <KeyParameter>true</KeyParameter>       <!-- ключевой параметр -->
+    <Type>...</Type>
+    <KeyParameter>true</KeyParameter>
   </Parameter>
 </Parameters>
 ```
@@ -1164,14 +1164,14 @@ ChildItems
 ```xml
 <Commands>
   <Command name="ИмяКоманды" id="N">
-    <Title>...</Title>                    <!-- multilang -->
-    <ToolTip>...</ToolTip>                <!-- multilang -->
+    <Title>...</Title>
+    <ToolTip>...</ToolTip>
     <Picture>
       <xr:Ref>StdPicture.Refresh</xr:Ref>
       <xr:LoadTransparent>true</xr:LoadTransparent>
     </Picture>
-    <Action>ИмяОбработчика</Action>       <!-- имя процедуры обработки -->
-    <Shortcut>Ctrl+S</Shortcut>           <!-- клавиатурное сочетание -->
+    <Action>ИмяОбработчика</Action>
+    <Shortcut>Ctrl+S</Shortcut>
     <Representation>Auto | Picture | Text | PictureAndText | TextPicture | None | Compact</Representation>
     <CurrentRowUse>DontUse | Use | Auto</CurrentRowUse>
     <ModifiesData>true | false</ModifiesData>
@@ -1191,10 +1191,10 @@ ChildItems
 Два вида ссылок:
 
 ```xml
-<!-- Стандартная картинка платформы -->
+
 <xr:Ref>StdPicture.Refresh</xr:Ref>
 
-<!-- Общая картинка конфигурации -->
+
 <xr:Ref>CommonPicture.ЗаполнитьФорму</xr:Ref>
 ```
 
@@ -1212,16 +1212,16 @@ ChildItems
 ## 13. Ссылки на стили, цвета, шрифты
 
 ```xml
-<!-- Стиль -->
+
 <BackColor>style:FormBackColor</BackColor>
 
-<!-- Web-цвет -->
+
 <TextColor>web:Red</TextColor>
 
-<!-- Windows-цвет -->
+
 <BackColor>win:ButtonFace</BackColor>
 
-<!-- Системный шрифт -->
+
 <Font>sys:DefaultGUIFont</Font>
 ```
 

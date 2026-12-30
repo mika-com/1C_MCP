@@ -1,6 +1,4 @@
-﻿# cfe-diff v1.7 — Analyze and compare 1C configuration extension (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[string]$ExtensionPath,
@@ -11,7 +9,7 @@ param(
 	[ValidateSet("A","B")]
 	[string]$Mode = "A"
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -22,7 +20,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve paths ---
+
 if (-not [System.IO.Path]::IsPathRooted($ExtensionPath)) {
 	$ExtensionPath = Join-Path (Get-Location).Path $ExtensionPath
 }
@@ -37,7 +35,7 @@ $srcCfg = Join-Path $ConfigPath "Configuration.xml"
 if (-not (Test-Path $extCfg)) { Write-Error "Extension Configuration.xml not found: $extCfg"; exit 1 }
 if (-not (Test-Path $srcCfg)) { Write-Error "Config Configuration.xml not found: $srcCfg"; exit 1 }
 
-# --- Type -> directory mapping ---
+
 $childTypeDirMap = @{
 	"Catalog"="Catalogs"; "Document"="Documents"; "Enum"="Enums"
 	"CommonModule"="CommonModules"; "CommonPicture"="CommonPictures"
@@ -63,7 +61,7 @@ $childTypeDirMap = @{
 	"PaletteColor"="PaletteColors"
 }
 
-# --- Parse extension Configuration.xml ---
+
 $extDoc = New-Object System.Xml.XmlDocument
 $extDoc.PreserveWhitespace = $false
 $extDoc.Load($extCfg)
@@ -84,7 +82,7 @@ Write-Host "=== cfe-diff Mode ${Mode}: $extName (${purpose}) ==="
 Write-Host "    NamePrefix: $namePrefix"
 Write-Host ""
 
-# --- Collect ChildObjects ---
+
 $childObjNode = $extDoc.SelectSingleNode("//md:Configuration/md:ChildObjects", $ns)
 if (-not $childObjNode) {
 	Write-Host "[WARN] No ChildObjects in extension"
@@ -103,7 +101,7 @@ if ($objects.Count -eq 0) {
 	exit 0
 }
 
-# --- Helper: check if object is borrowed ---
+
 function Get-ObjectInfo {
 	param([string]$objType, [string]$objName)
 
@@ -142,7 +140,7 @@ function Get-ObjectInfo {
 	return $info
 }
 
-# --- Helper: find .bsl files for object ---
+
 function Get-BslFiles {
 	param([string]$objType, [string]$objName)
 
@@ -159,11 +157,11 @@ function Get-BslFiles {
 		foreach ($item in $items) { $bslFiles += $item.FullName }
 	}
 
-	# Модуль общей формы — у неё самой, Ext/Form/Module.bsl (у прочих объектов такого файла нет)
+
 	$ownFormModule = Join-Path (Join-Path $extDir "Form") "Module.bsl"
 	if (Test-Path $ownFormModule) { $bslFiles += (Get-Item $ownFormModule).FullName }
 
-	# Forms
+
 	$formsDir = Join-Path $objDir "Forms"
 	if (Test-Path $formsDir) {
 		$formModules = Get-ChildItem -Path $formsDir -Recurse -Filter "Module.bsl" -ErrorAction SilentlyContinue
@@ -173,9 +171,9 @@ function Get-BslFiles {
 	return $bslFiles
 }
 
-# Built-in language keywords in both spellings. The platform accepts either one in any module
-# (pairs taken from the platform string tables), so a module written in English is ordinary
-# source, not a broken one: we must read both and emit the spelling we read.
+
+
+
 function Get-BslKeywords {
 	return @{
 		ru = @{
@@ -183,14 +181,14 @@ function Get-BslKeywords {
 			Func="Функция"; EndFunc="КонецФункции"; Val="Знач"
 			Region="Область"; EndRegion="КонецОбласти"
 			If="Если"; Then="Тогда"; ElsIf="ИначеЕсли"; Else="Иначе"; EndIf="КонецЕсли"
-			# Platform spells the negation "Не"; we emit "НЕ" as this skill always has —
-			# the language is case-insensitive, and the lower case would churn every snapshot.
+
+
 			And="И"; Or="Или"; Not="НЕ"
 			Insert="Вставка"; EndInsert="КонецВставки"; Delete="Удаление"; EndDelete="КонецУдаления"
 			Before="Перед"; After="После"; Around="Вместо"; Control="ИзменениеИКонтроль"
 			Proceed="ПродолжитьВызов"; Return="Возврат"
-			# Not a keyword: name of the local the generated Instead-stub declares. Lives here so
-			# that the language of emitted text is decided in exactly one place.
+
+
 			ResultVar="Результат"
 			Directives=@("НаКлиенте", "НаСервере", "НаСервереБезКонтекста", "НаКлиентеНаСервереБезКонтекста", "НаКлиентеНаСервере")
 		}
@@ -211,9 +209,9 @@ function Get-BslKeywords {
 
 $script:bslKw = Get-BslKeywords
 
-# Edit marker kind at the start of a line: Insert/Delete/EndInsert/EndDelete, $null if none.
-# The marker owns the start of the line only — a trailing comment does not bother the platform
-# and must not bother us either.
+
+
+
 function Get-BslMarkerKind {
 	param([string]$line)
 	$kw = $script:bslKw
@@ -223,8 +221,8 @@ function Get-BslMarkerKind {
 	return $null
 }
 
-# Parse interceptor annotations present in a module. Type is normalized to the Russian spelling
-# so everything downstream stays single-language; Raw keeps what the file actually says.
+
+
 function Get-Interceptors {
 	param($lines)
 	$kw = $script:bslKw
@@ -248,7 +246,7 @@ function Get-Interceptors {
 	return $result
 }
 
-# --- Helper: read a .bsl and parse its interceptors ---
+
 function Get-FileInterceptors {
 	param([string]$bslPath)
 
@@ -261,7 +259,7 @@ function Get-FileInterceptors {
 	return $result
 }
 
-# --- Helper: extract #Вставка blocks from .bsl ---
+
 function Get-InsertionBlocks {
 	param([string]$bslPath)
 
@@ -294,7 +292,7 @@ function Get-InsertionBlocks {
 	return $blocks
 }
 
-# --- Helper: analyze form for callType events and commands ---
+
 function Get-FormInterceptors {
 	param([string]$formXmlPath)
 
@@ -313,7 +311,7 @@ function Get-FormInterceptors {
 
 	$interceptors = @()
 
-	# Form-level events with callType
+
 	$eventsNode = $fRoot.SelectSingleNode("f:Events", $fNs)
 	if ($eventsNode) {
 		foreach ($evt in $eventsNode.SelectNodes("f:Event", $fNs)) {
@@ -324,7 +322,7 @@ function Get-FormInterceptors {
 		}
 	}
 
-	# Element-level events with callType (scan all elements recursively)
+
 	$childItems = $fRoot.SelectSingleNode("f:ChildItems", $fNs)
 	if ($childItems) {
 		foreach ($evtNode in $childItems.SelectNodes(".//*[f:Events/f:Event[@callType]]", $fNs)) {
@@ -336,7 +334,7 @@ function Get-FormInterceptors {
 		}
 	}
 
-	# Commands with callType on Action
+
 	foreach ($cmd in $fRoot.SelectNodes("f:Commands/f:Command", $fNs)) {
 		$cmdName = $cmd.GetAttribute("name")
 		foreach ($action in $cmd.SelectNodes("f:Action[@callType]", $fNs)) {
@@ -351,9 +349,9 @@ function Get-FormInterceptors {
 	}
 }
 
-# ============================================================
-# MODE A: Extension overview
-# ============================================================
+
+
+
 if ($Mode -eq "A") {
 	$borrowedList = @()
 	$ownList = @()
@@ -374,7 +372,7 @@ if ($Mode -eq "A") {
 
 			Write-Host "  [BORROWED] $($obj.Type).$($obj.Name)"
 
-			# Find .bsl files and interceptors
+
 			$bslFiles = Get-BslFiles $obj.Type $obj.Name
 			foreach ($bsl in $bslFiles) {
 				$relPath = $bsl.Replace($ExtensionPath, "").TrimStart("\", "/")
@@ -388,7 +386,7 @@ if ($Mode -eq "A") {
 				}
 			}
 
-			# Check for own attributes/forms in ChildObjects
+
 			if ($info.ObjElement) {
 				$childObj = $info.ObjElement.SelectSingleNode("md:ChildObjects", $info.ObjNs)
 				if ($childObj) {
@@ -422,7 +420,7 @@ if ($Mode -eq "A") {
 						Write-Host "             ChildObjects: $($parts -join ', ')"
 					}
 
-					# Analyze forms
+
 					$borrowedFormCount = 0
 					$ownFormCount = 0
 					foreach ($fn in $formNames) {
@@ -445,7 +443,7 @@ if ($Mode -eq "A") {
 				}
 			}
 
-			# Общая форма — сама форма: перехваты событий и команд из её Ext/Form.xml
+
 			if ($obj.Type -eq "CommonForm") {
 				$cfFormXml = Join-Path (Join-Path (Join-Path (Join-Path $ExtensionPath $info.DirName) $info.Name) "Ext") "Form.xml"
 				$cfi = Get-FormInterceptors $cfFormXml
@@ -458,7 +456,7 @@ if ($Mode -eq "A") {
 			$ownList += $obj
 			Write-Host "  [OWN]      $($obj.Type).$($obj.Name)"
 
-			# Brief info for own objects
+
 			if ($info.ObjElement) {
 				$childObj = $info.ObjElement.SelectSingleNode("md:ChildObjects", $info.ObjNs)
 				if ($childObj) {
@@ -487,9 +485,9 @@ if ($Mode -eq "A") {
 	Write-Host "=== Summary: $($borrowedList.Count) borrowed, $($ownList.Count) own objects ==="
 }
 
-# ============================================================
-# MODE B: Transfer check
-# ============================================================
+
+
+
 if ($Mode -eq "B") {
 	$transferred = 0
 	$notTransferred = 0
@@ -499,7 +497,7 @@ if ($Mode -eq "B") {
 		$info = Get-ObjectInfo $obj.Type $obj.Name
 		if (-not $info -or -not $info.Exists -or -not $info.Borrowed) { continue }
 
-		# Find .bsl files with &ИзменениеИКонтроль
+
 		$bslFiles = Get-BslFiles $obj.Type $obj.Name
 		foreach ($bsl in $bslFiles) {
 			$interceptors = Get-FileInterceptors $bsl
@@ -511,7 +509,7 @@ if ($Mode -eq "B") {
 				$methodName = $ic.Method
 				$relBsl = $bsl.Replace($ExtensionPath, "").TrimStart("\", "/")
 
-				# Find #Вставка blocks in this file
+
 				$insertBlocks = Get-InsertionBlocks $bsl
 
 				if ($insertBlocks.Count -eq 0) {
@@ -520,7 +518,7 @@ if ($Mode -eq "B") {
 					continue
 				}
 
-				# Find corresponding module in config
+
 				if (-not $childTypeDirMap.ContainsKey($obj.Type)) { continue }
 				$dirName = $childTypeDirMap[$obj.Type]
 				$configBsl = $bsl.Replace($ExtensionPath, $ConfigPath)
@@ -538,12 +536,12 @@ if ($Mode -eq "B") {
 					$code = $block.Code
 					if (-not $code) { continue }
 
-					# Normalize whitespace for comparison
+
 					$codeNorm = $code -replace '\s+', ' '
 					$configNorm = $configContent -replace '\s+', ' '
 
 					if ($configNorm.Contains($codeNorm)) {
-						# Found in config
+
 					} else {
 						$allTransferred = $false
 					}

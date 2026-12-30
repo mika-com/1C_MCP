@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# web-publish v1.12 — Publish 1C infobase via Apache (+_version_dir/_version_key: общий эталон db-семейства)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 """
 Публикация информационной базы 1С через Apache HTTP Server.
@@ -24,8 +24,8 @@ import zipfile
 
 import psutil
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -33,7 +33,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -47,10 +47,10 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.py (сопоставление по configSrc).
+
+
+
+
 def _sg_find_v8project(start_dir):
     d = start_dir
     for _ in range(20):
@@ -99,7 +99,7 @@ def apply_db_credentials(args):
     Значение пароля в вывод не попадает."""
     if not hasattr(args, 'Password') and not hasattr(args, 'UserName'):
         return args
-    # Снять окружающие кавычки до сопоставления с .v8-project.json (clean_path ещё впереди).
+
     for _attr in ('InfoBasePath', 'InfoBaseServer', 'InfoBaseRef'):
         _v = getattr(args, _attr, '') or ''
         if isinstance(_v, str):
@@ -231,7 +231,7 @@ def main():
     args = ci_parse_args(parser)
 
     apply_db_credentials(args)
-    # --- Resolve V8Path ---
+
     v8_path = args.V8Path
     if not v8_path:
         v8_path = _find_project_v8path(args)
@@ -251,30 +251,30 @@ def main():
     elif os.path.isfile(v8_path):
         v8_path = os.path.dirname(v8_path)
 
-    # Validate wsap24.dll
+
     wsap_dll = os.path.join(v8_path, 'wsap24.dll')
     if not os.path.exists(wsap_dll):
         print(f'Error: wsap24.dll не найден в {v8_path}')
         sys.exit(1)
 
-    # --- Validate connection ---
+
     if not args.InfoBasePath and (not args.InfoBaseServer or not args.InfoBaseRef):
         print('Error: укажите -InfoBasePath или -InfoBaseServer + -InfoBaseRef')
         sys.exit(1)
 
-    # --- Resolve ApachePath ---
+
     apache_path = args.ApachePath
     if not apache_path:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.getcwd()  # OpenCode: корень проекта — рабочий каталог
+        project_root = os.getcwd()
         apache_path = os.path.join(project_root, 'tools', 'apache24')
-    # Ensure absolute path (agent may pass relative like "tools/apache24")
+
     if not os.path.isabs(apache_path):
         apache_path = os.path.abspath(apache_path)
 
     port = args.Port
     if not port:
-        # OpenCode: несколько пользователей на одном сервере — ищем свободный порт от 8081
+
         _exe = os.path.normcase(os.path.normpath(os.path.join(apache_path, 'bin', 'httpd.exe')))
         _ours = {p.pid for p in get_our_httpd(_exe)}
         port = 8081
@@ -286,7 +286,7 @@ def main():
         if port != 8081:
             print(f'Порт 8081 занят (другой пользователь/сеанс?) — использую {port}')
 
-    # --- Check / Install Apache ---
+
     httpd_exe = os.path.join(apache_path, 'bin', 'httpd.exe')
 
     if not os.path.exists(httpd_exe):
@@ -304,7 +304,7 @@ def main():
         tmp_dir = os.path.join(tempfile.gettempdir(), 'apache24_extract')
 
         try:
-            # Parse Apache Lounge download page for latest Win64 zip URL
+
             download_page = 'https://www.apachelounge.com/download/'
             print(f'Определяю актуальную версию с {download_page} ...')
             req = urllib.request.Request(download_page, headers={
@@ -313,7 +313,7 @@ def main():
             with urllib.request.urlopen(req, timeout=30) as resp:
                 html = resp.read().decode('utf-8', errors='replace')
 
-            # Links are typically relative (/download/...), try that first
+
             m = re.search(r'(?i)href="(/download/[^"]*?httpd-[^"]*?Win64[^"]*?\.zip)"', html)
             if not m:
                 m = re.search(r'(?i)href="(https://[^"]*?httpd-[^"]*?Win64[^"]*?\.zip)"', html)
@@ -343,10 +343,10 @@ def main():
         with zipfile.ZipFile(tmp_zip, 'r') as zf:
             zf.extractall(tmp_dir)
 
-        # Move Apache24 contents up to ApachePath
+
         inner_dir = os.path.join(tmp_dir, 'Apache24')
         if not os.path.isdir(inner_dir):
-            # Try to find Apache24 in nested folder
+
             found_inner = None
             for root, dirs, files in os.walk(tmp_dir):
                 if 'Apache24' in dirs:
@@ -359,7 +359,7 @@ def main():
                 sys.exit(1)
 
         os.makedirs(apache_path, exist_ok=True)
-        # Copy contents of inner_dir to apache_path
+
         for item in os.listdir(inner_dir):
             src = os.path.join(inner_dir, item)
             dst = os.path.join(apache_path, item)
@@ -370,7 +370,7 @@ def main():
             else:
                 shutil.copy2(src, dst)
 
-        # Cleanup
+
         try:
             os.remove(tmp_zip)
         except OSError:
@@ -380,7 +380,7 @@ def main():
         except OSError:
             pass
 
-        # Patch ServerRoot in httpd.conf
+
         conf_file = os.path.join(apache_path, 'conf', 'httpd.conf')
         if os.path.exists(conf_file):
             apache_path_fwd = apache_path.replace('\\', '/')
@@ -397,7 +397,7 @@ def main():
 
         print(f'Apache установлен: {apache_path}')
 
-    # --- Derive AppName ---
+
     app_name = args.AppName
     if not app_name:
         if args.InfoBasePath:
@@ -413,11 +413,11 @@ def main():
 
     print(f'Публикация: {app_name}')
 
-    # --- Create publish directory ---
+
     publish_dir = os.path.join(apache_path, 'publish', app_name)
     os.makedirs(publish_dir, exist_ok=True)
 
-    # --- Generate default.vrd ---
+
     vrd_path = os.path.join(publish_dir, 'default.vrd')
 
     ib_parts = []
@@ -448,7 +448,7 @@ def main():
         f.write(vrd_content.encode('utf-8'))
     print(f'default.vrd: {vrd_path}')
 
-    # --- Update httpd.conf ---
+
     conf_file = os.path.join(apache_path, 'conf', 'httpd.conf')
     if not os.path.exists(conf_file):
         print(f'Error: httpd.conf не найден: {conf_file}')
@@ -462,11 +462,11 @@ def main():
     publish_dir_fwd = publish_dir.replace('\\', '/')
     vrd_path_fwd = vrd_path.replace('\\', '/')
 
-    # --- Global block (Listen + LoadModule) ---
+
     global_marker_start = '# --- 1C: global ---'
     global_marker_end = '# --- End: global ---'
-    # Адреса привязки, вписанные в наш блок руками (Listen 127.0.0.1:port + Listen [::1]:port),
-    # при перезаписи сохраняем все — меняется только порт
+
+
     listen_hosts = []
     global_pattern = re.escape(global_marker_start) + r'([\s\S]*?)' + re.escape(global_marker_end)
     m = re.search(global_pattern, conf_content)
@@ -478,7 +478,7 @@ def main():
     if not listen_hosts:
         listen_hosts = ['']
     listen_lines = '\n'.join(f'Listen {h}:{port}' if h else f'Listen {port}' for h in listen_hosts)
-    # URL — по первому адресу; «все интерфейсы» → localhost
+
     first_host = listen_hosts[0]
     url_host = first_host if first_host and first_host not in ('0.0.0.0', '*', '[::]') else 'localhost'
     global_block = (
@@ -489,16 +489,16 @@ def main():
     )
 
     if re.search(re.escape(global_marker_start), conf_content):
-        # Replace existing global block
+
         pattern = re.escape(global_marker_start) + r'[\s\S]*?' + re.escape(global_marker_end)
         conf_content = re.sub(pattern, global_block, conf_content)
     else:
-        # Comment out default Listen to avoid port conflict
+
         conf_content = re.sub(r'(?mi)^([ \t]*Listen\b[^\r\n]*)', r'#\1  # commented by web-publish', conf_content)
-        # Append global block
+
         conf_content = conf_content.rstrip() + '\n\n' + global_block + '\n'
 
-    # --- Publication block ---
+
     pub_marker_start = f'# --- 1C Publication: {app_name} ---'
     pub_marker_end = f'# --- End: {app_name} ---'
     pub_block = (
@@ -514,29 +514,29 @@ def main():
     )
 
     if re.search(re.escape(pub_marker_start), conf_content):
-        # Replace existing publication block
+
         pattern = re.escape(pub_marker_start) + r'[\s\S]*?' + re.escape(pub_marker_end)
         conf_content = re.sub(pattern, pub_block, conf_content)
     else:
-        # Append publication block
+
         conf_content = conf_content.rstrip() + '\n\n' + pub_block + '\n'
 
     with open(conf_file, 'w', encoding='utf-8') as f:
         f.write(conf_content)
     print('httpd.conf обновлён')
 
-    # --- Normalize httpd_exe for process matching ---
+
     if os.path.exists(httpd_exe):
         httpd_exe_norm = os.path.normcase(os.path.normpath(os.path.realpath(httpd_exe)))
     else:
         httpd_exe_norm = os.path.normcase(os.path.normpath(httpd_exe))
 
-    # --- Check port availability ---
+
     holder_pid = check_port_in_use(port)
     if holder_pid:
         our_proc = get_our_httpd(httpd_exe_norm)
         if not our_proc:
-            # Port is held by someone else
+
             try:
                 holder_proc = psutil.Process(holder_pid)
                 holder_name = f'{holder_proc.name()} (PID: {holder_pid})'
@@ -546,7 +546,7 @@ def main():
             print('Укажите другой порт: -Port 9090')
             sys.exit(1)
 
-    # --- Start Apache if not running ---
+
     httpd_proc = get_our_httpd(httpd_exe_norm)
     if httpd_proc:
         first_pid = httpd_proc[0].pid
@@ -559,7 +559,7 @@ def main():
                 pass
         time.sleep(1)
     else:
-        # Check if a foreign httpd holds the port
+
         foreign_httpd = get_all_httpd()
         if foreign_httpd:
             print(f'[WARN] Обнаружен сторонний Apache (PID: {foreign_httpd[0].pid})')
@@ -579,7 +579,7 @@ def main():
         print(f'Apache запущен (PID: {httpd_check[0].pid})')
     else:
         print('Apache не удалось запустить')
-        # Run config test for diagnostics
+
         try:
             result = subprocess.run(
                 [httpd_exe, '-t'],
@@ -606,7 +606,7 @@ def main():
                 pass
         sys.exit(1)
 
-    # --- Result ---
+
     print('')
     print('=== Публикация готова ===')
     print(f'URL:          http://{url_host}:{port}/{app_name}')

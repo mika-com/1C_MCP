@@ -1,5 +1,3 @@
-// web-test cli/commands/status v1.1 — check session (active liveness probe)
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { existsSync, readFileSync } from 'fs';
 import { out } from '../util.mjs';
 import { SESSION_FILE, cleanup } from '../session.mjs';
@@ -10,10 +8,10 @@ export async function cmdStatus() {
     process.exit(1);
   }
   const sess = JSON.parse(readFileSync(SESSION_FILE, 'utf-8'));
-  Object.defineProperty(sess, 'token', { enumerable: false });  // OpenCode: токен не печатаем
-  // The session file is written only after connect() finished, but the server process may have
-  // died since (crash/reboot) and left the file behind. Don't trust the file — probe the
-  // in-process /status endpoint for real liveness.
+  Object.defineProperty(sess, 'token', { enumerable: false });
+
+
+
   try {
     const resp = await fetch(`http://127.0.0.1:${sess.port}${sess.token ? `/${sess.token}` : ''}/status`, { signal: AbortSignal.timeout(2000) });
     const body = await resp.json();
@@ -24,8 +22,8 @@ export async function cmdStatus() {
       process.exit(1);
     }
   } catch {
-    // Server unreachable → the file is stale (process gone). Self-heal by removing it so the
-    // next status/start reads clean.
+
+
     cleanup();
     out({ ok: false, ready: false, reason: 'server-unreachable', ...sess });
     process.exit(1);

@@ -1,6 +1,3 @@
-// web-test nav/navigation v1.17 — Section navigation, openCommand, switchTab, navigateLink (Shift+F11), openFile.
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
 import {
   page, ensureConnected, highlightMode, resolveProjectPath,
 } from '../core/state.mjs';
@@ -13,14 +10,12 @@ import { dismissPendingErrors, checkForErrors } from '../core/errors.mjs';
 import { waitForStable, waitForCondition } from '../core/wait.mjs';
 import { highlight, unhighlight } from '../recording/highlight.mjs';
 import { returnFormState } from '../core/helpers.mjs';
-// Static import — ESM cycle that resolves at call time.
+
 import { pasteText } from '../core/clipboard.mjs';
 import { getFormState } from '../forms/state.mjs';
 
-/**
- * Get current page state: active section, tabs.
- * Combined into a single evaluate call.
- */
+
+
 export async function getPageState() {
   ensureConnected();
   const { sections, tabs } = await page.evaluate(`({
@@ -32,7 +27,7 @@ export async function getPageState() {
   return { activeSection, activeTab, sections, tabs };
 }
 
-/** Read section panel + commands in a single evaluate call. */
+
 export async function getSections() {
   ensureConnected();
   const { sections, commands } = await page.evaluate(`({
@@ -43,7 +38,7 @@ export async function getSections() {
   return { activeSection, sections, commands };
 }
 
-/** Navigate to a section by name. Returns new state with commands. */
+
 export async function navigateSection(name) {
   ensureConnected();
   await dismissPendingErrors();
@@ -63,13 +58,13 @@ export async function navigateSection(name) {
   return returnFormState({ navigated: result, sections, commands });
 }
 
-/** Read commands of the current section. */
+
 export async function getCommands() {
   ensureConnected();
   return await page.evaluate(readCommandsScript());
 }
 
-/** Open a command from function panel by name. Returns new form state. */
+
 export async function openCommand(name) {
   ensureConnected();
   await dismissPendingErrors();
@@ -82,7 +77,7 @@ export async function openCommand(name) {
   return await returnFormState();
 }
 
-/** Switch to an open tab by name (fuzzy match). Returns updated form state. */
+
 export async function switchTab(name) {
   ensureConnected();
   const result = await page.evaluate(switchTabScript(name));
@@ -91,7 +86,7 @@ export async function switchTab(name) {
   return returnFormState();
 }
 
-// English → Russian metadata type mapping for e1cib navigation links
+
 const E1CIB_TYPE_MAP = {
   'catalog': 'Справочник', 'catalogs': 'Справочник',
   'document': 'Документ', 'documents': 'Документ',
@@ -112,13 +107,13 @@ const E1CIB_TYPE_MAP = {
   'constant': 'Константа',
 };
 
-// Types that open via e1cib/app/ (reports and data processors have their own app forms)
+
 const E1CIB_APP_TYPES = new Set(['Отчет', 'Обработка']);
 
 function normalizeE1cibUrl(url) {
-  // Already a full e1cib link
+
   if (url.startsWith('e1cib/')) return url;
-  // "ТипОбъекта.Имя" or "EnglishType.Имя" — translate type, pick list/ or app/ prefix
+
   const dot = url.indexOf('.');
   if (dot > 0) {
     const typePart = url.substring(0, dot);
@@ -130,32 +125,28 @@ function normalizeE1cibUrl(url) {
   return `e1cib/list/${url}`;
 }
 
-/**
- * Open an external data processor or report (EPF/ERF) via File → Open menu.
- * Handles the security confirmation dialog on first open.
- * @param {string} filePath - path to EPF/ERF file (absolute or relative to cwd)
- * @returns {Promise<object>} form state of the opened processor/report
- */
+
+
 export async function openFile(filePath) {
   ensureConnected();
   await dismissPendingErrors();
   const absPath = resolveProjectPath(filePath.replace(/\\/g, '/'));
 
-  const MAX_ATTEMPTS = 2; // 1st may trigger security dialog, 2nd is the real open
+  const MAX_ATTEMPTS = 2;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const formBefore = await page.evaluate(detectFormScript());
 
-    // 1. Ctrl+O opens 1C's "Выбор файлов" dialog
+
     await page.keyboard.press('Control+o');
 
-    // 2. Wait for the file selection dialog
+
     const dialogOk = await waitForCondition(`(() => {
       const ok = document.querySelector('#fileSelectDialogOk');
       return ok && ok.offsetWidth > 0 ? true : false;
     })()`, 3000);
     if (!dialogOk) throw new Error("File selection dialog did not open (Ctrl+O)");
 
-    // 3. Click "выберите с диска" to trigger the native OS file picker
+
     let fileChooser;
     try {
       [fileChooser] = await Promise.all([
@@ -163,21 +154,21 @@ export async function openFile(filePath) {
         page.click('a.underline.pointer'),
       ]);
     } catch (e) {
-      // Try closing the dialog before throwing
+
       await page.keyboard.press('Escape');
       throw new Error(`File chooser did not appear: ${e.message}`);
     }
 
-    // 4. Set the file path and click OK
+
     await fileChooser.setFiles(absPath);
     await page.waitForTimeout(500);
     await page.click('#fileSelectDialogOk');
     await waitForStable(formBefore);
 
-    // 5. Check for security dialog
+
     const err = await checkForErrors();
     if (err?.confirmation) {
-      // Security confirmation — click the positive button (Продолжить/Да/OK)
+
       const positiveBtn = err.confirmation.buttons.find(b =>
         /продолжить|да|ok|yes|открыть/i.test(b)
       ) || err.confirmation.buttons[0];
@@ -189,30 +180,30 @@ export async function openFile(filePath) {
         }
         await waitForStable(formBefore);
       }
-      // After confirmation, check if EPF form appeared or a follow-up dialog showed.
-      // Check form change FIRST — avoids confusing a small EPF form with a modal dialog.
+
+
       const formAfter = await page.evaluate(detectFormScript());
       if (formAfter != null && formAfter !== formBefore) {
-        // New form appeared — but is it the EPF or an informational dialog?
-        // Informational "re-open" dialogs are tiny (< 20 elements).
+
+
         const elCount = await page.evaluate(`document.querySelectorAll('[id^="form${formAfter}_"]').length`);
         if (elCount < 20) {
-          // Likely an info dialog — check and dismiss
+
           const err2 = await checkForErrors();
           if (err2?.modal) {
             await dismissPendingErrors();
             await waitForStable(formBefore);
-            continue; // retry open cycle
+            continue;
           }
         }
-        // It's the real EPF form
+
         return returnFormState({ opened: { file: absPath, attempt: attempt + 1 } });
       }
-      // Form didn't appear — retry
+
       continue;
     }
 
-    // No security dialog — check if form appeared
+
     if (err?.modal) {
       throw new Error(`Error opening file: ${err.modal.message}`);
     }
@@ -227,18 +218,18 @@ export async function openFile(filePath) {
   throw new Error(`Form did not open after ${MAX_ATTEMPTS} attempts for: ${absPath}`);
 }
 
-/** Navigate to a 1C navigation link via Shift+F11 dialog. Returns new form state. */
+
 export async function navigateLink(url) {
   ensureConnected();
   await dismissPendingErrors();
   const link = normalizeE1cibUrl(url);
   const formBefore = await page.evaluate(detectFormScript());
 
-  // Copy link to clipboard, press Shift+F11 (opens "Go to link" dialog with clipboard content)
+
   await pasteText(link, { confirm: 'Shift+F11', postDelay: 200 });
   await waitForStable();
 
-  // Click "Перейти" in the navigation dialog
+
   const dialog = await page.evaluate(detectFormScript());
   if (dialog != null && dialog !== formBefore) {
     const btns = await page.$$(`#form${dialog}_container a.press`);

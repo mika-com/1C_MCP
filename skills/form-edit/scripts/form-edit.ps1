@@ -1,6 +1,4 @@
-﻿# form-edit v1.29 — Edit 1C managed form elements
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[Alias('Path')]
@@ -9,7 +7,7 @@ param(
 	[Parameter(Mandatory)]
 	[string]$JsonPath
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -19,17 +17,17 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -47,15 +45,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -84,11 +82,11 @@ function Read-JsonInputFile([string]$path) {
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -145,7 +143,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -162,7 +160,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -194,8 +192,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -215,7 +213,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# === 1. Load Form.xml ===
+
 
 if (-not (Test-Path $FormPath)) {
 	Write-Error "File not found: $FormPath"
@@ -245,11 +243,11 @@ $nsMgr.AddNamespace("v8", $v8Ns)
 
 $root = $xmlDoc.DocumentElement
 
-# === 2. Load JSON ===
+
 
 $def = ConvertFrom-JsonInput (Read-JsonInputFile $JsonPath) $JsonPath
 
-# === 3. Form name + header ===
+
 
 $formName = [System.IO.Path]::GetFileNameWithoutExtension($FormPath)
 $parentDir = [System.IO.Path]::GetDirectoryName($resolvedFormPath)
@@ -264,13 +262,13 @@ if ($parentDir) {
 Write-Host "=== form-edit: $formName ==="
 Write-Host ""
 
-# === 4. Scan max IDs per pool ===
+
 
 $script:nextElemId = 0
 $script:nextAttrId = 0
 $script:nextCmdId = 0
 
-# Scan ALL element IDs via XPath (includes companions like ExtendedTooltip, ContextMenu)
+
 $rootCI = $root.SelectSingleNode("f:ChildItems", $nsMgr)
 if ($rootCI) {
 	foreach ($elem in $rootCI.SelectNodes(".//*[@id]")) {
@@ -280,7 +278,7 @@ if ($rootCI) {
 		}
 	}
 }
-# Командная панель формы: сама (id=-1) и её кнопки — из того же пула, что и элементы
+
 $acb = $root.SelectSingleNode("f:AutoCommandBar", $nsMgr)
 if ($acb) {
 	$acbIds = New-Object System.Collections.ArrayList
@@ -293,13 +291,13 @@ if ($acb) {
 	}
 }
 
-# Scan attribute IDs (including column IDs — same pool)
+
 foreach ($attr in $root.SelectNodes("f:Attributes/f:Attribute", $nsMgr)) {
 	$id = $attr.GetAttribute("id")
 	if ($id) {
 		try { $intId = [int]$id; if ($intId -gt $script:nextAttrId) { $script:nextAttrId = $intId } } catch {}
 	}
-	# Column IDs are in the same pool as attribute IDs
+
 	foreach ($col in $attr.SelectNodes("f:Columns/f:Column", $nsMgr)) {
 		$colId = $col.GetAttribute("id")
 		if ($colId) {
@@ -308,7 +306,7 @@ foreach ($attr in $root.SelectNodes("f:Attributes/f:Attribute", $nsMgr)) {
 	}
 }
 
-# Scan command IDs
+
 foreach ($cmd in $root.SelectNodes("f:Commands/f:Command", $nsMgr)) {
 	$id = $cmd.GetAttribute("id")
 	if ($id) {
@@ -320,7 +318,7 @@ $script:nextElemId++
 $script:nextAttrId++
 $script:nextCmdId++
 
-# --- 4b. Auto-detect extension mode (BaseForm present) ---
+
 $script:isExtension = $false
 $baseForm = $root.SelectSingleNode("f:BaseForm", $nsMgr)
 if ($baseForm) {
@@ -334,10 +332,10 @@ function New-ElemId { $id = $script:nextElemId; $script:nextElemId++; return $id
 function New-AttrId { $id = $script:nextAttrId; $script:nextAttrId++; return $id }
 function New-CmdId { $id = $script:nextCmdId; $script:nextCmdId++; return $id }
 
-# For element emitters, New-Id = New-ElemId
+
 function New-Id { return New-ElemId }
 
-# === 5. Fragment helpers (StringBuilder + Emit-* from form-compile) ===
+
 
 $script:xml = New-Object System.Text.StringBuilder 4096
 
@@ -347,7 +345,7 @@ function X {
 }
 
 
-# --- Type emitter ---
+
 
 $script:formTypeSynonyms = New-Object System.Collections.Hashtable
 $script:formTypeSynonyms["строка"]   = "string"
@@ -371,18 +369,18 @@ $script:formTypeSynonyms["бизнеспроцессссылка"]           = "
 $script:formTypeSynonyms["задачассылка"]                  = "TaskRef"
 $script:formTypeSynonyms["определяемыйтип"]             = "DefinedType"
 
-# Алиас на локальный словарь: тело Resolve-TypeStr ниже — общая реализация,
-# одинаковая во всех навыках (реестр в tests/skills/check-inline-drift.mjs).
+
+
 $script:typeSynonyms = $script:formTypeSynonyms
 
 
-# --- Event handler name generator ---
 
 
-# --- Element helpers ---
 
 
-# Уникальность имён внутри JSON-определения (1С: своя коллекция — свой неймспейс).
+
+
+
 function Assert-EditUnique {
 	param([string]$name, [hashtable]$seen, [string]$ctx)
 	if ($seen.ContainsKey($name)) {
@@ -393,13 +391,13 @@ function Assert-EditUnique {
 }
 
 
-# --- Element emitters ---
 
 
-# --- Element dispatcher ---
 
 
-# === 5b. Эмиттер элементов — общий с form-compile (эталон там; копии держит check-inline-drift) ===
+
+
+
 
 $script:queryBaseDir = if ($JsonPath) { [System.IO.Path]::GetDirectoryName((Resolve-Path $JsonPath).Path) } else { (Get-Location).Path }
 
@@ -422,7 +420,7 @@ $script:comparisonTypes = @{
 	"contains" = "Contains"; "notContains" = "NotContains"
 	"beginsWith" = "BeginsWith"; "notBeginsWith" = "NotBeginsWith"
 	"like" = "Like"; "notLike" = "NotLike"
-	"подобно" = "Like"; "неподобно" = "NotLike"   # рус. синоним (хэш регистронезависим: ПОДОБНО=подобно)
+	"подобно" = "Like"; "неподобно" = "NotLike"
 	"filled" = "Filled"; "notFilled" = "NotFilled"
 }
 
@@ -547,7 +545,7 @@ $script:elementTypeSynonyms = @{
 	"Кнопка"            = "button"
 	"Popup"             = "popup"
 	"ВсплывающееМеню"   = "popup"
-	# Дополнения командной панели таблицы (тип-как-ключ) — forgiving: XML-тег/Type/рус.имя → канон
+
 	"SearchStringAddition"       = "searchString"
 	"SearchStringRepresentation" = "searchString"
 	"строкаПоиска"               = "searchString"
@@ -561,7 +559,7 @@ $script:elementTypeSynonyms = @{
 	"SearchControl"              = "searchControl"
 	"управлениеПоиском"          = "searchControl"
 	"Управление поиском"         = "searchControl"
-	# Спец-поля (документ/датчик) — XML-имя/рус. → канон
+
 	"SpreadSheetDocumentField"   = "spreadsheet"
 	"ПолеТабличногоДокумента"    = "spreadsheet"
 	"HTMLDocumentField"          = "html"
@@ -1309,7 +1307,7 @@ $script:genericScalars = @(
 	@{ Tag='CreateButton';        Key='createButton';        Kind='bool'  }
 	@{ Tag='FixingInTable';       Key='fixingInTable';       Kind='value' }
 	@{ Tag='VerticalSpacing';     Key='verticalSpacing';     Kind='value' }
-	# Спец-поля (документ/датчик) — типоспец. enum/bool скаляры pass-through
+
 	@{ Tag='HorizontalScrollBar'; Key='horizontalScrollBar'; Kind='value' }
 	@{ Tag='ViewScalingMode';     Key='viewScalingMode';     Kind='value' }
 	@{ Tag='Output';              Key='output';              Kind='value' }
@@ -1326,23 +1324,23 @@ $script:genericScalars = @(
 	@{ Tag='ShowRowAndColumnNames'; Key='showRowAndColumnNames'; Kind='bool' }
 	@{ Tag='ShowCellNames';       Key='showCellNames';       Kind='bool'  }
 	@{ Tag='ShowPercent';         Key='showPercent';         Kind='bool'  }
-	# Report-form контекст: интервал группы / представление кнопки в контекстном меню / детальное представление настройки таблицы
+
 	@{ Tag='HorizontalSpacing';   Key='horizontalSpacing';   Kind='value' }
 	@{ Tag='RepresentationInContextMenu'; Key='representationInContextMenu'; Kind='value' }
 	@{ Tag='SettingsNamedItemDetailedRepresentation'; Key='settingsNamedItemDetailedRepresentation'; Kind='bool' }
-	# Хвост: высота элемента списка (radio) / ширина выпадающего списка (input)
+
 	@{ Tag='ItemHeight';          Key='itemHeight';          Kind='value' }
 	@{ Tag='DropListWidth';       Key='dropListWidth';       Kind='value' }
-	# Хвост CI-форм: динамический заголовок (Page/Group) / расширенное ред. (input) / высота таблицы по строкам
+
 	@{ Tag='TitleDataPath';       Key='titleDataPath';       Kind='value' }
 	@{ Tag='ExtendedEdit';        Key='extendedEdit';        Kind='bool'  }
 	@{ Tag='MaxRowsCount';        Key='maxRowsCount';        Kind='value' }
 	@{ Tag='AutoMaxRowsCount';    Key='autoMaxRowsCount';    Kind='bool'  }
 	@{ Tag='HeightControlVariant'; Key='heightControlVariant'; Kind='value' }
 	@{ Tag='EditTextUpdate';      Key='editTextUpdate';      Kind='value' }
-	# Корпусный хвост: представление управления свёрткой группы / форма кнопки-попапа /
-	# авто-добавление незаполненной строки / выделение отрицательных / нач. позиция списка /
-	# высота списка выбора / три состояния флажка / прокрутка страницы при сжатии
+
+
+
 	@{ Tag='ControlRepresentation'; Key='controlRepresentation'; Kind='value' }
 	@{ Tag='ShapeRepresentation';   Key='shapeRepresentation';   Kind='value' }
 	@{ Tag='AutoAddIncomplete';     Key='autoAddIncomplete';     Kind='bool'  }
@@ -1351,12 +1349,12 @@ $script:genericScalars = @(
 	@{ Tag='ChoiceListHeight';      Key='choiceListHeight';      Kind='value' }
 	@{ Tag='ThreeState';            Key='threeState';            Kind='bool'  }
 	@{ Tag='ScrollOnCompress';      Key='scrollOnCompress';      Kind='bool'  }
-	# Сочетание клавиш — общее свойство (input/group/radio/page/picField/label/table/check; команда — отд. путь, §7)
+
 	@{ Tag='Shortcut';              Key='shortcut';              Kind='value' }
-	# Батч простых скаляров (input/radio/group/picDecoration/button): режим выбора незаполненного,
-	# равная ширина колонок, выравнивание детей, масштаб/зум картинки, форма/положение картинки кнопки.
-	# (Table HeaderHeight/FooterHeight/CurrentRowUse — НЕ здесь, а в Emit-Table: pass-through,
-	#  1С толерантна к порядку детей Table — в корпусе те же теги встречаются в разных позициях.)
+
+
+
+
 	@{ Tag='IncompleteChoiceMode';  Key='incompleteChoiceMode';  Kind='value' }
 	@{ Tag='EqualColumnsWidth';     Key='equalColumnsWidth';     Kind='bool'  }
 	@{ Tag='ChildrenAlign';         Key='childrenAlign';         Kind='value' }
@@ -1364,26 +1362,26 @@ $script:genericScalars = @(
 	@{ Tag='Zoomable';              Key='zoomable';              Kind='bool'  }
 	@{ Tag='Shape';                 Key='shape';                 Kind='value' }
 	@{ Tag='PictureLocation';       Key='pictureLocation';       Kind='value' }
-	# Равная ширина элементов (check/radio) / высота заголовка пункта (radio)
+
 	@{ Tag='EqualItemsWidth';       Key='equalItemsWidth';       Kind='bool'  }
 	@{ Tag='ItemTitleHeight';       Key='itemTitleHeight';       Kind='value' }
-	# Спец-режим ввода текста (input, моб.: Email/PhoneNumber/...) — листовой enum-скаляр
+
 	@{ Tag='SpecialTextInputMode';  Key='specialTextInputMode';  Kind='value' }
-	# Ширина пункта (radio/check) / выбор нескольких значений из выпадающего (input)
+
 	@{ Tag='ItemWidth';                    Key='itemWidth';                    Kind='value' }
 	@{ Tag='ShowCheckBoxesInDropList';     Key='showCheckBoxesInDropList';     Kind='bool'  }
 	@{ Tag='MultipleValueDataPath';        Key='multipleValueDataPath';        Kind='value' }
 	@{ Tag='MultipleValuePresentDataPath'; Key='multipleValuePresentDataPath'; Kind='value' }
-	# Режим авто-показа кнопок открытия/очистки (input, enum Auto/Always/FilledOnly/…)
+
 	@{ Tag='AutoShowOpenButtonMode';       Key='autoShowOpenButtonMode';       Kind='value' }
 	@{ Tag='AutoShowClearButtonMode';      Key='autoShowClearButtonMode';      Kind='value' }
-	# Оформление/картинка множественного выбора (input, редко; цвета — текст-контент, не атрибуты)
+
 	@{ Tag='MultipleValuesTextColor';      Key='multipleValuesTextColor';      Kind='value' }
 	@{ Tag='MultipleValuesBackColor';      Key='multipleValuesBackColor';      Kind='value' }
 	@{ Tag='MultipleValuePictureShape';    Key='multipleValuePictureShape';    Kind='value' }
 	@{ Tag='MultipleValuePictureDataPath'; Key='multipleValuePictureDataPath'; Kind='value' }
-	# Хвост листовых скаляров (по 1 в корпусе): автокоррекция ввода (input) / уникальность команды
-	# (button) / допуск пустого множ. значения (input) / поведение при гориз. сжатии (table)
+
+
 	@{ Tag='AutoCorrectionOnTextInput';    Key='autoCorrectionOnTextInput';    Kind='value' }
 	@{ Tag='SpellCheckingOnTextInput';     Key='spellCheckingOnTextInput';     Kind='value' }
 	@{ Tag='CommandUniqueness';            Key='commandUniqueness';            Kind='bool'  }
@@ -1457,14 +1455,14 @@ function Assert-UniqueName {
 
 function Esc-Xml {
 	param([string]$s)
-	# Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('"','&quot;')
 }
 
 function Esc-XmlText {
-	# Экранирование ТЕКСТА элемента (<v8:content>, <Value>): только & < > .
-	# Кавычки/апострофы в тексте экранировать НЕ нужно (1С их не экранирует — пишет литерально);
-	# &quot; ломал бы раундтрип. Кавычки спецсимвольны лишь в значениях атрибутов.
+
+
+
 	param([string]$s)
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;')
 }
@@ -1548,7 +1546,7 @@ function Parse-FilterShorthand {
 		$valPart = if ($Matches[3]) { $Matches[3].Trim() } else { "" }
 		if ($valPart -and $valPart -ne "_") {
 			if ($valPart -eq "true" -or $valPart -eq "false") { $result.value = [bool]($valPart -eq "true"); $result["valueType"] = "xs:boolean" }
-			elseif ($valPart -match '^\d{4}-\d{2}-\d{2}T') { $result.value = $valPart }  # дата без valueType → Emit-FilterItem выведет StandardBeginningDate Custom (дефолт даты в фильтре)
+			elseif ($valPart -match '^\d{4}-\d{2}-\d{2}T') { $result.value = $valPart }
 			elseif ($valPart -match '^\d+(\.\d+)?$') { $result.value = $valPart; $result["valueType"] = "xs:decimal" }
 			elseif ($valPart -match '^(Перечисление|Справочник|ПланСчетов|Документ|ПланВидовХарактеристик|ПланВидовРасчета)\.') { $result.value = $valPart; $result["valueType"] = "dcscor:DesignTimeValue" }
 			else { $result.value = $valPart; $result["valueType"] = "xs:string" }
@@ -1573,7 +1571,7 @@ function Emit-FilterItem {
 	if ($item.group) {
 		$groupType = switch ("$($item.group)") { "And" { "AndGroup" } "Or" { "OrGroup" } "Not" { "NotGroup" } default { "$($item.group)Group" } }
 		X "$indent<dcsset:item xsi:type=`"dcsset:FilterItemGroup`">"
-		if ($item.use -eq $false) { X "$indent`t<dcsset:use>false</dcsset:use>" }   # группа отключена (перед groupType, порядок исходника)
+		if ($item.use -eq $false) { X "$indent`t<dcsset:use>false</dcsset:use>" }
 		X "$indent`t<dcsset:groupType>$groupType</dcsset:groupType>"
 		if ($item.items) {
 			foreach ($sub in $item.items) {
@@ -1632,12 +1630,12 @@ function Emit-FilterItem {
 	} elseif ($null -ne $item.value -and (
 			"$($item.valueType)" -match 'Standard(Beginning|End)Date$' -or
 			(-not $item.valueType -and "$($item.value)" -match '^\d{4}-\d{2}-\d{2}T'))) {
-		# Стандартная дата начала/окончания. Формы значения:
-		#   объект {variant, date?} — полная (Custom несёт <v8:date>);
-		#   строка-вариант "BeginningOfThisDay" — именованный вариант без даты;
-		#   голая ISO-дата без valueType — шорткат для Custom+date (дата в фильтре платформой
-		#   почти всегда хранится как StandardBeginningDate Custom, корпус 268 vs 2 xs:dateTime;
-		#   явный valueType="xs:dateTime" → плоская дата, ветка ниже).
+
+
+
+
+
+
 		$sdType = if ($item.valueType) { "$($item.valueType)" -replace '^v8:','' } else { 'StandardBeginningDate' }
 		$sv = $item.value
 		if (($sv -is [PSCustomObject]) -or ($sv -is [System.Collections.IDictionary])) {
@@ -1654,8 +1652,8 @@ function Emit-FilterItem {
 		if ($hasDate) { X "$indent`t`t<v8:date>$(Esc-XmlText $dateV)</v8:date>" }
 		X "$indent`t</dcsset:right>"
 	} elseif ("$($item.value)" -eq '_') {
-		# "_" — маркер пустого значения: платформа эмитит пустой self-closing <dcsset:right>
-		# (напр. <dcsset:right xsi:type="dcscor:Field"/> — сравнение с незаданным полем).
+
+
 		$vt = if ($item.valueType) { "$($item.valueType)" } else { 'xs:string' }
 		X "$indent`t<dcsset:right xsi:type=`"$vt`"/>"
 	} elseif ($null -ne $item.value) {
@@ -1805,10 +1803,10 @@ function Emit-AppearanceValue {
 		}
 		X "$indent`t<dcscor:value xsi:type=`"v8ui:Font`" $($attrParts -join ' ')/>"
 	} elseif ($isDict -and (_HasKey $innerVal 'field')) {
-		# Ссылка на поле (dcscor:Field) — значение параметра оформления = поле компоновки
+
 		X "$indent`t<dcscor:value xsi:type=`"dcscor:Field`">$(Esc-XmlText "$(_Get $innerVal 'field')")</dcscor:value>"
 	} elseif ($isDict) {
-		# Локализуемый текст параметра оформления: платформа объявляет xsi:type на dcscor:value
+
 		Emit-MLText -tag "dcscor:value" -text $innerVal -indent "$indent`t" -xsiType "v8:LocalStringType"
 	} else {
 		$actualVal = "$innerVal"
@@ -1825,9 +1823,9 @@ function Emit-AppearanceValue {
 		elseif ($actualVal -match '^(style|web|win):') { X "$indent`t<dcscor:value xsi:type=`"v8ui:Color`">$(Esc-XmlText $actualVal)</dcscor:value>" }
 		elseif ($actualVal -eq "true" -or $actualVal -eq "false") { X "$indent`t<dcscor:value xsi:type=`"xs:boolean`">$actualVal</dcscor:value>" }
 		elseif ($key -eq "Текст" -or $key -eq "Заголовок" -or $key -eq "Формат") {
-			# Текст/Заголовок/Формат: голая строка = плоский xs:string (так платформа хранит
-			# нелокализованный литерал). Локализуемый текст → объект {ru,en} (ветка isDict выше).
-			# Пустая строка → самозакрывающийся тег (как у платформы).
+
+
+
 			if ($actualVal -eq '') { X "$indent`t<dcscor:value xsi:type=`"xs:string`"/>" }
 			else { X "$indent`t<dcscor:value xsi:type=`"xs:string`">$(Esc-XmlText $actualVal)</dcscor:value>" }
 		}
@@ -1870,7 +1868,7 @@ function Emit-ConditionalAppearance {
 		}
 		if ($ca.presentation) {
 			if ($ca.presentation -is [hashtable] -or $ca.presentation -is [System.Collections.IDictionary] -or $ca.presentation -is [PSCustomObject]) {
-				# Мультиязык → LocalStringType (платформа объявляет тип у локализованного presentation)
+
 				X "$indent`t`t<dcsset:presentation xsi:type=`"v8:LocalStringType`">"
 				Emit-MLItems -val $ca.presentation -indent "$indent`t`t`t"
 				X "$indent`t`t</dcsset:presentation>"
@@ -1915,8 +1913,8 @@ function Get-ListGroupingValue {
 
 function Parse-ListGrouping {
 	param($grouping)
-	# Шорткат "A > B > C" → массив имён; массив строк/объектов → как есть.
-	# Unary comma: иначе PS разворачивает одноэлементный массив при return → строка → индексация даёт char.
+
+
 	if (-not $grouping) { return ,@() }
 	if ($grouping -is [string]) { return ,@($grouping -split '\s*>\s*' | Where-Object { "$_" -ne '' }) }
 	return ,@($grouping)
@@ -1937,7 +1935,7 @@ function Emit-GroupItemField {
 	X "$indent`t<dcsset:field>$(Esc-XmlText $field)</dcsset:field>"
 	X "$indent`t<dcsset:groupType>$(Esc-XmlText $gt)</dcsset:groupType>"
 	X "$indent`t<dcsset:periodAdditionType>$(Esc-XmlText $pat)</dcsset:periodAdditionType>"
-	# Авто-детект: ISO-дата → xs:dateTime, иначе путь → dcscor:Field.
+
 	$pabT = if ($pab -match '^\d{4}-\d{2}-\d{2}T') { 'xs:dateTime' } else { 'dcscor:Field' }
 	$paeT = if ($pae -match '^\d{4}-\d{2}-\d{2}T') { 'xs:dateTime' } else { 'dcscor:Field' }
 	X "$indent`t<dcsset:periodAdditionBegin xsi:type=`"$pabT`">$(Esc-XmlText $pab)</dcsset:periodAdditionBegin>"
@@ -2057,28 +2055,28 @@ function Resolve-TypeStr {
 	param([string]$typeStr)
 	if (-not $typeStr) { return $typeStr }
 
-	# Прощающий ввод: ведущий префикс приходит копипастой из выгрузки. Без срезания он ломает
-	# поиск в словаре — русское имя типа остаётся непереведённым, и платформа отвечает
-	# «Неизвестное имя типа». cfg: снимаем всегда — он однозначно означает текущую конфигурацию.
-	# Сгенерированный dNpM: (в корпусе на этом URI встречаются d4p1, d5p1, d6p1 — имя префикса
-	# платформа выдаёт по порядку объявления) снимаем ТОЛЬКО у ссылочных типов, с точкой:
-	# сам по себе префикс многозначен — в формах d5p1:Chart, d5p1:TextDocument,
-	# d5p1:GeographicalSchema адресуют чужие пространства имён, и там он часть значения.
+
+
+
+
+
+
+
 	if ($typeStr.StartsWith('cfg:')) {
 		$typeStr = $typeStr.Substring(4)
 	} elseif ($typeStr.Contains('.') -and $typeStr -match '^d\d+p\d+:') {
 		$typeStr = $typeStr.Substring($typeStr.IndexOf(':') + 1)
 	}
 
-	# Хвосты, которые дописывает вывод meta-info к множествам типов: суффикс обобщённого метатипа
-	# и счётчик состава. Копипаста строки оттуда — обычный путь, поэтому хвост снимаем молча.
-	# Срезаем ТОЛЬКО эти известные формы: круглые скобки заняты параметризованными типами
-	# (Число(15,2)), слепой срез скобок сломал бы их.
+
+
+
+
 	$typeStr = ($typeStr -replace '\s*\((?:все|all)\)\s*$', '').Trim()
 	$typeStr = ($typeStr -replace '\s*[—-]\s*(?:типов|types):\s*\d+\s*$', '').Trim()
 	$typeStr = ($typeStr -replace '\s*\((?:типов|types):\s*\d+\)\s*$', '').Trim()
 
-	# Параметризованные типы: Number(15,2), Строка(100)
+
 	if ($typeStr -match '^([^(]+)\((.+)\)$') {
 		$baseName = $Matches[1].Trim()
 		$params = $Matches[2]
@@ -2087,25 +2085,25 @@ function Resolve-TypeStr {
 		return $typeStr
 	}
 
-	# Ссылочные типы: СправочникСсылка.Организации → CatalogRef.Организации
+
 	if ($typeStr.Contains('.')) {
 		$dotIdx = $typeStr.IndexOf('.')
 		$prefix = $typeStr.Substring(0, $dotIdx)
-		$suffix = $typeStr.Substring($dotIdx)  # includes the dot
+		$suffix = $typeStr.Substring($dotIdx)
 		$resolved = $script:typeSynonyms[$prefix.ToLower()]
 		if ($resolved) { return "$resolved$suffix" }
 		return $typeStr
 	}
 
-	# Простое имя
+
 	$resolved = $script:typeSynonyms[$typeStr.ToLower()]
 	if ($resolved) { return $resolved }
 	return $typeStr
 }
 
 function Emit-Type {
-	# $tag/$tagAttrs — обёртка (по умолчанию <Type>); для уточнения типа значений ValueList
-	# вызывается с tag="Settings", tagAttrs=' xsi:type="v8:TypeDescription"'.
+
+
 	param($typeStr, [string]$indent, [string]$tag = "Type", [string]$tagAttrs = "")
 
 	if (-not $typeStr) {
@@ -2115,7 +2113,7 @@ function Emit-Type {
 
 	$typeString = "$typeStr"
 
-	# Composite type: "Type1 | Type2" or "Type1 + Type2"
+
 	$parts = $typeString -split '\s*[|+]\s*'
 
 	X "$indent<$tag$tagAttrs>"
@@ -2131,21 +2129,21 @@ function Emit-SingleType {
 
 	$typeStr = Resolve-TypeStr $typeStr
 
-	# TypeId — тип, заданный глобальным стабильным GUID (<v8:TypeId>, не <v8:Type>). Платформа так
-	# сериализует типы, чьё имя в этом контексте недоступно (определяемые/характеристики). GUID
-	# глобально стабилен → эмитим verbatim (как роль-по-GUID). Маркер декомпилятора: 'typeid:GUID'.
+
+
+
 	if ($typeStr -match '^typeid:([0-9a-fA-F-]{36})$') {
 		X "$indent<v8:TypeId>$($Matches[1])</v8:TypeId>"
 		return
 	}
 
-	# boolean
+
 	if ($typeStr -eq "boolean") {
 		X "$indent<v8:Type>xs:boolean</v8:Type>"
 		return
 	}
 
-	# string or string(N) or string(N,fixed) (AllowedLength: Variable дефолт / Fixed)
+
 	if ($typeStr -match '^string(\((\d+)(\s*,\s*(fixed|variable))?\))?$') {
 		$len = if ($Matches[2]) { $Matches[2] } else { "0" }
 		$al = if ($Matches[4] -and $Matches[4].ToLower() -eq 'fixed') { 'Fixed' } else { 'Variable' }
@@ -2157,7 +2155,7 @@ function Emit-SingleType {
 		return
 	}
 
-	# decimal(D,F) or decimal(D,F,nonneg)
+
 	if ($typeStr -match '^decimal\((\d+),(\d+)(,nonneg)?\)$') {
 		$digits = $Matches[1]
 		$fraction = $Matches[2]
@@ -2171,7 +2169,7 @@ function Emit-SingleType {
 		return
 	}
 
-	# date / dateTime / time
+
 	if ($typeStr -match '^(date|dateTime|time)$') {
 		$fractions = switch ($typeStr) {
 			"date"     { "Date" }
@@ -2185,7 +2183,7 @@ function Emit-SingleType {
 		return
 	}
 
-	# ValueTable, ValueTree, ValueList, etc.
+
 	$v8Types = @{
 		"ValueTable"       = "v8:ValueTable"
 		"ValueTree"        = "v8:ValueTree"
@@ -2200,7 +2198,7 @@ function Emit-SingleType {
 		return
 	}
 
-	# UI types
+
 	$uiTypes = @{
 		"FormattedString" = "v8ui:FormattedString"
 		"Picture"         = "v8ui:Picture"
@@ -2212,7 +2210,7 @@ function Emit-SingleType {
 		return
 	}
 
-	# DCS types
+
 	if ($typeStr -match '^DataComposition') {
 		$dcsMap = @{
 			"DataCompositionSettings"      = "dcsset:DataCompositionSettings"
@@ -2225,16 +2223,16 @@ function Emit-SingleType {
 		}
 	}
 
-	# Голые конфигурационные типы (cfg: без .Имя): дин-список, набор констант, общий объект отчёта.
-	# Корпус (acc+erp 8.3.24): DynamicList 5205, ConstantsSet 103, ReportObject 10. (Дотированные формы
-	# ConstantsSet.X / ReportObject.X ловит общий cfg:-regex ниже.)
+
+
+
 	if ($typeStr -in @("DynamicList","ConstantsSet","ReportObject")) {
 		X "$indent<v8:Type>cfg:$typeStr</v8:Type>"
 		return
 	}
 
-	# TypeSet (набор типов) → <v8:TypeSet>: определяемый тип / характеристика (именованные)
-	# + «любая ссылка вида» (голый ref-вид без .Имя). Развязка с обычным типом — по наличию точки.
+
+
 	if ($typeStr -match '^(DefinedType|Characteristic)\.') {
 		X "$indent<v8:TypeSet>cfg:$typeStr</v8:TypeSet>"
 		return
@@ -2244,16 +2242,16 @@ function Emit-SingleType {
 		return
 	}
 
-	# cfg: references (CatalogRef.XXX, DocumentObject.XXX, etc.)
+
 	if ($typeStr -match '^(CatalogRef|CatalogObject|DocumentRef|DocumentObject|EnumRef|ChartOfAccountsRef|ChartOfAccountsObject|ChartOfCharacteristicTypesRef|ChartOfCharacteristicTypesObject|ChartOfCalculationTypesRef|ChartOfCalculationTypesObject|ExchangePlanRef|ExchangePlanObject|BusinessProcessRef|BusinessProcessObject|TaskRef|TaskObject|InformationRegisterRecordSet|InformationRegisterRecordManager|AccumulationRegisterRecordSet|AccountingRegisterRecordSet|ConstantsSet|DataProcessorObject|ReportObject)\.') {
 		X "$indent<v8:Type>cfg:$typeStr</v8:Type>"
 		return
 	}
 
-	# Спец-типы платформы с собственным namespace (объявляется ЛОКАЛЬНО на <v8:Type>).
-	# Префикс d5p1 неоднозначен (5 разных URI), поэтому маппинг по полному значению типа.
-	# К таким типам привязаны спец-поля: mxl→SpreadSheetDocumentField, fd→FormattedDocumentField,
-	# d5p1:TextDocument→TextDocumentField, pdfdoc→PDF, pl→Planner, chart/geo/graphscheme/data-analysis.
+
+
+
+
 	$specialTypeNs = @{
 		"mxl:SpreadsheetDocument"               = "http://v8.1c.ru/8.2/data/spreadsheet"
 		"fd:FormattedDocument"                  = "http://v8.1c.ru/8.2/data/formatted-document"
@@ -2273,11 +2271,11 @@ function Emit-SingleType {
 		return
 	}
 
-	# Fallback with validation
+
 	if ($script:knownInvalidTypes.ContainsKey($typeStr)) {
 		throw "Invalid form attribute type '$typeStr': $($script:knownInvalidTypes[$typeStr])"
 	}
-	# Платформенный тип с префиксом (v8:/v8ui:/xs:/dcs*:) — эмитим verbatim (напр. v8:UUID, v8:StandardPeriod).
+
 	if ($typeStr -match '^(v8|v8ui|xs|ent|style|sys|web|win|dcs\w*):') {
 		X "$indent<v8:Type>$typeStr</v8:Type>"
 	} elseif ($typeStr.Contains('.')) {
@@ -2308,9 +2306,9 @@ function Get-EventPairs {
 	$pairs = New-Object System.Collections.ArrayList
 	if ($el.events) {
 		foreach ($p in $el.events.PSObject.Properties) {
-			# Значение — имя обработчика; null — имя по шаблону; объект { handler, callType } или массив
-			# таких объектов (в расширении на одно событие вешают и Before, и After)
-			$vals = @($p.Value)   # массив — как есть, одно значение (в т.ч. null) — один элемент
+
+
+			$vals = @($p.Value)
 			foreach ($v in $vals) {
 				$h = ""; $ct = ""
 				if ($v -is [System.Management.Automation.PSCustomObject]) { $h = "$($v.handler)"; $ct = Normalize-CallType "$($v.callType)" $elementName $p.Name } else { $h = "$v" }
@@ -2345,7 +2343,7 @@ function Emit-Events {
 	$pairs = Get-EventPairs -el $el -elementName $elementName
 	if ($pairs.Count -eq 0) { return }
 
-	# Validate event names
+
 	if ($typeKey -and $script:knownEvents.ContainsKey($typeKey)) {
 		$allowed = $script:knownEvents[$typeKey]
 		foreach ($pr in $pairs) {
@@ -2397,21 +2395,21 @@ function Emit-Companion {
 		return
 	}
 	$inner = "$indent`t"
-	# DI-Attr берём от СОБСТВЕННОГО объекта компаньона ($content), НЕ от ambient $el родителя
-	# (PowerShell dynamic scope — иначе companion наследует DisplayImportance владельца: баг).
+
+
 	X "$indent<$tag name=`"$name`" id=`"$id`"$(DI-Attr $content)>"
 	if (Test-CompanionStructured $content) {
-		# структурированная форма (own-content). Порядок как у платформы: own-content (флаги/hyperlink/
-		# layout/оформление) ПЕРЕД Title (в корпусе layout-first 582 vs 10).
+
+
 		$txtPresent = if ($content -is [System.Collections.IDictionary]) { $content.Contains('text') } else { [bool]$content.PSObject.Properties['text'] }
 		Emit-CommonFlags -el $content -indent $inner
 		if ($content.hyperlink -eq $true) { X "$inner<Hyperlink>true</Hyperlink>" }
 		Emit-Layout -el $content -indent $inner
 		Emit-Appearance -el $content -indent $inner -profile 'decoration'
 		if ($txtPresent) { Emit-CompanionTitle -content $content -indent $inner }
-		# ToolTip компаньона (подсказка самой расширенной подсказки) — после Title (порядок схемы LabelDecoration)
+
 		if ($content.tooltip) { Emit-MLText -tag "ToolTip" -text $content.tooltip -indent $inner }
-		# События компаньона (ExtendedTooltip = LabelDecoration: напр. URLProcessing у hyperlink-подсказки)
+
 		Emit-Events -el $content -elementName $name -indent $inner -typeKey 'label'
 	} else {
 		Emit-CompanionTitle -content $content -indent $inner
@@ -2433,7 +2431,7 @@ function Emit-CompanionPanel {
 		$children = $panel.children
 	}
 	$hasChildren = $children -and @($children).Count -gt 0
-	# Платформа пишет <Autofill> только при false; true = дефолт (тег опускается).
+
 	$emitAfFalse = ($autofill -eq $false)
 	if (-not $emitAfFalse -and -not $hasChildren -and -not $halign) {
 		X "$indent<$tag name=`"$name`" id=`"$id`"/>"
@@ -2455,7 +2453,7 @@ function Get-HLocation {
 	$v = if ($el -and $el.PSObject.Properties['horizontalLocation']) { $el.horizontalLocation } else { $null }
 	if (-not $v) { return $null }
 	switch -Regex ("$v".ToLower()) {
-		'^(auto|авто)$'          { return $null }    # дефолт — не эмитим
+		'^(auto|авто)$'          { return $null }
 		'^(left|слева|лево)$'    { return 'Left' }
 		'^(right|справа|право)$'  { return 'Right' }
 		'^(center|центр|по центру)$' { return 'Center' }
@@ -2528,22 +2526,22 @@ function Normalize-EnumValue {
 	param([string]$propName, [string]$value)
 	$valid = $script:validEnumValues["$script:objType.$propName"]
 	if (-not $valid) { $valid = $script:validEnumValues[$propName] }
-	# 1. Check alias dictionary — silent auto-correct. Словарь общий для всех свойств: у свойства со
-	# списком алиас берётся, только если его результат в списке (иначе «None» дало бы Nonperiodical везде)
+
+
 	if ($script:enumValueAliases.ContainsKey($value)) {
 		$aliased = $script:enumValueAliases[$value]
 		if (-not $valid -or $valid -ccontains $aliased) { return $aliased }
 	}
-	# 2. Case-insensitive match against valid values — silent. Список вида объекта — раньше общего.
+
 	if ($valid) {
 		foreach ($v in $valid) {
 			if ($v -ieq $value) { return $v }
 		}
-		# 3. Known property, unknown value — error with hint
+
 		Write-Error "Invalid value '$value' for property '$propName'. Valid values: $($valid -join ', ')"
 		exit 1
 	}
-	# 4. Unknown property — pass-through (no validation data)
+
 	return $value
 }
 
@@ -2575,7 +2573,7 @@ function Normalize-EnumTags([string]$text, [string]$rootType = '', [bool]$keepDe
 		if (-not $keepDefaults -and $script:enumDefaultValues.ContainsKey("$ptype.$tag") -and $script:enumDefaultValues["$ptype.$tag"] -ceq $v) { $drop[$i] = $true; continue }
 		if ($v -cne $m.Groups[3].Value) { $lines[$i] = "$($m.Groups[1].Value)<$tag>$v</$tag>" }
 	}
-	# Строки-умолчания пропускаются по номеру: $null в строковом массиве PS 5.1 становится пустой строкой
+
 	$keep = New-Object System.Collections.Generic.List[string]
 	for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $drop.ContainsKey($i)) { $keep.Add($lines[$i]) } }
 	$out = $keep -join "`n"
@@ -2617,7 +2615,7 @@ function Get-TagBlockEnd($lines, [int]$i, [string]$ind, [string]$name) {
 		while ($j -lt $lines.Count -and $lines[$j] -cne $close) { $j++ }
 		return $j + 1
 	}
-	# многострочный текст — до строки, которая кончается закрывающим тегом
+
 	$j = $i + 1
 	while ($j -lt $lines.Count -and -not $lines[$j - 1].EndsWith("</$name>")) { $j++ }
 	return $j
@@ -2650,7 +2648,7 @@ function Sort-TagBlocks($lines, [int]$lo, [int]$hi, [string]$parent) {
 	$total = 0
 	foreach ($b in $blocks) { $total += $b.E - $b.S }
 	$a = $blocks[0].S; $z = $blocks[$blocks.Count - 1].E
-	if ($total -ne $z - $a) { return }   # между детьми есть посторонние строки — не трогаем
+	if ($total -ne $z - $a) { return }
 	$last = -1
 	$keyed = New-Object System.Collections.ArrayList
 	for ($k = 0; $k -lt $blocks.Count; $k++) {
@@ -2672,14 +2670,14 @@ function Sort-TagBlocks($lines, [int]$lo, [int]$hi, [string]$parent) {
 function Emit-Element {
 	param($el, [string]$indent, [bool]$inCmdBar = $false)
 
-	# Companion-панели (объект/массив-значение) → commandBar/contextMenu, до тип-синонимов.
+
 	Normalize-PanelSynonyms $el
 
-	# Синонимы типа (XML-имя, русское имя) → канонический ключ DSL
+
 	Normalize-ElementTypeSynonyms $el
 
-	# Синонимы ключей-свойств (русские имена 1С → канон. англ.). Case/space-insensitive.
-	# Канон побеждает: если задан и русский, и англ. ключ — англ. остаётся, русский отбрасываем.
+
+
 	foreach ($pn in @($el.PSObject.Properties.Name)) {
 		$norm = ($pn -replace '\s','').ToLower()
 		$canon = $script:propSynonyms[$norm]
@@ -2692,14 +2690,14 @@ function Emit-Element {
 		}
 	}
 
-	# Determine element type from key
+
 	$typeKey = $null
 	$xmlTag = $null
 
-	# picture/picField — НИЗКИЙ приоритет: 'picture' это и тип (PictureDecoration), и свойство-иконка
-	# у popup/button/cmdBar. Тип-ключ владельца (popup/button/…) должен выиграть.
-	# pages/page ПЕРЕД group: у Page/Pages ключ 'group' — это направление раскладки детей
-	# (<Group>Horizontal</Group>), а не тип UsualGroup. Реальная UsualGroup ключа page/pages не несёт.
+
+
+
+
 	foreach ($key in @("columnGroup","buttonGroup","pages","page","group","input","check","radio","label","labelField","table","button","calendar","cmdBar","popup","searchString","viewStatus","searchControl","picField","picture","spreadsheet","html","textDoc","formattedDoc","progressBar","trackBar","chart","ganttChart","graphicalSchema","planner","periodField","dendrogram")) {
 		if ($el.$key -ne $null) {
 			$typeKey = $key
@@ -2712,45 +2710,45 @@ function Emit-Element {
 		return
 	}
 
-	# Validate known keys — warn about typos and unknown properties
+
 	$knownKeys = @{
-		# type keys
+
 		"group"=1;"columnGroup"=1;"buttonGroup"=1;"input"=1;"check"=1;"radio"=1;"label"=1;"labelField"=1;"table"=1;"pages"=1;"page"=1
 		"button"=1;"picture"=1;"picField"=1;"calendar"=1;"cmdBar"=1;"popup"=1
-		# спец-поля (документ/датчик/диаграмма) — тип-ключи + типоспец. скаляры
+
 		"spreadsheet"=1;"html"=1;"textDoc"=1;"formattedDoc"=1;"progressBar"=1;"trackBar"=1
 		"chart"=1;"ganttChart"=1;"graphicalSchema"=1;"planner"=1;"periodField"=1;"dendrogram"=1;"ganttTable"=1
 		"showPercent"=1;"largeStep"=1;"markingStep"=1;"step"=1
 		"horizontalScrollBar"=1;"viewScalingMode"=1;"output"=1;"selectionShowMode"=1;"protection"=1
 		"edit"=1;"showGrid"=1;"showGroups"=1;"showHeaders"=1;"showRowAndColumnNames"=1;"showCellNames"=1
 		"pointerType"=1;"drawingSelectionShowMode"=1;"warningOnEditRepresentation"=1;"markingAppearance"=1
-		# report-form контекст (generic-скаляры элементов)
+
 		"horizontalSpacing"=1;"representationInContextMenu"=1;"settingsNamedItemDetailedRepresentation"=1
-		# хвост: высота элемента списка / ширина выпадающего списка / картинка кнопки выбора / прозрачный пиксель
+
 		"itemHeight"=1;"dropListWidth"=1;"choiceButtonPicture"=1;"transparentPixel"=1
-		# хвост CI-форм: динамический заголовок / расширенное редактирование / высота таблицы
+
 		"titleDataPath"=1;"extendedEdit"=1;"maxRowsCount"=1;"autoMaxRowsCount"=1;"heightControlVariant"=1
 		"warningOnEdit"=1;"nonselectedPictureText"=1;"editTextUpdate"=1;"footerText"=1
-		# columnGroup-specific
+
 		"showInHeader"=1
-		# radio-specific
+
 		"radioButtonType"=1;"choiceList"=1;"columnsCount"=1;"checkBoxType"=1;"editMode"=1
-		# naming & binding
+
 		"name"=1;"path"=1;"title"=1;"tooltip"=1;"tooltipRepresentation"=1;"extendedTooltip"=1
-		# companion-панели (свойства): командная панель + контекстное меню
+
 		"commandBar"=1;"contextMenu"=1
-		# источник команд группы/панели (ButtonGroup/CommandBar)
+
 		"commandSource"=1
-		# visibility & state
+
 		"visible"=1;"hidden"=1;"enabled"=1;"disabled"=1;"readOnly"=1;"userVisible"=1
-		# events ("events" — основной формат; on/handlers — legacy, принимаются ради совместимости)
+
 		"events"=1;"on"=1;"handlers"=1
-		# layout
+
 		"titleLocation"=1;"representation"=1;"width"=1;"height"=1
 		"horizontalStretch"=1;"verticalStretch"=1;"autoMaxWidth"=1;"autoMaxHeight"=1
 		"maxWidth"=1;"maxHeight"=1
 		"groupHorizontalAlign"=1;"groupVerticalAlign"=1;"horizontalAlign"=1
-		# input-specific
+
 		"multiLine"=1;"passwordMode"=1;"choiceButton"=1;"clearButton"=1
 		"spinButton"=1;"dropListButton"=1;"markIncomplete"=1;"skipOnInput"=1;"inputHint"=1
 		"textEdit"=1
@@ -2759,13 +2757,13 @@ function Emit-Element {
 		"choiceButtonRepresentation"=1;"footerHorizontalAlign"=1;"headerHorizontalAlign"=1
 		"headerDataPath"=1;"headerFormat"=1;"currentRowUse"=1
 		"format"=1;"editFormat"=1;"choiceParameters"=1;"choiceParameterLinks"=1;"typeLink"=1
-		# label/hyperlink
+
 		"hyperlink"=1;"formatted"=1
-		# group-specific
+
 		"collapsedTitle"=1;"showTitle"=1;"united"=1;"collapsed"=1;"behavior"=1
-		# hierarchy
+
 		"children"=1;"columns"=1
-		# table-specific
+
 		"changeRowSet"=1;"changeRowOrder"=1;"autoInsertNewRow"=1;"rowFilter"=1;"header"=1;"footer"=1
 		"commandBarLocation"=1;"searchStringLocation"=1;"viewStatusLocation"=1;"searchControlLocation"=1
 		"excludedCommands"=1
@@ -2773,44 +2771,44 @@ function Emit-Element {
 		"rowPictureDataPath"=1;"tableAutofill"=1;"heightInTableRows"=1
 		"multipleChoice"=1;"searchOnInput"=1;"shortcut"=1
 		"rowSelectionMode"=1;"verticalLines"=1;"horizontalLines"=1
-		# dynamic-list table block
+
 		"defaultItem"=1;"useAlternationRowColor"=1;"fileDragMode"=1;"autoRefresh"=1
 		"autoRefreshPeriod"=1;"choiceFoldersAndItems"=1;"restoreCurrentRow"=1;"showRoot"=1
 		"allowRootChoice"=1;"updateOnDataChange"=1;"allowGettingCurrentRowURL"=1
 		"userSettingsGroup"=1;"rowsPicture"=1
-		# calendar-specific
+
 		"selectionMode"=1;"showCurrentDate"=1;"widthInMonths"=1;"heightInMonths"=1;"showMonthsPanel"=1
-		# pages-specific
+
 		"pagesRepresentation"=1
-		# button-specific
+
 		"type"=1;"command"=1;"commandName"=1;"stdCommand"=1;"parameter"=1;"defaultButton"=1;"locationInCommandBar"=1;"displayImportance"=1
-		# picture/decoration
+
 		"src"=1;"valuesPicture"=1;"loadTransparent"=1;"headerPicture"=1;"footerPicture"=1
-		# cmdBar-specific
+
 		"autofill"=1
-		# AutoCommandBar-маркер (autofill heuristic) на элементе/таблице
+
 		"autoCmdBar"=1
-		# дополнения командной панели таблицы (тип-ключи + свойства)
+
 		"searchString"=1;"viewStatus"=1;"searchControl"=1;"source"=1;"horizontalLocation"=1;"additions"=1
-		# generic-скаляры (pass-through) + точечные
+
 		"verticalAlign"=1;"throughAlign"=1;"enableContentChange"=1;"pictureSize"=1;"titleHeight"=1
 		"childItemsWidth"=1;"showLeftMargin"=1;"cellHyperlink"=1;"viewMode"=1;"verticalScrollBar"=1
 		"rowInputMode"=1;"mask"=1;"createButton"=1;"fixingInTable"=1;"verticalSpacing"=1
-		# InputField choice-скаляры
+
 		"choiceListButton"=1;"quickChoice"=1;"autoChoiceIncomplete"=1
 		"choiceForm"=1;"choiceHistoryOnInput"=1;"footerDataPath"=1;"minValue"=1;"maxValue"=1
-		# Button — пометка toggle-кнопки (ключ 'checked', не 'check' — во избежание конфликта с типом)
+
 		"checked"=1
 	}
-	# Оформление (цвета/шрифты/граница) — авто-регистрация из самих структур, чтобы allowlist
-	# не дрейфовал при добавлении новых ключей/синонимов. Канонические + forgiving-синонимы.
+
+
 	foreach ($k in $script:appearanceSpec.Keys)     { $knownKeys[$k] = 1 }
 	foreach ($k in $script:appearanceSynonyms.Keys) { $knownKeys[$k] = 1 }
 	foreach ($k in $script:propSynonyms.Keys)       { $knownKeys[$k] = 1 }
-	# Простые скаляры (pass-through) — тоже из своей таблицы: компилятор их выводит, значит, они известны
+
 	foreach ($g in $script:genericScalars)          { $knownKeys[$g.Key] = 1 }
 	foreach ($p in $el.PSObject.Properties) {
-		if ($p.Name -like '_*') { continue }  # внутренние маркеры (напр. _dynList)
+		if ($p.Name -like '_*') { continue }
 		if (-not $knownKeys.ContainsKey($p.Name)) {
 			Write-Warning "Element '$($el.$typeKey)': unknown key '$($p.Name)' — ignored. Check SKILL.md for valid keys."
 		}
@@ -2865,14 +2863,14 @@ function Emit-XrFlag {
 		X "$indent</$tag>"
 		return
 	}
-	# объектная форма { common, roles }
+
 	$common = if ($null -ne $val.common) { [bool]$val.common } else { $false }
 	X "$indent<$tag>"
 	X "$indent`t<xr:Common>$(if ($common){'true'}else{'false'})</xr:Common>"
 	if ($val.roles) {
 		foreach ($r in $val.roles.PSObject.Properties) {
-			# Forgiving: принимаем имя без префикса, с "Role." или кириллическим "Роль." → нормализуем в "Role.".
-			# Роль по GUID (заимствованная/расширение — name="<guid>" без префикса) эмитим как есть.
+
+
 			$rname = "$($r.Name)" -replace '^(Role|Роль)\.', ''
 			if ($rname -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { $rname = "Role.$rname" }
 			$rval = if ([bool]$r.Value) { 'true' } else { 'false' }
@@ -2897,18 +2895,18 @@ function Emit-CommonElementProps {
 		$siv = if ($el.skipOnInput -eq $true) { 'true' } else { 'false' }
 		X "$indent<SkipOnInput>$siv</SkipOnInput>"
 	}
-	# EnableStartDrag — фактическое значение (платформа эмитит и явный false, напр. SpreadSheet)
+
 	if ($null -ne $el.enableStartDrag) { X "$indent<EnableStartDrag>$(if ($el.enableStartDrag){'true'}else{'false'})</EnableStartDrag>" }
 	if ($el.fileDragMode) { X "$indent<FileDragMode>$($el.fileDragMode)</FileDragMode>" }
-	# Cell-свойства поля в таблице (общие для Input/Label/Picture/CheckBox): захват «как есть»
+
 	foreach ($p in @(@('showInHeader','ShowInHeader'), @('showInFooter','ShowInFooter'), @('autoCellHeight','AutoCellHeight'))) {
 		if ($null -ne $el.($p[0])) { X "$indent<$($p[1])>$(if ($el.($p[0])){'true'}else{'false'})</$($p[1])>" }
 	}
-	# Динамический заголовок колонки-группы из данных (HeaderDataPath) — перед HeaderHorizontalAlign (порядок XSD)
+
 	if ($el.headerDataPath) { X "$indent<HeaderDataPath>$(Esc-XmlText "$($el.headerDataPath)")</HeaderDataPath>" }
 	if ($el.footerHorizontalAlign) { X "$indent<FooterHorizontalAlign>$($el.footerHorizontalAlign)</FooterHorizontalAlign>" }
 	if ($el.headerHorizontalAlign) { X "$indent<HeaderHorizontalAlign>$($el.headerHorizontalAlign)</HeaderHorizontalAlign>" }
-	# Формат заголовка колонки-группы (ML-текст) — после HeaderHorizontalAlign (порядок XSD)
+
 	if ($el.headerFormat) { Emit-MLText -tag "HeaderFormat" -text $el.headerFormat -indent $indent }
 }
 
@@ -3105,7 +3103,7 @@ function Emit-PlannerTimeScale {
 	X "$ind<pl:timeScale>"
 	X "$ci<placement xmlns=`"$cns`">$(Esc-XmlText "$(if ($ts) { PL-Get $ts 'placement' 'Left' } else { 'Left' })")</placement>"
 	$levels = if ($ts) { @(PL-Get $ts 'levels' @()) } else { @() }
-	if (@($levels).Count -eq 0) { $levels = @($null) }   # один уровень-дефолт
+	if (@($levels).Count -eq 0) { $levels = @($null) }
 	foreach ($lv in $levels) { Emit-PlannerLevel $lv $cns $ci }
 	$transp = if ($ts) { PL-Get $ts 'transparent' $false } else { $false }
 	X "$ci<transparent xmlns=`"$cns`">$(PL-Bool $transp)</transparent>"
@@ -3293,8 +3291,8 @@ function Emit-Appearance {
 
 function Emit-Layout {
 	param($el, [string]$indent, [switch]$skipHeight, [bool]$multiLineDefault = $false)
-	# CommandSet (отключённые команды редактора) — общее свойство поля (input/label/check/
-	# spreadsheet/html/formatted/picture); в схеме рано (после TitleLocation, перед скалярами).
+
+
 	if ($el.excludedCommands -and @($el.excludedCommands).Count -gt 0) {
 		X "$indent<CommandSet>"
 		foreach ($cmd in $el.excludedCommands) { X "$indent`t<ExcludedCommand>$cmd</ExcludedCommand>" }
@@ -3341,9 +3339,9 @@ function Title-FromName {
 }
 
 function Emit-Title {
-	# Нет ключа title → авто-вывод из имени (помощь модели).
-	# Явный title: "" (или null) → подавить (заголовок не эмитим).
-	# Явный непустой → эмитим как есть.
+
+
+
 	param($el, [string]$name, [string]$indent, [switch]$auto)
 	$hasKey = $null -ne $el.PSObject.Properties['title']
 	if ($hasKey) {
@@ -3351,9 +3349,9 @@ function Emit-Title {
 	} elseif ($auto -and $name) {
 		Emit-MLText -tag "Title" -text (Title-FromName -name $name) -indent $indent
 	}
-	# ToolTip элемента (всплывающая подсказка) — по схеме сразу после Title.
+
 	if ($el.tooltip) { Emit-MLText -tag "ToolTip" -text $el.tooltip -indent $indent }
-	# ToolTipRepresentation — режим показа подсказки (None/Button/ShowBottom/…), после ToolTip.
+
 	if ($el.tooltipRepresentation) { X "$indent<ToolTipRepresentation>$($el.tooltipRepresentation)</ToolTipRepresentation>" }
 }
 
@@ -3380,7 +3378,7 @@ function Emit-TitleLocation {
 }
 
 function Warn-Unrecognized {
-	# drop-on-miss enum: значение не распознано → тег не эмитится. Громко, чтобы автор увидел потерю.
+
 	param([string]$key, $raw, [string[]]$valid, [string]$owner)
 	Write-Warning "Unrecognized $key '$raw' on '$owner'. Valid values: $($valid -join ', '). Value ignored."
 }
@@ -3393,13 +3391,13 @@ function Emit-Group {
 
 	Emit-Title -el $el -name $name -indent $inner
 
-	# Group orientation (направление). Legacy: group:'collapsible' = Vertical + behavior collapsible.
+
 	$groupVal = "$($el.group)".ToLower()
 	$orientation = switch ($groupVal) {
 		"horizontal"       { "Horizontal" }
 		"vertical"         { "Vertical" }
 		"alwayshorizontal" { "AlwaysHorizontal" }
-		"alwaysvertical"   { "Vertical" }   # старое написание; у группы такого значения нет
+		"alwaysvertical"   { "Vertical" }
 		"horizontalifpossible" { "HorizontalIfPossible" }
 		"collapsible"      { "Vertical" }
 		default            { $null }
@@ -3407,8 +3405,8 @@ function Emit-Group {
 	if ($orientation) { X "$inner<Group>$orientation</Group>" }
 	elseif ($groupVal) { Warn-Unrecognized 'group orientation' $el.group @('vertical','horizontalIfPossible','alwaysHorizontal') $name }
 
-	# Behavior: ключ behavior (usual/collapsible/popup) → <Behavior>; отсутствие = Авто (не эмитим).
-	# Legacy: group:'collapsible' эквивалентно behavior:'collapsible'.
+
+
 	$behaviorVal = if ($el.behavior) { "$($el.behavior)".ToLower() } elseif ($groupVal -eq "collapsible") { "collapsible" } else { $null }
 	$bmap = @{ "usual"="Usual"; "collapsible"="Collapsible"; "popup"="PopUp" }
 	if ($behaviorVal -and $bmap.ContainsKey($behaviorVal)) {
@@ -3416,10 +3414,10 @@ function Emit-Group {
 	} elseif ($el.behavior -and -not $bmap.ContainsKey($behaviorVal)) {
 		Warn-Unrecognized 'behavior' $el.behavior @('collapsible','popup') $name
 	}
-	# Collapsed — у Collapsible и PopUp (не привязано к одному behavior)
+
 	if ($el.collapsed -eq $true) { X "$inner<Collapsed>true</Collapsed>" }
 
-	# Representation
+
 	if ($el.representation) {
 		$repr = switch ("$($el.representation)") {
 			"none"             { "None" }
@@ -3431,32 +3429,32 @@ function Emit-Group {
 		X "$inner<Representation>$repr</Representation>"
 	}
 
-	# Использование текущей строки группы (после Representation, порядок XSD)
+
 	if ($el.currentRowUse) { X "$inner<CurrentRowUse>$($el.currentRowUse)</CurrentRowUse>" }
 
-	# ShowTitle
-	# ShowTitle=true — умолчание платформы (в корпусе только false): пишем лишь false
+
+
 	if ($null -ne $el.showTitle -and -not $el.showTitle) { X "$inner<ShowTitle>false</ShowTitle>" }
-	# Заголовок свёрнутого представления (collapsible/popup) — мультиязычный текст
+
 	if ($el.collapsedTitle) { Emit-MLText -tag "CollapsedRepresentationTitle" -text $el.collapsedTitle -indent $inner }
 
-	# United
+
 	if ($el.united -eq $false) { X "$inner<United>false</United>" }
 
-	# Формат значения пути к данным заголовка (<Format>; парный к titleDataPath группы)
+
 	if ($el.format)     { Emit-MLText -tag "Format" -text $el.format -indent $inner }
 	if ($el.editFormat) { Emit-MLText -tag "EditFormat" -text $el.editFormat -indent $inner }
 
 	Emit-CommonFlags -el $el -indent $inner
 	Emit-Layout -el $el -indent $inner
 
-	# Оформление (цвета/шрифты/граница) — перед компаньоном
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companion: ExtendedTooltip
+
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
-	# Children
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -3476,7 +3474,7 @@ function Emit-ColumnGroup {
 
 	Emit-Title -el $el -name $name -indent $inner
 
-	# Group orientation (horizontal / vertical / inCell — последнее только здесь)
+
 	$groupVal = "$($el.columnGroup)"
 	$orientation = switch ($groupVal) {
 		"horizontal" { "Horizontal" }
@@ -3487,23 +3485,23 @@ function Emit-ColumnGroup {
 	if ($orientation) { X "$inner<Group>$orientation</Group>" }
 	elseif ($groupVal) { Warn-Unrecognized 'columnGroup orientation' $el.columnGroup @('vertical','horizontal','inCell') $name }
 
-	# ShowTitle=true — умолчание платформы (в корпусе только false): пишем лишь false
+
 	if ($null -ne $el.showTitle -and -not $el.showTitle) { X "$inner<ShowTitle>false</ShowTitle>" }
-	# showInHeader эмитится общим Emit-CommonElementProps (через Emit-Layout)
+
 
 	Emit-CommonFlags -el $el -indent $inner
 	Emit-Layout -el $el -indent $inner
 
-	# Картинка заголовка колонки-группы (после ShowInHeader/Layout, перед оформлением — порядок XSD)
+
 	Emit-ColumnPics -el $el -indent $inner
 
-	# Оформление (цвета/шрифты/граница) — перед компаньоном
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companion: ExtendedTooltip
+
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
-	# Children
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -3530,10 +3528,10 @@ function Emit-Input {
 
 	if ($null -ne $el.multiLine) { X "$inner<MultiLine>$(if ($el.multiLine){'true'}else{'false'})</MultiLine>" }
 	if ($null -ne $el.passwordMode) { X "$inner<PasswordMode>$(if ($el.passwordMode){'true'}else{'false'})</PasswordMode>" }
-	# ChoiceButton — захват «как есть» (платформа эмитит явное значение; ref-поля выводят сама,
-	# декомпилятор фиксирует факт. значение). Нет ключа → не эмитим (не додумываем по событию).
+
+
 	if ($null -ne $el.choiceButton) { X "$inner<ChoiceButton>$(if ($el.choiceButton){'true'}else{'false'})</ChoiceButton>" }
-	# Кнопки поля ввода — захват «как есть» (платформа эмитит явное значение, в т.ч. false)
+
 	if ($null -ne $el.clearButton)    { X "$inner<ClearButton>$(if ($el.clearButton){'true'}else{'false'})</ClearButton>" }
 	if ($null -ne $el.spinButton)     { X "$inner<SpinButton>$(if ($el.spinButton){'true'}else{'false'})</SpinButton>" }
 	if ($null -ne $el.dropListButton) { X "$inner<DropListButton>$(if ($el.dropListButton){'true'}else{'false'})</DropListButton>" }
@@ -3542,7 +3540,7 @@ function Emit-Input {
 	if ($el.editMode) { X "$inner<EditMode>$($el.editMode)</EditMode>" }
 	Emit-ColumnPics -el $el -indent $inner
 	if ($el.textEdit -eq $false) { X "$inner<TextEdit>false</TextEdit>" }
-	# InputField-специфичные скаляры (захват «как есть»: платформа эмитит явное не-дефолтное значение)
+
 	foreach ($p in @(
 		@('wrap','Wrap'), @('openButton','OpenButton'), @('listChoiceMode','ListChoiceMode'),
 		@('extendedEditMultipleValues','ExtendedEditMultipleValues'), @('chooseType','ChooseType'),
@@ -3550,18 +3548,18 @@ function Emit-Input {
 	)) {
 		if ($null -ne $el.($p[0])) { X "$inner<$($p[1])>$(if ($el.($p[0])){'true'}else{'false'})</$($p[1])>" }
 	}
-	# Ограничение доступных типов (поле на составном типе): домен типов + явный набор.
-	# availableTypes — формат типа реквизита (§type); Emit-Type сам разбирает мультитип "a | b".
+
+
 	if ($null -ne $el.typeDomainEnabled) { X "$inner<TypeDomainEnabled>$(if ($el.typeDomainEnabled){'true'}else{'false'})</TypeDomainEnabled>" }
 	if ($el.availableTypes) { Emit-Type -typeStr $el.availableTypes -indent $inner -tag 'AvailableTypes' }
-	# InputField-специфичные value-скаляры
+
 	foreach ($p in @(
 		@('choiceForm','ChoiceForm'), @('choiceHistoryOnInput','ChoiceHistoryOnInput'),
 		@('choiceFoldersAndItems','ChoiceFoldersAndItems'), @('footerDataPath','FooterDataPath')
 	)) {
 		if ($el.($p[0])) { X "$inner<$($p[1])>$(Esc-XmlText "$($el.($p[0]))")</$($p[1])>" }
 	}
-	# MinValue/MaxValue — типизированное. JSON-число → xs:decimal, строка → xs:string (тип сохранён декомпилятором).
+
 	foreach ($p in @(@('minValue','MinValue'), @('maxValue','MaxValue'))) {
 		if ($null -ne $el.($p[0])) {
 			$mvt = if ($el.($p[0]) -is [string]) { 'xs:string' } else { 'xs:decimal' }
@@ -3578,21 +3576,21 @@ function Emit-Input {
 	if ($null -ne $el.warningOnEdit) { Emit-MLText -tag "WarningOnEdit" -text $el.warningOnEdit -indent $inner }
 	if ($null -ne $el.footerText) { Emit-MLText -tag "FooterText" -text $el.footerText -indent $inner }
 
-	# Формат / формат редактирования (LocalStringType — строка или {ru,en})
+
 	if ($el.format)     { Emit-MLText -tag "Format" -text $el.format -indent $inner }
 	if ($el.editFormat) { Emit-MLText -tag "EditFormat" -text $el.editFormat -indent $inner }
 
 	Emit-ChoiceList -el $el -indent $inner
 
-	# Связи по типу / связи параметров выбора / параметры выбора
+
 	Emit-TypeLink -el $el -indent $inner
 	Emit-ChoiceParameterLinks -el $el -indent $inner
 	Emit-ChoiceParameters -el $el -indent $inner
 
-	# Оформление (цвета/шрифты/граница) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -3614,7 +3612,7 @@ function Emit-Check {
 
 	if ($el.editMode) { X "$inner<EditMode>$($el.editMode)</EditMode>" }
 	Emit-ColumnPics -el $el -indent $inner
-	# CheckBoxType: нет ключа → умный дефолт Auto; "" → подавить; значение → маппинг
+
 	if ($null -ne $el.PSObject.Properties['checkBoxType']) {
 		if ($el.checkBoxType) {
 			$cbt = switch ("$($el.checkBoxType)".ToLower()) { 'auto' {'Auto'} 'checkbox' {'CheckBox'} 'switcher' {'Switcher'} 'tumbler' {'Tumbler'} default {"$($el.checkBoxType)"} }
@@ -3627,18 +3625,18 @@ function Emit-Check {
 	Emit-Layout -el $el -indent $inner
 
 	if ($null -ne $el.warningOnEdit) { Emit-MLText -tag "WarningOnEdit" -text $el.warningOnEdit -indent $inner }
-	# FooterDataPath / FooterText — общие cell-свойства колонки (как у input/labelField)
+
 	if ($el.footerDataPath) { X "$inner<FooterDataPath>$(Esc-XmlText "$($el.footerDataPath)")</FooterDataPath>" }
 	if ($null -ne $el.footerText) { Emit-MLText -tag "FooterText" -text $el.footerText -indent $inner }
 
-	# Формат / формат редактирования (LocalStringType — строка или {ru,en})
+
 	if ($el.format)     { Emit-MLText -tag "Format" -text $el.format -indent $inner }
 	if ($el.editFormat) { Emit-MLText -tag "EditFormat" -text $el.editFormat -indent $inner }
 
-	# Оформление (цвета/шрифты/граница) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -3662,11 +3660,11 @@ function Normalize-MetaTypeRef {
 function Normalize-ChoiceValue {
 	param($value)
 
-	# Booleans
+
 	if ($value -is [bool]) {
 		return @{ XsiType = "xs:boolean"; Text = if ($value) { "true" } else { "false" } }
 	}
-	# Numbers (int / decimal / double)
+
 	if ($value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]) {
 		return @{ XsiType = "xs:decimal"; Text = "$value" }
 	}
@@ -3676,18 +3674,18 @@ function Normalize-ChoiceValue {
 		return @{ XsiType = "xs:string"; Text = "" }
 	}
 
-	# ISO datetime ("2020-01-01T00:00:00") → xs:dateTime
+
 	if ($s -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$') {
 		return @{ XsiType = "xs:dateTime"; Text = $s }
 	}
 
-	# Raw-ссылка по GUID (метаданные.значение, оба GUID): "GUID.GUID" → xr:DesignTimeRef
-	# (всегда ссылка, не строка; named-ссылки Enum.X.Y детектятся ниже).
+
+
 	if ($s -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.[0-9a-fA-F]{8}-[0-9a-fA-F-]+$') {
 		return @{ XsiType = "xr:DesignTimeRef"; Text = $s }
 	}
 
-	# Try to detect typed reference path: "<Root>.<Type>[.<Member>.<Value>]"
+
 	$parts = $s -split '\.'
 	if ($parts.Count -ge 2) {
 		$root = $parts[0]
@@ -3701,13 +3699,13 @@ function Normalize-ChoiceValue {
 
 			if ($canonRoot -eq "Enum") {
 				if ($parts.Count -eq 2) {
-					# "Enum.X" alone — not a value, treat as string
+
 				} elseif ($parts.Count -eq 3) {
-					# "Enum.X.Y" — insert .EnumValue. ("EmptyRef" — пустая ссылка, БЕЗ вставки)
+
 					if ($parts[2] -eq 'EmptyRef') { $normalized = "Enum.$typeName.EmptyRef" }
 					else { $normalized = "Enum.$typeName.EnumValue.$($parts[2])" }
 				} else {
-					# "Enum.X.<member>.Y..."  — replace member with EnumValue (handles ЗначениеПеречисления too)
+
 					$member = $parts[2]
 					if ($script:enumValueSynonyms -contains $member) {
 						$rest = $parts[3..($parts.Count-1)] -join '.'
@@ -3718,7 +3716,7 @@ function Normalize-ChoiceValue {
 					}
 				}
 			} else {
-				# Other ref roots: just translate root, keep tail as-is
+
 				if ($parts.Count -ge 3) {
 					$tail = $parts[1..($parts.Count-1)] -join '.'
 					$normalized = "$canonRoot.$tail"
@@ -3774,7 +3772,7 @@ function Emit-ChoiceList {
 	X "$indent<ChoiceList>"
 	$itemIndent = "$indent`t"
 	foreach ($item in $el.choiceList) {
-		# value (+ рус. синоним "значение")
+
 		$valRaw = $null
 		if ($item -is [hashtable] -or $item -is [System.Collections.IDictionary]) {
 			if ($item.Contains("value")) { $valRaw = $item["value"] }
@@ -3784,7 +3782,7 @@ function Emit-ChoiceList {
 			elseif ($item.PSObject.Properties["значение"]) { $valRaw = $item."значение" }
 		}
 
-		# presentation (presentation OR title синоним)
+
 		$presRaw = $null
 		$hasPres = $false
 		if ($item -is [hashtable] -or $item -is [System.Collections.IDictionary]) {
@@ -3797,8 +3795,8 @@ function Emit-ChoiceList {
 			elseif ($item.PSObject.Properties["title"]) { $presRaw = $item.title; $hasPres = $true }
 		}
 
-		# valueType: явный xsi:type значения (системное перечисление ent:*, иной не-примитив) —
-		# переопределяет авто-детект (Normalize-ChoiceValue вывела бы xs:string).
+
+
 		$vtRaw = $null
 		if ($item -is [hashtable] -or $item -is [System.Collections.IDictionary]) {
 			if ($item.Contains("valueType")) { $vtRaw = "$($item["valueType"])" }
@@ -3808,7 +3806,7 @@ function Emit-ChoiceList {
 		elseif ($vtRaw) { $norm = @{ XsiType = $vtRaw; Text = "$valRaw" } }
 		else { $norm = Normalize-ChoiceValue -value $valRaw }
 
-		# авто-вывод presentation, если не задан
+
 		if (-not $hasPres) {
 			if ($norm.XsiType -eq "xr:DesignTimeRef") {
 				$tail = ($norm.Text -split '\.')[-1]
@@ -3889,9 +3887,9 @@ function ConvertFrom-TypeLinkShorthand {
 }
 
 function Emit-ChoiceParamValue {
-	# $isArray передаётся ЯВНО из вызывающего кода: PowerShell разворачивает одноэлементный массив
-	# при биндинге параметра ($value становится скаляром), поэтому определять массив тут — ненадёжно
-	# (1-элементный список `["X"]` эмитился бы скаляром вместо FixedArray). foreach по скаляру = 1 итерация.
+
+
+
 	param($value, [string]$indent, [bool]$isArray)
 	X "$indent<Presentation/>"
 	if ($isArray) {
@@ -3918,9 +3916,9 @@ function Emit-ChoiceParameters {
 	foreach ($item in @($cp)) {
 		if ($item -is [string]) { $item = ConvertFrom-ChoiceParamShorthand $item }
 		$name = Get-ElProp $item @('name','имя')
-		# Наличие ключа value (≠ значения) + ПРЯМОЙ доступ к значению (без Get-ElProp): его return
-		# разворачивает 1-элементный массив (PS unwrap), теряя массив-ность → FixedArray не эмитится.
-		# Индексер/member-доступ массив сохраняет; if-выражение/функция-return — нет.
+
+
+
 		$hasVal = $false; $val = $null
 		if ($item -is [System.Collections.IDictionary]) {
 			if ($item.Contains('value')) { $hasVal = $true; $val = $item['value'] }
@@ -3931,8 +3929,8 @@ function Emit-ChoiceParameters {
 		}
 		$valIsArray = ($val -is [System.Array]) -or ($val -is [System.Collections.IList] -and $val -isnot [string])
 		X "$indent`t<app:item name=`"$(Esc-Xml "$name")`">"
-		# Параметр выбора без значения → <app:value xsi:nil="true"/> (платформа, 13 в корпусе);
-		# со значением (в т.ч. пустой строкой) → FormChoiceListDesTimeValue.
+
+
 		if (-not $hasVal) {
 			X "$indent`t`t<app:value xsi:nil=`"true`"/>"
 		} else {
@@ -4000,7 +3998,7 @@ function Emit-Radio {
 	if ($el.editMode) { X "$inner<EditMode>$($el.editMode)</EditMode>" }
 	Emit-TitleLocation -el $el -indent $inner -smartDefault "None"
 
-	# RadioButtonType: Auto | RadioButtons | Tumbler. Accept synonyms.
+
 	$rbtRaw = if ($el.radioButtonType) { "$($el.radioButtonType)".Trim() } else { "Auto" }
 	$rbt = switch -Regex ($rbtRaw.ToLower()) {
 		'^(auto|авто)$'                        { "Auto"; break }
@@ -4020,10 +4018,10 @@ function Emit-Radio {
 
 	if ($null -ne $el.warningOnEdit) { Emit-MLText -tag "WarningOnEdit" -text $el.warningOnEdit -indent $inner }
 
-	# Оформление (цвета/шрифты/граница) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4053,8 +4051,8 @@ function Emit-Label {
 	X "$indent<LabelDecoration name=`"$name`" id=`"$id`"$(DI-Attr $el)>"
 	$inner = "$indent`t"
 
-	# Порядок как у платформы: own-content (флаги/hyperlink/layout/оформление) ПЕРЕД Title
-	# (корпус layout-first 16970 vs 44 — заодно убирает шум атрибуции харнесса на многострочном Title).
+
+
 	Emit-CommonFlags -el $el -indent $inner
 	if ($el.hyperlink -eq $true) { X "$inner<Hyperlink>true</Hyperlink>" }
 	Emit-Layout -el $el -indent $inner
@@ -4062,7 +4060,7 @@ function Emit-Label {
 
 	Emit-DecorationTitle -el $el -name $name -indent $inner -auto
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4084,26 +4082,26 @@ function Emit-LabelField {
 
 	if ($el.titleLocation) { X "$inner<TitleLocation>$(Map-TitleLoc "$($el.titleLocation)")</TitleLocation>" }
 	if ($el.editMode) { X "$inner<EditMode>$($el.editMode)</EditMode>" }
-	# FooterDataPath — путь данных подвала колонки (общий cell-prop, как у input); после EditMode
+
 	if ($el.footerDataPath) { X "$inner<FooterDataPath>$(Esc-XmlText "$($el.footerDataPath)")</FooterDataPath>" }
-	# PasswordMode на LabelField — платформа эмитит явный false (редко); факт. значение
+
 	if ($null -ne $el.passwordMode) { X "$inner<PasswordMode>$(if ($el.passwordMode){'true'}else{'false'})</PasswordMode>" }
 	Emit-ColumnPics -el $el -indent $inner
-	# ВНИМАНИЕ: у LabelField платформенный тег именно <Hiperlink> (опечатка 1С), не <Hyperlink>.
+
 	if ($el.hyperlink -eq $true) { X "$inner<Hiperlink>true</Hiperlink>" }
 	Emit-Layout -el $el -indent $inner
 
 	if ($null -ne $el.warningOnEdit) { Emit-MLText -tag "WarningOnEdit" -text $el.warningOnEdit -indent $inner }
 	if ($null -ne $el.footerText) { Emit-MLText -tag "FooterText" -text $el.footerText -indent $inner }
 
-	# Формат / формат редактирования (LocalStringType — строка или {ru,en})
+
 	if ($el.format)     { Emit-MLText -tag "Format" -text $el.format -indent $inner }
 	if ($el.editFormat) { Emit-MLText -tag "EditFormat" -text $el.editFormat -indent $inner }
 
-	# Оформление (цвета/шрифты/граница + header/footer) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4114,8 +4112,8 @@ function Emit-LabelField {
 
 function Emit-DynListTableBlock {
 	param($el, [string]$indent)
-	# (useAlternationRowColor — общее свойство таблицы, эмитится в Emit-Table)
-	# Group A (гарант. блок, n=5079): дефолт + override
+
+
 	$ar = if ($el.autoRefresh -eq $true) { "true" } else { "false" }
 	X "$indent<AutoRefresh>$ar</AutoRefresh>"
 	$arp = if ($el.PSObject.Properties["autoRefreshPeriod"] -and $null -ne $el.autoRefreshPeriod) { $el.autoRefreshPeriod } else { 60 }
@@ -4144,7 +4142,7 @@ function Emit-DynListTableBlock {
 function Emit-Table {
 	param($el, [string]$name, [int]$id, [string]$indent)
 
-	$script:currentTableName = $name   # дефолт source для кастомных дополнений в commandBar
+	$script:currentTableName = $name
 	X "$indent<Table name=`"$name`" id=`"$id`"$(DI-Attr $el)>"
 	$inner = "$indent`t"
 
@@ -4157,7 +4155,7 @@ function Emit-Table {
 		X "$inner<Representation>$($el.representation)</Representation>"
 	}
 	if ($el.titleLocation) { X "$inner<TitleLocation>$(Map-TitleLoc "$($el.titleLocation)")</TitleLocation>" }
-	# ChangeRowSet/Order — эмитим явное значение (в т.ч. false: платформа пишет его на ValueTable)
+
 	if ($el.PSObject.Properties['changeRowSet'] -and $null -ne $el.changeRowSet) {
 		X "$inner<ChangeRowSet>$(if ($el.changeRowSet -eq $true){'true'}else{'false'})</ChangeRowSet>"
 	}
@@ -4165,10 +4163,10 @@ function Emit-Table {
 		X "$inner<ChangeRowOrder>$(if ($el.changeRowOrder -eq $true){'true'}else{'false'})</ChangeRowOrder>"
 	}
 	if ($el.autoInsertNewRow -eq $true) { X "$inner<AutoInsertNewRow>true</AutoInsertNewRow>" }
-	# RowFilter — nil-плейсхолдер (всегда пустой); ключ присутствует → эмитим
+
 	if ($el.PSObject.Properties['rowFilter']) { X "$inner<RowFilter xsi:nil=`"true`"/>" }
-	# Высота в строках таблицы (<HeightInTableRows>) — отдельное свойство от <Height> (высота элемента,
-	# эмитится generic-ом Emit-Layout ниже). Таблица может нести оба (237 в корпусе).
+
+
 	if ($el.heightInTableRows) { X "$inner<HeightInTableRows>$($el.heightInTableRows)</HeightInTableRows>" }
 	if ($el.header -eq $false) { X "$inner<Header>false</Header>" }
 	if ($el.footer -eq $true) { X "$inner<Footer>true</Footer>" }
@@ -4180,12 +4178,12 @@ function Emit-Table {
 		X "$inner<SearchStringLocation>$($el.searchStringLocation)</SearchStringLocation>"
 	}
 	if ($el.choiceMode -eq $true) { X "$inner<ChoiceMode>true</ChoiceMode>" }
-	# Скаляры таблицы (захват «как есть»). Autofill — СВОЁ свойство таблицы (≠ AutoCommandBar autofill = tableAutofill).
+
 	if ($null -ne $el.autofill) { X "$inner<Autofill>$(if ($el.autofill){'true'}else{'false'})</Autofill>" }
 	if ($el.multipleChoice -eq $true) { X "$inner<MultipleChoice>true</MultipleChoice>" }
 	if ($el.searchOnInput) { X "$inner<SearchOnInput>$($el.searchOnInput)</SearchOnInput>" }
 	if ($null -ne $el.markIncomplete) { X "$inner<AutoMarkIncomplete>$(if ($el.markIncomplete){'true'}else{'false'})</AutoMarkIncomplete>" }
-	# Высота шапки/подвала в строках (pass-through; 1С толерантна к порядку детей Table)
+
 	if ($null -ne $el.headerHeight) { X "$inner<HeaderHeight>$($el.headerHeight)</HeaderHeight>" }
 	if ($null -ne $el.footerHeight) { X "$inner<FooterHeight>$($el.footerHeight)</FooterHeight>" }
 	if ($el.useAlternationRowColor -eq $true) { X "$inner<UseAlternationRowColor>true</UseAlternationRowColor>" }
@@ -4196,26 +4194,26 @@ function Emit-Table {
 	if ($el.initialTreeView) { X "$inner<InitialTreeView>$($el.initialTreeView)</InitialTreeView>" }
 	if ($null -ne $el.enableDrag) { X "$inner<EnableDrag>$(if ($el.enableDrag){'true'}else{'false'})</EnableDrag>" }
 	if ($el.rowPictureDataPath) { X "$inner<RowPictureDataPath>$($el.rowPictureDataPath)</RowPictureDataPath>" }
-	# RowsPicture — та же конвенция, что ValuesPicture (дефолт LoadTransparent=false; abs/TransparentPixel)
+
 	Emit-PictureRef -val $el.rowsPicture -picTag 'RowsPicture' -indent $inner
-	# Использование текущей строки таблицы (pass-through; в корпусе соседствует с блоком дин-списка)
+
 	if ($el.currentRowUse) { X "$inner<CurrentRowUse>$($el.currentRowUse)</CurrentRowUse>" }
-	# Запрос обновления дин-списка (pass-through; в корпусе всегда PullFromTop)
+
 	if ($el.refreshRequest) { X "$inner<RefreshRequest>$($el.refreshRequest)</RefreshRequest>" }
-	# Блок свойств дин-список-таблицы (помечена эвристикой 11b.4)
+
 	if ($el.PSObject.Properties["_dynList"] -and $el._dynList) { Emit-DynListTableBlock -el $el -indent $inner }
 	if ($el.viewStatusLocation) { X "$inner<ViewStatusLocation>$($el.viewStatusLocation)</ViewStatusLocation>" }
 	if ($el.searchControlLocation) { X "$inner<SearchControlLocation>$($el.searchControlLocation)</SearchControlLocation>" }
 	Emit-Layout -el $el -indent $inner
 
-	# CommandSet таблицы эмитится через Emit-Layout (общий механизм поля)
 
-	# Оформление (цвета/граница таблицы) — перед компаньонами
+
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
-	# AutoCommandBar: приоритет commandBar-свойства (контент); иначе tableAutofill-shorthand; иначе пусто.
+
 	if ($null -ne $el.commandBar) {
 		Emit-CompanionPanel -tag "AutoCommandBar" -name "${name}КоманднаяПанель" -indent $inner -panel $el.commandBar
 	} elseif ($null -ne $el.tableAutofill) {
@@ -4233,7 +4231,7 @@ function Emit-Table {
 	Emit-TableAddition -typeKey 'viewStatus'    -tableName $name -indent $inner -override (Get-AdditionOverride $adds 'viewStatus')
 	Emit-TableAddition -typeKey 'searchControl' -tableName $name -indent $inner -override (Get-AdditionOverride $adds 'searchControl')
 
-	# Columns
+
 	if ($el.columns -and $el.columns.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($col in $el.columns) {
@@ -4258,21 +4256,21 @@ function Emit-Pages {
 	if ($el.pagesRepresentation) {
 		X "$inner<PagesRepresentation>$($el.pagesRepresentation)</PagesRepresentation>"
 	}
-	# Использование текущей строки (после PagesRepresentation, порядок XSD)
+
 	if ($el.currentRowUse) { X "$inner<CurrentRowUse>$($el.currentRowUse)</CurrentRowUse>" }
 
 	Emit-CommonFlags -el $el -indent $inner
 	Emit-Layout -el $el -indent $inner
 
-	# Оформление (цвета/шрифты/граница) заголовка группы страниц — TitleFont/TitleTextColor/… (как у Page)
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companion
+
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
 	Emit-Events -el $el -elementName $name -indent $inner -typeKey "pages"
 
-	# Children (pages)
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -4293,38 +4291,38 @@ function Emit-Page {
 	Emit-Title -el $el -name $name -indent $inner -auto
 	Emit-CommonFlags -el $el -indent $inner
 
-	# Картинка страницы (иконка вкладки): после Title/флагов, перед Group (порядок XSD).
-	# Конвенция как у ValuesPicture (дефолт LoadTransparent=false): скаляр-Ref/'abs:X' или объект.
+
+
 	Emit-PictureRef -val $el.picture -picTag 'Picture' -indent $inner
 
 	if ($el.group) {
-		# Доступные значения страницы/обычной группы: Vertical / HorizontalIfPossible / AlwaysHorizontal
-		# (InCell — только у columnGroup). Horizontal и старое alwaysVertical (→ Vertical) — прощающий ввод.
+
+
 		$orientation = switch ("$($el.group)") {
 			"horizontal"          { "Horizontal" }
 			"vertical"            { "Vertical" }
 			"alwaysHorizontal"    { "AlwaysHorizontal" }
-			"alwaysVertical"      { "Vertical" }   # старое написание; у страницы такого значения нет
+			"alwaysVertical"      { "Vertical" }
 			"horizontalIfPossible" { "HorizontalIfPossible" }
 			default               { $null }
 		}
 		if ($orientation) { X "$inner<Group>$orientation</Group>" }
 		else { Warn-Unrecognized 'page group orientation' $el.group @('vertical','horizontalIfPossible','alwaysHorizontal') $name }
 	}
-	# ShowTitle=true — умолчание платформы (в корпусе только false): пишем лишь false
+
 	if ($null -ne $el.showTitle -and -not $el.showTitle) { X "$inner<ShowTitle>false</ShowTitle>" }
-	# Формат значения пути к данным заголовка (<Format>; парный к titleDataPath страницы)
+
 	if ($el.format)     { Emit-MLText -tag "Format" -text $el.format -indent $inner }
 	if ($el.editFormat) { Emit-MLText -tag "EditFormat" -text $el.editFormat -indent $inner }
 	Emit-Layout -el $el -indent $inner
 
-	# Оформление страницы (BackColor / TitleTextColor / TitleFont) — после ShowTitle, перед компаньоном
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companion
+
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
-	# Children
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -4341,18 +4339,18 @@ function Emit-Button {
 
 	X "$indent<Button name=`"$name`" id=`"$id`"$(DI-Attr $el)>"
 	$inner = "$indent`t"
-	# (общие свойства — через Emit-Layout ниже; отдельный вызов был бы двойной эмиссией)
 
-	# Type — context-aware:
-	# Inside command bar (cmdBar/autoCmdBar/popup) only CommandBarButton/CommandBarHyperlink are valid.
-	# UsualButton/Hyperlink would be silently ignored by 1C.
+
+
+
+
 	$btnType = $null
 	if ($el.type) {
 		$rawType = "$($el.type)"
 		if ($inCmdBar) {
-			# Be forgiving: any "ordinary button" hint resolves to CommandBarButton,
-			# any "hyperlink" hint resolves to CommandBarHyperlink. The model can pass
-			# either DSL ("usual"/"hyperlink") or XML names — all map to the right kind.
+
+
+
 			switch ($rawType) {
 				"usual"                { $btnType = "CommandBarButton" }
 				"UsualButton"          { $btnType = "CommandBarButton" }
@@ -4364,7 +4362,7 @@ function Emit-Button {
 				default                { $btnType = $rawType }
 			}
 		} else {
-			# Symmetric: any "ordinary button" hint → UsualButton, any "hyperlink" → Hyperlink.
+
 			switch ($rawType) {
 				"usual"                { $btnType = "UsualButton" }
 				"UsualButton"          { $btnType = "UsualButton" }
@@ -4383,11 +4381,11 @@ function Emit-Button {
 		X "$inner<Type>$btnType</Type>"
 	}
 
-	# CommandName
+
 	if ($el.command) {
 		X "$inner<CommandName>Form.Command.$($el.command)</CommandName>"
 	}
-	# commandName — глобальная команда «как есть» (CommonCommand.X, Catalog.X.Command.Y …), без обёртки Form.
+
 	if ($el.commandName -and -not $el.command) {
 		X "$inner<CommandName>$($el.commandName)</CommandName>"
 	}
@@ -4399,8 +4397,8 @@ function Emit-Button {
 			X "$inner<CommandName>Form.StandardCommand.$sc</CommandName>"
 		}
 	}
-	# Parameter команды (после CommandName): строка → xr:MDObjectRef (объект метаданных);
-	# объект {type} → v8:TypeDescription (грамматика типа). Forgiving-синоним 'параметр'.
+
+
 	$btnParam = if ($null -ne $el.PSObject.Properties['parameter']) { $el.parameter } elseif ($null -ne $el.PSObject.Properties['параметр']) { $el.параметр } else { $null }
 	if ($null -ne $btnParam) {
 		if (($btnParam -is [System.Management.Automation.PSCustomObject] -or $btnParam -is [hashtable]) -and $btnParam.type) {
@@ -4409,7 +4407,7 @@ function Emit-Button {
 			X "$inner<Parameter xsi:type=`"xr:MDObjectRef`">$(Esc-XmlText "$btnParam")</Parameter>"
 		}
 	}
-	# DataPath — привязка команды кнопки к контексту (Объект.Ref, Items.X.CurrentData.Поле)
+
 	if ($el.path) { X "$inner<DataPath>$($el.path)</DataPath>" }
 
 	$btnAuto = -not ($el.command -or $el.commandName -or $el.stdCommand)
@@ -4417,11 +4415,11 @@ function Emit-Button {
 	Emit-CommonFlags -el $el -indent $inner
 
 	if ($el.defaultButton -eq $true) { X "$inner<DefaultButton>true</DefaultButton>" }
-	# Check (пометка toggle-кнопки командной панели) — платформа эмитит только true.
-	# Ключ 'checked' (не 'check': 'check' — тип-ключ CheckBoxField, был бы конфликт диспетчера типов)
+
+
 	if ($el.checked -eq $true) { X "$inner<Check>true</Check>" }
 
-	# Picture
+
 	Emit-CommandPicture -pic $el.picture -elemLt $el.loadTransparent -indent $inner
 
 	if ($el.representation) {
@@ -4433,10 +4431,10 @@ function Emit-Button {
 	}
 	Emit-Layout -el $el -indent $inner
 
-	# Оформление (цвета/шрифт/граница) — перед компаньоном (профиль кнопки)
+
 	Emit-Appearance -el $el -indent $inner -profile 'button'
 
-	# Companion
+
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
 	Emit-Events -el $el -elementName $name -indent $inner -typeKey "button"
@@ -4451,12 +4449,12 @@ function Emit-PictureDecoration {
 	$inner = "$indent`t"
 
 	Emit-DecorationTitle -el $el -name $name -indent $inner
-	# Текст при невыбранной картинке (NonselectedPictureText) — после Title (порядок корпуса)
+
 	if ($null -ne $el.nonselectedPictureText) { Emit-MLText -tag "NonselectedPictureText" -text $el.nonselectedPictureText -indent $inner }
 	Emit-CommonFlags -el $el -indent $inner
 
-	# Источник картинки — ТОЛЬКО $el.src (у PictureDecoration ключ 'picture' = тип/имя элемента, не источник).
-	# Префикс "abs:" → встроенная картинка <xr:Abs>; иначе именованная/стилевая <xr:Ref>.
+
+
 	if ($el.src) {
 		$srcStr = "$($el.src)"
 		$lt = if ($el.loadTransparent -eq $true) { "true" } else { "false" }
@@ -4470,13 +4468,13 @@ function Emit-PictureDecoration {
 
 	if ($el.hyperlink -eq $true) { X "$inner<Hyperlink>true</Hyperlink>" }
 	Emit-Layout -el $el -indent $inner
-	# EnableDrag — фактическое значение (декорация-картинка перетаскиваема; декомпилятор ловит generic-ом)
+
 	if ($null -ne $el.enableDrag) { X "$inner<EnableDrag>$(if ($el.enableDrag){'true'}else{'false'})</EnableDrag>" }
 
-	# Оформление (цвета/шрифт/граница) — профиль декорации (1С толерантна к порядку appearance)
+
 	Emit-Appearance -el $el -indent $inner -profile 'decoration'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4502,23 +4500,23 @@ function Emit-PictureField {
 	if ($el.hyperlink -eq $true) { X "$inner<Hyperlink>true</Hyperlink>" }
 
 	Emit-Layout -el $el -indent $inner
-	# EnableDrag — фактическое значение (поле картинки перетаскиваемо; декомпилятор ловит generic-ом)
+
 	if ($null -ne $el.enableDrag) { X "$inner<EnableDrag>$(if ($el.enableDrag){'true'}else{'false'})</EnableDrag>" }
 
-	# FooterDataPath / FooterText — общие cell-свойства колонки (как у input/labelField)
+
 	if ($el.footerDataPath) { X "$inner<FooterDataPath>$(Esc-XmlText "$($el.footerDataPath)")</FooterDataPath>" }
 	if ($null -ne $el.footerText) { Emit-MLText -tag "FooterText" -text $el.footerText -indent $inner }
 
-	# ValuesPicture — picture (collection) used to render the field's value.
-	# Required for a Boolean-bound PictureField to actually show an icon.
-	# Скаляр (Ref) или объект {src, loadTransparent}; LoadTransparent эмитится всегда.
+
+
+
 	Emit-PictureRef -val $el.valuesPicture -picTag 'ValuesPicture' -indent $inner
 	if ($null -ne $el.nonselectedPictureText) { Emit-MLText -tag "NonselectedPictureText" -text $el.nonselectedPictureText -indent $inner }
 
-	# Оформление (цвета/шрифты/граница) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4545,17 +4543,17 @@ function Emit-Calendar {
 
 	Emit-Layout -el $el -indent $inner
 
-	# Календарно-специфичные свойства (порядок схемы: после layout, до companions)
+
 	if ($el.selectionMode) { X "$inner<SelectionMode>$($el.selectionMode)</SelectionMode>" }
 	if ($null -ne $el.showCurrentDate) { $v = if ($el.showCurrentDate) { "true" } else { "false" }; X "$inner<ShowCurrentDate>$v</ShowCurrentDate>" }
 	if ($null -ne $el.widthInMonths) { X "$inner<WidthInMonths>$($el.widthInMonths)</WidthInMonths>" }
 	if ($null -ne $el.heightInMonths) { X "$inner<HeightInMonths>$($el.heightInMonths)</HeightInMonths>" }
 	if ($null -ne $el.showMonthsPanel) { $v = if ($el.showMonthsPanel) { "true" } else { "false" }; X "$inner<ShowMonthsPanel>$v</ShowMonthsPanel>" }
 
-	# Оформление (цвета/шрифты/граница) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4578,18 +4576,18 @@ function Emit-SimpleField {
 
 	Emit-Layout -el $el -indent $inner
 
-	# EnableDrag — фактическое значение (SpreadSheet; платформа эмитит явный false). enableStartDrag — через Emit-Layout.
+
 	if ($null -ne $el.enableDrag) { X "$inner<EnableDrag>$(if ($el.enableDrag){'true'}else{'false'})</EnableDrag>" }
 
-	# Датчики (ProgressBar/TrackBar) — числовые скаляры (без xsi:type)
+
 	foreach ($p in @(@('minValue','MinValue'), @('maxValue','MaxValue'), @('largeStep','LargeStep'), @('markingStep','MarkingStep'), @('step','Step'))) {
 		if ($null -ne $el.($p[0])) { X "$inner<$($p[1])>$($el.($p[0]))</$($p[1])>" }
 	}
 
-	# Оформление (цвета/шрифты/граница) — перед компаньонами
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
-	# Companions
+
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
@@ -4610,7 +4608,7 @@ function Emit-GanttChart {
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 	Emit-CompanionPanel -tag "ContextMenu" -name "${name}КонтекстноеМеню" -indent $inner -panel $el.contextMenu
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
-	# Вложенная таблица диаграммы Ганта (стандартный Table — переиспользуем Emit-Element)
+
 	if ($el.ganttTable) { Emit-Element -el $el.ganttTable -indent $inner }
 	Emit-Events -el $el -elementName $name -indent $inner -typeKey "ganttChart"
 	X "$indent</GanttChartField>"
@@ -4628,8 +4626,8 @@ function Emit-CommandBar {
 
 	if ($el.autofill -eq $true) { X "$inner<Autofill>true</Autofill>" }
 
-	# CommandBar хранит HorizontalLocation фактически (включая Auto — декомпилятор ловит только при наличии);
-	# ≠ дополнениям, где Auto = умолчание-скип (Get-HLocation).
+
+
 	if ($el.horizontalLocation) {
 		$hlv = switch ("$($el.horizontalLocation)".ToLower()) { 'auto' {'Auto'} 'left' {'Left'} 'right' {'Right'} 'center' {'Center'} default {"$($el.horizontalLocation)"} }
 		X "$inner<HorizontalLocation>$hlv</HorizontalLocation>"
@@ -4638,7 +4636,7 @@ function Emit-CommandBar {
 	Emit-Layout -el $el -indent $inner
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
-	# Children
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -4667,10 +4665,10 @@ function Emit-ButtonGroup {
 	Emit-CommonFlags -el $el -indent $inner
 	Emit-Layout -el $el -indent $inner
 
-	# Companion: ExtendedTooltip
+
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
-	# Children (кнопки в контексте командной панели)
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -4691,7 +4689,7 @@ function Emit-Popup {
 	Emit-Title -el $el -name $name -indent $inner -auto
 	Emit-CommonFlags -el $el -indent $inner
 
-	# Источник команд попапа (после Title/ToolTip, перед компаньоном) — как у ButtonGroup/CommandBar
+
 	if ($el.commandSource) { X "$inner<CommandSource>$($el.commandSource)</CommandSource>" }
 
 	Emit-CommandPicture -pic $el.picture -elemLt $el.loadTransparent -indent $inner
@@ -4701,12 +4699,12 @@ function Emit-Popup {
 	}
 	Emit-Layout -el $el -indent $inner
 
-	# Оформление попапа (TitleTextColor / TitleFont) — перед компаньоном
+
 	Emit-Appearance -el $el -indent $inner -profile 'field'
 
 	Emit-Companion -tag "ExtendedTooltip" -name "${name}РасширеннаяПодсказка" -indent $inner -content $el.extendedTooltip
 
-	# Children
+
 	if ($el.children -and $el.children.Count -gt 0) {
 		X "$inner<ChildItems>"
 		foreach ($child in $el.children) {
@@ -4724,8 +4722,8 @@ function Emit-FunctionalOptions {
 	X "$indent<FunctionalOptions>"
 	foreach ($opt in @($fo)) {
 		$v = "$opt"
-		if ($v -match '^[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}$') { }          # GUID — как есть
-		elseif ($v -match '^FunctionalOption\.') { }                     # уже с префиксом
+		if ($v -match '^[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}$') { }
+		elseif ($v -match '^FunctionalOption\.') { }
 		else { $v = "FunctionalOption.$v" }
 		X "$indent`t<Item>$v</Item>"
 	}
@@ -4738,11 +4736,11 @@ function Emit-AttrColumn {
 	X "$indent<Column name=`"$($col.name)`" id=`"$colId`">"
 	if ($col.title) { Emit-MLText -tag "Title" -text $col.title -indent "$indent`t" }
 	Emit-Type -typeStr "$($col.type)" -indent "$indent`t"
-	# Проверка заполнения колонки → <FillCheck> (как у реквизита; bool true→ShowError / строка verbatim)
+
 	$cfcRaw = if ($null -ne $col.PSObject.Properties['fillCheck']) { $col.fillCheck } elseif ($null -ne $col.PSObject.Properties['fillChecking']) { $col.fillChecking } else { $null }
 	if ($null -ne $cfcRaw) { $cfcv = if ($cfcRaw -is [bool]) { if ($cfcRaw) { 'ShowError' } else { $null } } else { "$cfcRaw" }; if ($cfcv) { X "$indent`t<FillCheck>$cfcv</FillCheck>" } }
 	Emit-FunctionalOptions -fo $col.functionalOptions -indent "$indent`t"
-	# Ролевой доступ колонки (View/Edit) — xr-флаг, как у самого реквизита
+
 	if ($null -ne $col.view) { Emit-XrFlag -tag 'View' -val $col.view -indent "$indent`t" }
 	if ($null -ne $col.edit) { Emit-XrFlag -tag 'Edit' -val $col.edit -indent "$indent`t" }
 	X "$indent</Column>"
@@ -4790,7 +4788,7 @@ function Parse-DLParamShorthand {
 	if ($s -match '@valueList') { $result.valueListAllowed = $true; $s = $s -replace '\s*@valueList', '' }
 	if ($s -match '@hidden')    { $result.hidden = $true; $s = $s -replace '\s*@hidden', '' }
 	if ($s -match '\[([^\]]*)\]') { $result.title = $Matches[1].Trim(); $s = ($s -replace '\s*\[[^\]]*\]\s*', ' ').Trim() }
-	# Тип может быть СОСТАВНЫМ (A | B | C — с пробелами); значение — после '=' (тип '=' не содержит).
+
 	if ($s -match '^([^:]+):\s*([^=]+?)(\s*=\s*(.*))?$') {
 		$result.name = $Matches[1].Trim()
 		$typeRaw = $Matches[2].Trim()
@@ -4821,8 +4819,8 @@ function Test-DLEmptyValue {
 function Emit-DLValue {
 	param([string]$type, $val, [string]$indent, [bool]$valueListAllowed = $false)
 	if (Test-DLEmptyValue $val) {
-		# Дин-список: пустое значение платформа ВСЕГДА пишет как xsi:nil, даже при известном
-		# типе (в отличие от типизированного пустого в параметрах отчёта СКД).
+
+
 		if ($valueListAllowed) { return }
 		X "$indent<dcssch:value xsi:nil=`"true`"/>"
 		return
@@ -4831,7 +4829,7 @@ function Emit-DLValue {
 	if ($type -match '^(date|dateTime|time)') { X "$indent<dcssch:value xsi:type=`"xs:dateTime`">$(Esc-XmlText $valStr)</dcssch:value>" }
 	elseif ($type -eq "boolean") { X "$indent<dcssch:value xsi:type=`"xs:boolean`">$(Esc-XmlText $valStr)</dcssch:value>" }
 	elseif ($type -eq 'v8:Type') { $nsAttr = Get-ValueTypeNsAttr -valueType 'v8:Type' -value $valStr; X "$indent<dcssch:value$nsAttr xsi:type=`"v8:Type`">$(Esc-XmlText $valStr)</dcssch:value>" }
-	elseif ($type -match '^ent:') { X "$indent<dcssch:value xsi:type=`"$type`">$(Esc-XmlText $valStr)</dcssch:value>" }   # системное перечисление (ent:X) — value несёт тот же xsi:type
+	elseif ($type -match '^ent:') { X "$indent<dcssch:value xsi:type=`"$type`">$(Esc-XmlText $valStr)</dcssch:value>" }
 	elseif ($type -match '^decimal') { X "$indent<dcssch:value xsi:type=`"xs:decimal`">$(Esc-XmlText $valStr)</dcssch:value>" }
 	elseif ($type -match '^string') { X "$indent<dcssch:value xsi:type=`"xs:string`">$(Esc-XmlText $valStr)</dcssch:value>" }
 	elseif ($type -match '^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|BusinessProcessRef|TaskRef|ExchangePlanRef)\.') { X "$indent<dcssch:value xsi:type=`"dcscor:DesignTimeValue`">$(Esc-XmlText $valStr)</dcssch:value>" }
@@ -4905,7 +4903,7 @@ function Emit-DLInputParameters {
 				X "$indent`t`t</dcscor:value>"
 			}
 		} elseif (Has-DLProp $item 'typeLink') {
-			# Связь по типу (dcscor:TypeLink) — field + linkItem (структурное значение параметра).
+
 			$tl = $item.typeLink
 			X "$indent`t`t<dcscor:value xsi:type=`"dcscor:TypeLink`">"
 			$tlf = Get-Prop $tl 'field'; if ($null -ne $tlf) { X "$indent`t`t`t<dcscor:field>$(Esc-XmlText "$tlf")</dcscor:field>" }
@@ -4994,7 +4992,7 @@ function Emit-DataParameters {
 		X "$indent`t`t<dcscor:parameter>$(Esc-XmlText "$($dp.parameter)")</dcscor:parameter>"
 		$dpValIsArr = ($dp.value -is [array]) -or ($dp.value -is [System.Collections.IList] -and $dp.value -isnot [string])
 		if ($dpValIsArr) {
-			# Список значений параметра (valueListAllowed) — отдельный <dcscor:value> на каждое.
+
 			$avtype = "$($dp.valueType)"
 			foreach ($v in @($dp.value)) {
 				$vStr = if ($v -is [bool]) { "$v".ToLower() } else { "$v" }
@@ -5005,11 +5003,11 @@ function Emit-DataParameters {
 		} elseif ($dp.nilValue -eq $true) {
 			X "$indent`t`t<dcscor:value xsi:nil=`"true`"/>"
 		} elseif ((Test-EmptyValue $dp.value) -and $dp.valueType) {
-			# Явный типизированный пустой (xs:string-плейсхолдер и т.п.)
+
 			Emit-EmptyValue -type "$($dp.valueType)" -indent "$indent`t`t" -tagPrefix "dcscor:" -valueListAllowed $false
 		} elseif (Test-EmptyValue $dp.value) {
-			# Нет значения и нет valueType → НЕ эмитим value-узел (form дин-список: use=false плейсхолдер).
-			# (В отличие от skd-settings, где значение всегда присутствует.)
+
+
 		} elseif ($null -ne $dp.value) {
 			$vtype = "$($dp.valueType)"
 			if (($dp.value -is [PSCustomObject] -or $dp.value -is [hashtable] -or $dp.value -is [System.Collections.IDictionary]) -and ($dp.value.variant)) {
@@ -5066,56 +5064,56 @@ function Emit-DLParameter {
 	X "$indent<Parameter>"
 	$ci = "$indent`t"
 	X "$ci<dcssch:name>$(Esc-XmlText $parsed.name)</dcssch:name>"
-	# Title: явный override (shorthand [..] / объект title/presentation) или авто из имени.
+
 	$title = $null
 	if ($parsed.title) { $title = $parsed.title }
 	elseif ($p -isnot [string] -and (Has-DLProp $p 'title') -and $p.title) { $title = $p.title }
 	elseif ($p -isnot [string] -and (Has-DLProp $p 'presentation') -and $p.presentation) { $title = $p.presentation }
 	if ($null -eq $title -or ($title -is [string] -and $title -eq '')) { $title = Title-FromName -name $parsed.name }
 	Emit-DLMLText -tag "dcssch:title" -text $title -indent $ci
-	# valueType
+
 	if ($parsed.type) { Emit-DLValueType -typeStr $parsed.type -indent $ci }
-	# value (дефолт nil; при valueListAllowed пустое — опускаем)
+
 	$vla = [bool]$parsed.valueListAllowed
 	$valIsArray = ($parsed.value -is [array]) -or ($parsed.value -is [System.Collections.IList] -and $parsed.value -isnot [string])
 	if ($valIsArray) {
 		foreach ($v in @($parsed.value)) { Emit-DLValue -type $parsed.type -val $v -indent $ci -valueListAllowed $false }
 	} elseif ($parsed.valueExplicit -and ($null -ne $parsed.value) -and ("$($parsed.value)" -eq '') -and (("$($parsed.type)" -eq '') -or ("$($parsed.type)" -match '^string'))) {
-		# Явный пустой СТРОКОВЫЙ параметр (value:"" от декомпилятора) → типизированный пустой
-		# <dcssch:value xsi:type="xs:string"/>, НЕ nil. Решается ФОРМОЙ value (""→typed-empty,
-		# null/отсутствие→nil), независимо от valueListAllowed; декомпилятор различает ""/null
-		# (Convert-TypedValue пустого xs:string → "", nil → value опущен/null). Корпус: 26 xs:string.
+
+
+
+
 		X "$ci<dcssch:value xsi:type=`"xs:string`"/>"
 	} elseif ($vla -and (Test-DLEmptyValue $parsed.value) -and $parsed.valueExplicit) {
-		# valueListAllowed + явный пустой (value:null от декомпилятора) → платформа здесь пишет nil
+
 		X "$ci<dcssch:value xsi:nil=`"true`"/>"
 	} else {
 		Emit-DLValue -type $parsed.type -val $parsed.value -indent $ci -valueListAllowed $vla
 	}
-	# useRestriction — ВСЕГДА; дефолт true; false только при явном useRestriction:false.
+
 	$ur = $true
 	if ($p -isnot [string] -and (Has-DLProp $p 'useRestriction')) { $ur = [bool]$p.useRestriction }
 	X "$ci<dcssch:useRestriction>$(if ($ur) { 'true' } else { 'false' })</dcssch:useRestriction>"
-	# expression
+
 	$expr = $null
 	if ($p -isnot [string] -and (Has-DLProp $p 'expression') -and $p.expression) { $expr = "$($p.expression)" }
 	if ($expr) { X "$ci<dcssch:expression>$(Esc-XmlText $expr)</dcssch:expression>" }
-	# availableValues
+
 	if ($p -isnot [string] -and (Has-DLProp $p 'availableValues') -and $p.availableValues) {
 		foreach ($av in @($p.availableValues)) { Emit-DLAvailableValue -av $av -type $parsed.type -indent $ci }
 	}
-	# valueListAllowed
+
 	if ($vla) { X "$ci<dcssch:valueListAllowed>true</dcssch:valueListAllowed>" }
-	# availableAsField=false (hidden или явный)
+
 	$aaf = $null
 	if ($parsed.hidden -eq $true) { $aaf = $false }
 	if ($p -isnot [string] -and (Has-DLProp $p 'availableAsField')) { $aaf = [bool]$p.availableAsField }
 	if ($aaf -eq $false) { X "$ci<dcssch:availableAsField>false</dcssch:availableAsField>" }
-	# inputParameters
+
 	if ($p -isnot [string] -and (Has-DLProp $p 'inputParameters') -and $p.inputParameters) { Emit-DLInputParameters -ip $p.inputParameters -indent $ci }
-	# denyIncompleteValues
+
 	if ($p -isnot [string] -and (Has-DLProp $p 'denyIncompleteValues') -and $p.denyIncompleteValues -eq $true) { X "$ci<dcssch:denyIncompleteValues>true</dcssch:denyIncompleteValues>" }
-	# use
+
 	$useVal = $null
 	if ($p -isnot [string] -and (Has-DLProp $p 'use') -and $p.use) { $useVal = "$($p.use)" }
 	if ($useVal) { X "$ci<dcssch:use>$(Esc-XmlText $useVal)</dcssch:use>" }
@@ -5149,10 +5147,10 @@ function Emit-Attributes {
 	param($attrs, [string]$indent, $conditionalAppearance = $null)
 
 	$hasCA = $conditionalAppearance -and @($conditionalAppearance).Count -gt 0
-	# Платформа ВСЕГДА эмитит <Attributes> (100% корпуса; 162 формы — пустой <Attributes/>).
+
 	if ((-not $attrs -or $attrs.Count -eq 0) -and -not $hasCA) { X "$indent<Attributes/>"; return }
 	if (-not $attrs -or $attrs.Count -eq 0) {
-		# Нет реквизитов, но есть условное оформление (последний child <Attributes>)
+
 		X "$indent<Attributes>"
 		Emit-ConditionalAppearance -items $conditionalAppearance -indent "$indent`t" -wrapTag 'ConditionalAppearance'
 		X "$indent</Attributes>"
@@ -5169,8 +5167,8 @@ function Emit-Attributes {
 		X "$indent`t<Attribute name=`"$attrName`" id=`"$attrId`">"
 		$inner = "$indent`t`t"
 
-		# Title атрибута (зеркало Emit-Title): нет ключа → авто-вывод из имени (кроме main);
-		# title "" → подавить; непустой → эмитить как есть.
+
+
 		$hasTitleKey = $null -ne $attr.PSObject.Properties['title']
 		if ($hasTitleKey) {
 			if ($attr.title) { Emit-MLText -tag "Title" -text $attr.title -indent $inner }
@@ -5178,15 +5176,15 @@ function Emit-Attributes {
 			Emit-MLText -tag "Title" -text (Title-FromName -name $attrName) -indent $inner
 		}
 
-		# Type
+
 		if ($attr.type) {
 			Emit-Type -typeStr "$($attr.type)" -indent $inner
 		} else {
 			X "$inner<Type/>"
 		}
-		# valueType: уточнение типа значений ValueList → <Settings xsi:type="v8:TypeDescription">
-		# (та же грамматика типа, что и Type, включая составной "A | B"). Forgiving-синонимы.
-		# Три состояния: нет ключа → нет Settings; "" → пустой <Settings…/>; тип → с типом.
+
+
+
 		$vtSpec = $null; $hasVt = $false
 		foreach ($k in @('valueType','typeDescription','описаниеТипов','типЗначений')) {
 			if ($attr.PSObject.Properties[$k]) { $vtSpec = $attr.$k; $hasVt = $true; break }
@@ -5194,13 +5192,13 @@ function Emit-Attributes {
 		if ($hasVt) {
 			Emit-Type -typeStr "$vtSpec" -indent $inner -tag "Settings" -tagAttrs ' xsi:type="v8:TypeDescription"'
 		}
-		# Planner design-time <Settings xsi:type="pl:Planner"> (встроенный конфиг планировщика).
-		# Идёт сразу после <Type> (как valueType/DynamicList Settings — взаимоисключающи).
+
+
 		if ($attr.PSObject.Properties['planner'] -and $null -ne $attr.planner) {
 			Emit-PlannerSettings -pl $attr.planner -ind $inner
 		}
-		# Chart/GanttChart design-time <Settings xsi:type="d4p1:Chart"/"d4p1:GanttChart">.
-		# Тип Settings выводится из типа реквизита (d5p1:GanttChart → d4p1:GanttChart).
+
+
 		if ($attr.PSObject.Properties['chart'] -and $null -ne $attr.chart) {
 			$ctype = if ("$($attr.type)" -match 'GanttChart') { 'd4p1:GanttChart' } else { 'd4p1:Chart' }
 			Emit-ChartSettings -chart $attr.chart -ind $inner -ctype $ctype
@@ -5209,21 +5207,21 @@ function Emit-Attributes {
 		if ($attr.main -eq $true) {
 			X "$inner<MainAttribute>true</MainAttribute>"
 		}
-		# Доступ по ролям: просмотр/редактирование (порядок схемы: View → Edit, после MainAttribute)
+
 		if ($null -ne $attr.view) { Emit-XrFlag -tag 'View' -val $attr.view -indent $inner }
 		if ($null -ne $attr.edit) { Emit-XrFlag -tag 'Edit' -val $attr.edit -indent $inner }
 		$mainSaved = $false
 		if ($attr.main -eq $true -and $attr.type) {
 			$mainSaved = ("$($attr.type)") -match '^(CatalogObject|DocumentObject|ChartOfAccountsObject|ChartOfCalculationTypesObject|ChartOfCharacteristicTypesObject|ExchangePlanObject|BusinessProcessObject|TaskObject)\.' -or ("$($attr.type)") -match 'RecordManager\.'
 		}
-		# Явный ключ savedData побеждает (в т.ч. false → суппресс авто-вывода $mainSaved); нет ключа → авто.
+
 		$emitSaved = if ($null -ne $attr.PSObject.Properties['savedData']) { $attr.savedData -eq $true } else { $mainSaved }
 		if ($emitSaved) {
 			X "$inner<SavedData>true</SavedData>"
 		}
-		# Save: сохранение значения реквизита в пользовательских настройках. true → <Field>имя</Field>;
-		# строка/массив → под-поля с авто-префиксом "имя." (путь с точкой / UUID / =имя — как есть).
-		# Нет ключа или false → не эмитим.
+
+
+
 		if ($null -ne $attr.PSObject.Properties['save'] -and $null -ne $attr.save) {
 			$saveFields = New-Object System.Collections.ArrayList
 			if ($attr.save -is [bool]) {
@@ -5242,29 +5240,29 @@ function Emit-Attributes {
 				X "$inner</Save>"
 			}
 		}
-		# Проверка заполнения реквизита → <FillCheck> (реальный тег; <FillChecking> в схеме нет).
-		# bool true → ShowError (единственное значение в корпусе); строка → verbatim. Синоним fillChecking.
+
+
 		$fcRaw = if ($null -ne $attr.PSObject.Properties['fillCheck']) { $attr.fillCheck } elseif ($null -ne $attr.PSObject.Properties['fillChecking']) { $attr.fillChecking } else { $null }
 		if ($fcRaw) {
 			$fcv = if ($fcRaw -is [bool]) { 'ShowError' } else { "$fcRaw" }
 			X "$inner<FillCheck>$fcv</FillCheck>"
 		}
 
-		# UseAlways: поля, всегда читаемые (дин-список/таблица). Две формы DSL сливаются:
-		#  attr.useAlways[] (короткие имена) + columns с useAlways:true → <Field>ИмяРеквизита.Поле</Field>.
+
+
 		$uaFields = New-Object System.Collections.ArrayList
 		if ($attr.useAlways) {
 			foreach ($e in @($attr.useAlways)) {
 				$fld = "$e"
-				# Префикс "ИмяРеквизита." добавляем к коротким именам. Поля дин-списка с маркером "~"
-				# (query-поля, ~13% корпуса) — префикс ставится ПОСЛЕ "~": ~Остановлен → ~Список.Остановлен.
-				# Полная форма (~Список.Остановлен / Список.Остановлен) — verbatim (forgiving ввод).
+
+
+
 				if ($fld.StartsWith('~')) {
 					$bare = $fld.Substring(1)
 					if ($bare -notmatch "^$([regex]::Escape($attrName))\.") { $bare = "$attrName.$bare" }
 					$fld = "~$bare"
 				} elseif ($fld -notmatch "^$([regex]::Escape($attrName))\." -and $fld -notmatch '^\d+/\d+') {
-					# UUID-ссылка (1/0:GUID) — НЕ префиксуем (платформа хранит её без "имя.")
+
 					$fld = "$attrName.$fld"
 				}
 				if (-not $uaFields.Contains($fld)) { [void]$uaFields.Add($fld) }
@@ -5286,15 +5284,15 @@ function Emit-Attributes {
 
 		Emit-FunctionalOptions -fo $attr.functionalOptions -indent $inner
 
-		# Columns: прямые <Column> (ValueTable/Tree) + <AdditionalColumns table="X"> (доп. колонки
-		# табличных частей объекта). Порядок схемы: прямые сначала, затем AdditionalColumns-группы.
-		# Для дин-списка (есть settings) прямые колонки НЕ эмитим (служат лишь для UseAlways).
+
+
+
 		$hasDirectCols = $attr.columns -and $attr.columns.Count -gt 0 -and -not $attr.settings
 		$hasAddCols = $attr.additionalColumns -and @($attr.additionalColumns).Count -gt 0
 		if ($hasDirectCols -or $hasAddCols) {
 			X "$inner<Columns>"
 			if ($hasDirectCols) {
-				$seenCols = @{}  # колонки уникальны в пределах своего реквизита
+				$seenCols = @{}
 				foreach ($col in $attr.columns) {
 					Assert-UniqueName -name "$($col.name)" -seen $seenCols -kind "column of '$attrName'"
 					Emit-AttrColumn -col $col -indent "$inner`t"
@@ -5302,22 +5300,22 @@ function Emit-Attributes {
 			}
 			if ($hasAddCols) {
 				foreach ($ac in @($attr.additionalColumns)) {
-					# Пустой список колонок задаётся ЯВНО (`"columns": []`) — это законная форма,
-					# платформа так пишет таблицу, у которой доп. колонок нет. А вот отсутствие ключа
-					# — недосказанность автора: «доп. колонки есть», а какие, не указано. Раньше на
-					# этом PS падал с «Не удается индексировать в массив NULL» (@($null).Count = 1).
+
+
+
+
 					if ($null -eq $ac.PSObject.Properties['columns'] -or $null -eq $ac.columns) {
 						Write-Error "additionalColumns group for table '$($ac.table)': key 'columns' is missing — list the columns, or pass an empty array for a table without extra columns"
 						exit 1
 					}
 					$acCols = @($ac.columns)
 					if ($acCols.Count -eq 0) {
-						# Явно пустая группа → self-closing (как платформа)
+
 						X "$inner`t<AdditionalColumns table=`"$($ac.table)`"/>"
 						continue
 					}
 					X "$inner`t<AdditionalColumns table=`"$($ac.table)`">"
-					$seenAcCols = @{}  # уникальность в пределах группы AdditionalColumns
+					$seenAcCols = @{}
 					foreach ($col in $acCols) {
 						Assert-UniqueName -name "$($col.name)" -seen $seenAcCols -kind "column of '$attrName'"
 						Emit-AttrColumn -col $col -indent "$inner`t`t"
@@ -5328,37 +5326,37 @@ function Emit-Attributes {
 			X "$inner</Columns>"
 		}
 
-		# Settings (динамический список)
+
 		if ($attr.settings) {
 			$st = $attr.settings
 			X "$inner<Settings xsi:type=`"DynamicList`">"
 			$si = "$inner`t"
-			# Порядок платформы: AutoFillAvailableFields, ManualQuery, DynamicDataRead, QueryText, Field*, MainTable, ListSettings
-			# AutoFillAvailableFields — дефолт true; эмитим только при заданном ключе (отклонение).
+
+
 			if ($null -ne $st.autoFillAvailableFields) { X "$si<AutoFillAvailableFields>$(if ($st.autoFillAvailableFields){'true'}else{'false'})</AutoFillAvailableFields>" }
 			$hasQuery = $st.query -and "$($st.query)".Trim()
-			# Явный ключ manualQuery (в т.ч. false) ПОБЕЖДАЕТ эвристику hasQuery (платформа изредка
-			# хранит QueryText при ManualQuery=false — декомпилятор фиксирует это отклонение).
+
+
 			$hasMQKey = ($st.PSObject.Properties['manualQuery']) -and ($null -ne $st.manualQuery)
 			$mq = if ($hasMQKey) { if ($st.manualQuery) { "true" } else { "false" } } elseif ($hasQuery) { "true" } else { "false" }
 			X "$si<ManualQuery>$mq</ManualQuery>"
-			# DynamicDataRead: дефолт true; false только при явном отключении
+
 			$ddr = if ($st.dynamicDataRead -eq $false) { "false" } else { "true" }
 			X "$si<DynamicDataRead>$ddr</DynamicDataRead>"
 			if ($hasQuery) {
 				$qtext = Resolve-TextFromFile "$($st.query)" $script:queryBaseDir
 				X "$si<QueryText>$(Esc-XmlText $qtext)</QueryText>"
 			}
-			# Явные поля набора (редко): override title/dataPath
+
 			if ($st.fields) {
 				foreach ($fld in $st.fields) {
-					# Тип поля набора: DataSetFieldField (дефолт) vs DataSetFieldNestedDataSet
-					# (поле-вложенный набор = реквизит табличной части; маркер nested).
-					# folder = папка-группировка полей (DataSetFieldFolder, без <field>); nested = вложенный набор.
+
+
+
 					$isFolder = [bool](Get-Prop $fld 'folder')
 					$ftype = if ($fld.nested) { "DataSetFieldNestedDataSet" } elseif ($isFolder) { "DataSetFieldFolder" } else { "DataSetFieldField" }
 					X "$si<Field xsi:type=`"dcssch:$ftype`">"
-					# dataPath: явный (включая пустой "" → self-closing <dcssch:dataPath/>) побеждает; иначе fallback на field.
+
 					if ($null -ne (Get-Prop $fld 'dataPath')) { $dp = "$($fld.dataPath)" }
 					elseif ($isFolder) { $dp = "" }
 					else { $dp = "$($fld.field)" }
@@ -5369,50 +5367,50 @@ function Emit-Attributes {
 						Emit-MLItems -val $fld.title -indent "$si`t`t"
 						X "$si`t</dcssch:title>"
 					}
-					# Ограничения использования поля — после title, перед presentationExpression (порядок исходника)
+
 					Emit-RestrictBlock 'useRestriction' $fld.useRestriction "$si`t"
 					Emit-RestrictBlock 'attributeUseRestriction' $fld.attributeUseRestriction "$si`t"
-					# presentationExpression поля — перед valueType (порядок исходника)
+
 					if ($fld.presentationExpression) { X "$si`t<dcssch:presentationExpression>$(Esc-XmlText "$($fld.presentationExpression)")</dcssch:presentationExpression>" }
-					# valueType поля набора (тип значения; вычисляемые/кастомные поля)
+
 					if ($fld.valueType) { Emit-DLValueType -typeStr "$($fld.valueType)" -indent "$si`t" }
-					# appearance поля (формат/оформление) — после valueType (порядок исходника)
+
 					if ($fld.appearance) {
 						X "$si`t<dcssch:appearance>"
 						foreach ($prop in $fld.appearance.PSObject.Properties) { Emit-AppearanceValue -key $prop.Name -val $prop.Value -indent "$si`t`t" }
 						X "$si`t</dcssch:appearance>"
 					}
-					# inputParameters поля (связь по параметрам выбора) — в конце
+
 					if ($fld.inputParameters) { Emit-DLInputParameters -ip $fld.inputParameters -indent "$si`t" }
 					X "$si</Field>"
 				}
 			}
-			# Вычисляемые поля DataSet (<CalculatedField>) — после Field*, до Parameter*.
+
 			Emit-CalcFields -calcFields $st.calculatedFields -indent $si
-			# Schema-параметры дин-списка (DataCompositionSchemaParameter) — после Field*, до MainTable.
+
 			Emit-DLParameters -params $st.parameters -indent $si
-			# Ключ набора (query-based список без MainTable): KeyType (RowNumber/FieldValue/RowKey)
-			# + KeyField* — после Parameter*, до MainTable. Захват/эмит факт. значений.
+
+
 			if ($st.keyType) { X "$si<KeyType>$(Esc-XmlText "$($st.keyType)")</KeyType>" }
 			if ($st.keyFields) { foreach ($kf in @($st.keyFields)) { X "$si<KeyField>$(Esc-XmlText "$kf")</KeyField>" } }
 			if ($st.mainTable) { X "$si<MainTable>$(Normalize-MetaTypeRef "$($st.mainTable)")</MainTable>" }
-			# GetInvisibleFieldPresentations — после MainTable (дефолт true; эмитим только при заданном ключе = отклонении false).
+
 			if ($null -ne $st.getInvisibleFieldPresentations) { X "$si<GetInvisibleFieldPresentations>$(if ($st.getInvisibleFieldPresentations){'true'}else{'false'})</GetInvisibleFieldPresentations>" }
-			# AutoSaveUserSettings — после MainTable (дефолт true; эмитим только при заданном ключе = отклонении).
+
 			if ($null -ne $st.autoSaveUserSettings) { X "$si<AutoSaveUserSettings>$(if ($st.autoSaveUserSettings){'true'}else{'false'})</AutoSaveUserSettings>" }
-			# ListSettings: filter/order/conditionalAppearance (skd-грамматика) + каноничные блок-GUID.
-			# Нет items → контейнеры всё равно эмитятся (blockMeta) = каноничный пустой скелет платформы.
+
+
 			$lsi = "$si`t"
 			$lsOpenLen = $script:xml.Length
 			X "$si<ListSettings>"
-			$lsAfterOpenLen = $script:xml.Length  # для self-closing, если внутри ничего не эмитнётся
+			$lsAfterOpenLen = $script:xml.Length
 			if ($st.PSObject.Properties['listSettings'] -and $null -ne $st.listSettings) {
-				# Частичная/минимальная форма скелета — эмитим ТОЛЬКО указанные части с их блок-метой.
-				# meta: 'v'=viewMode, 'u'=userSettingID (контейнеры); itemsViewMode/itemsUserSettingID → present.
+
+
 				foreach ($prop in $st.listSettings.PSObject.Properties) {
 					$tag = $prop.Name; $pv = $prop.Value
-					# Значение дескриптора: строка-код "vu" ИЛИ объект { meta:"vu", presentation:<текст/ML> }
-					# (контейнер несёт собственный userSettingPresentation — кастомную подпись настройки).
+
+
 					if (($pv -is [PSCustomObject]) -or ($pv -is [System.Collections.IDictionary])) {
 						$meta = "$(Get-Prop $pv 'meta')"; $bpres = Get-Prop $pv 'presentation'
 					} else { $meta = "$pv"; $bpres = $null }
@@ -5429,19 +5427,19 @@ function Emit-Attributes {
 					}
 				}
 			} else {
-				# Полный каноничный скелет (умолчание, ~93% форм) — без изменений.
+
 				Emit-Filter -items $st.filter -indent $lsi -blockViewMode 'Normal' -blockUserSettingID $script:CANON_FILTER_ID
-				# dataParameters — после filter, до order (XSD-порядок ListSettings)
+
 				if ($st.PSObject.Properties['dataParameters']) { Emit-DataParameters -items $st.dataParameters -indent $lsi }
 				Emit-Order -items $st.order -indent $lsi -blockViewMode 'Normal' -blockUserSettingID $script:CANON_ORDER_ID
 				Emit-ConditionalAppearance -items $st.conditionalAppearance -indent $lsi -blockViewMode 'Normal' -blockUserSettingID $script:CANON_CA_ID
-				# Группировка строк списка (авторинг без round-trip дескриптора) — после CA, до itemsViewMode
+
 				Emit-ListGrouping (Get-ListGroupingValue $st) $lsi
 				X "$lsi<dcsset:itemsViewMode>Normal</dcsset:itemsViewMode>"
 				X "$lsi<dcsset:itemsUserSettingID>$($script:CANON_ITEMS_ID)</dcsset:itemsUserSettingID>"
 			}
 			if ($script:xml.Length -eq $lsAfterOpenLen) {
-				# Пустой дескриптор listSettings:{} (оригинал = <ListSettings/>) → зеркалим self-closing.
+
 				$script:xml.Length = $lsOpenLen
 				X "$si<ListSettings/>"
 			} else {
@@ -5452,7 +5450,7 @@ function Emit-Attributes {
 
 		X "$indent`t</Attribute>"
 	}
-	# Условное оформление формы — последний child <Attributes> (та же DCS-грамматика, что settings CA)
+
 	Emit-ConditionalAppearance -items $conditionalAppearance -indent "$indent`t" -wrapTag 'ConditionalAppearance'
 	X "$indent</Attributes>"
 }
@@ -5493,8 +5491,8 @@ function Emit-Commands {
 		X "$indent`t<Command name=`"$($cmd.name)`" id=`"$cmdId`">"
 		$inner = "$indent`t`t"
 
-		# Заголовок команды (зеркало Emit-Title): ключ есть+непустой → эмитим; ключ есть+"" → суппресс
-		# (в оригинале <Title> нет — не додумывать); ключ отсутствует → авто-вывод из имени (помощь модели).
+
+
 		if ($null -ne $cmd.PSObject.Properties['title']) {
 			if ($cmd.title) { Emit-MLText -tag "Title" -text $cmd.title -indent $inner }
 		} else {
@@ -5506,10 +5504,10 @@ function Emit-Commands {
 			Emit-MLText -tag "ToolTip" -text $cmd.tooltip -indent $inner
 		}
 
-		# Доступность команды по ролям (после ToolTip, до Action)
+
 		if ($null -ne $cmd.use) { Emit-XrFlag -tag 'Use' -val $cmd.use -indent $inner }
 
-		# Обработчик; в расширении — с видом вызова (callType), или несколько: actions [{handler, callType}]
+
 		if ($cmd.actions) {
 			foreach ($act in @($cmd.actions)) {
 				$ct = Normalize-CallType "$($act.callType)" "$($cmd.name)" 'Action'
@@ -5530,8 +5528,8 @@ function Emit-Commands {
 			X "$inner<CurrentRowUse>$($cmd.currentRowUse)</CurrentRowUse>"
 		}
 
-		# Используемая таблица — имя элемента-таблицы (xsi:type обязателен).
-		# Forgiving-ключи: table / associatedTableElementId (XML-тег) / ИспользуемаяТаблица (рус., регистр-незав.)
+
+
 		$cmdTable = $cmd.table
 		if (-not $cmdTable) { $cmdTable = $cmd.associatedTableElementId }
 		if (-not $cmdTable) { $cmdTable = $cmd.используемаяТаблица }
@@ -5574,7 +5572,7 @@ function Resolve-CommandGroupKey {
 			'создатьнаосновании' { return 'FormCommandBarCreateBasedOn' }
 		}
 	}
-	return $key  # verbatim
+	return $key
 }
 
 function Emit-CommandInterface {
@@ -5582,7 +5580,7 @@ function Emit-CommandInterface {
 	if (-not $ci) { return }
 	$inner = "$indent`t"
 	$panels = @(
-		# Порядок панелей — как в выгрузке: панель навигации раньше командной (607 из 607 форм корпуса)
+
 		@{ Tag='NavigationPanel'; Syns=@('navigationPanel','панельНавигации','ПанельНавигации') },
 		@{ Tag='CommandBar';      Syns=@('commandBar','команднаяПанель','КоманднаяПанель') }
 	)
@@ -5596,7 +5594,7 @@ function Emit-CommandInterface {
 	X "$indent<CommandInterface>"
 	foreach ($p in $present) {
 		X "$inner<$($p.Tag)>"
-		# Нормализация: плоский список пар (элемент, group-из-дерева). Объект → дерево.
+
 		$flat = New-Object System.Collections.ArrayList
 		if ($p.Items -is [System.Management.Automation.PSCustomObject]) {
 			foreach ($prop in $p.Items.PSObject.Properties) {
@@ -5619,7 +5617,7 @@ function Emit-CommandInterface {
 				$dv   = Get-ElProp $item @('defaultVisible','видимость','видимостьПоУмолчанию')
 				$vis  = Get-ElProp $item @('visible','видимостьПоРолям','настройкаВидимости')
 			}
-			# group из дерева побеждает (если задан и непустой); явный group элемента — фолбэк
+
 			if ($treeGroup) { $grp = $treeGroup }
 			X "$inner`t<Item>"
 			X "$inner`t`t<Command>$(Esc-XmlText "$cmd")</Command>"
@@ -5653,7 +5651,7 @@ function Emit-Properties {
 
 	if (-not $props) { return }
 
-	# camelCase -> PascalCase mapping for known properties
+
 	$propMap = @{
 		"autoTitle"              = "AutoTitle"
 		"windowOpeningMode"      = "WindowOpeningMode"
@@ -5681,12 +5679,12 @@ function Emit-Properties {
 
 	foreach ($p in $props.PSObject.Properties) {
 		$xmlName = if ($propMap.ContainsKey($p.Name)) { $propMap[$p.Name] } else {
-			# Auto PascalCase: first letter uppercase
+
 			$p.Name.Substring(0,1).ToUpper() + $p.Name.Substring(1)
 		}
-		# Convert boolean to lowercase string (PS renders as True/False)
+
 		$val = $p.Value
-		# Пустая строка = суппресс-маркер (напр. autoTitle:"" — не эмитить и не додумывать)
+
 		if ($val -is [string] -and $val -eq '') { continue }
 		if ($val -is [bool]) {
 			$val = if ($val) { "true" } else { "false" }
@@ -5721,8 +5719,8 @@ function Normalize-ElementSynonyms {
 	param($el)
 	if ($null -eq $el) { return }
 	Normalize-PanelSynonyms $el
-	# Тип-синонимы (commandBar/autoCommandBar → элемент-тип) применяем ТОЛЬКО к строковому
-	# значению (имя элемента); объект/массив уже отнесён к панель-свойству выше.
+
+
 	$typeSyn = @{ "commandBar" = "cmdBar"; "autoCommandBar" = "autoCmdBar" }
 	foreach ($pair in $typeSyn.GetEnumerator()) {
 		$src = $el.PSObject.Properties[$pair.Key]
@@ -5737,7 +5735,7 @@ function Normalize-ElementSynonyms {
 		$el.PSObject.Properties.Remove("extTooltip") | Out-Null
 		$el | Add-Member -NotePropertyName "extendedTooltip" -NotePropertyValue $val -Force
 	}
-	# Рекурсия в детей панелей (commandBar/contextMenu) — нормализуем кнопки/группы внутри
+
 	foreach ($pk in @('commandBar','contextMenu')) {
 		$pp = $el.PSObject.Properties[$pk]
 		if ($null -ne $pp) {
@@ -5757,7 +5755,7 @@ function ApplyDynamicListTableHeuristic {
 	param($el, [string]$listName, [bool]$hasMainTable)
 	if ($null -eq $el) { return }
 	if ($el.PSObject.Properties["table"] -and $null -ne $el.table -and "$($el.path)" -eq $listName) {
-		# Маркер дин-список-таблицы → Emit-Table эмитит блок свойств (Group A defaults)
+
 		$el | Add-Member -NotePropertyName "_dynList" -NotePropertyValue $true -Force
 		if ($null -eq $el.PSObject.Properties["tableAutofill"]) {
 			$el | Add-Member -NotePropertyName "tableAutofill" -NotePropertyValue $false -Force
@@ -5765,10 +5763,10 @@ function ApplyDynamicListTableHeuristic {
 		if ($null -eq $el.PSObject.Properties["commandBarLocation"]) {
 			$el | Add-Member -NotePropertyName "commandBarLocation" -NotePropertyValue "None" -Force
 		}
-		# RowPictureDataPath: умный дефолт <Список>.DefaultPicture, если ключ ОТСУТСТВУЕТ.
-		# Декомпилятор опускает ключ при rpdp == smart-default (ждёт реинъекции); реальное отсутствие
-		# фиксирует ""-маркером (НЕ перезатирается). Гейт hasMainTable снят: дин-список без mainTable
-		# (напр. query-based) тоже несёт RowPictureDataPath.
+
+
+
+
 		if ($null -eq $el.PSObject.Properties["rowPictureDataPath"]) {
 			$el | Add-Member -NotePropertyName "rowPictureDataPath" -NotePropertyValue "$listName.DefaultPicture" -Force
 		}
@@ -5778,7 +5776,7 @@ function ApplyDynamicListTableHeuristic {
 	}
 }
 
-# === 6. Find element by name recursively ===
+
 
 function Find-Element($startNode, [string]$targetName) {
 	foreach ($child in $startNode.ChildNodes) {
@@ -5794,7 +5792,7 @@ function Find-Element($startNode, [string]$targetName) {
 	return $null
 }
 
-# === 7. Detect indent level of a container's children ===
+
 
 function Get-ChildIndent($container) {
 	foreach ($child in $container.ChildNodes) {
@@ -5804,7 +5802,7 @@ function Get-ChildIndent($container) {
 			if ($text -match '^\r?\n(\t+)') { return $Matches[1] }
 		}
 	}
-	# Fallback: count depth from root
+
 	$depth = 0
 	$current = $container
 	while ($current -and $current -ne $xmlDoc.DocumentElement) {
@@ -5814,13 +5812,13 @@ function Get-ChildIndent($container) {
 	return "`t" * ($depth + 1)
 }
 
-# === 8. Insert node into container ===
+
 
 function Insert-IntoContainer($container, $newNode, $afterName, $childIndent) {
 	$refNode = $null
 
 	if ($afterName) {
-		# Find the after-element, then insert after it
+
 		$afterElem = $null
 		foreach ($child in $container.ChildNodes) {
 			if ($child.NodeType -eq 'Element' -and $child.GetAttribute("name") -eq $afterName) {
@@ -5836,7 +5834,7 @@ function Insert-IntoContainer($container, $newNode, $afterName, $childIndent) {
 	}
 
 	if (-not $refNode) {
-		# Append at end: insert before trailing whitespace
+
 		$trailing = $container.LastChild
 		if ($trailing -and ($trailing.NodeType -eq 'Whitespace' -or $trailing.NodeType -eq 'SignificantWhitespace')) {
 			$refNode = $trailing
@@ -5848,7 +5846,7 @@ function Insert-IntoContainer($container, $newNode, $afterName, $childIndent) {
 		$container.InsertBefore($ws, $refNode) | Out-Null
 		$container.InsertBefore($newNode, $refNode) | Out-Null
 	} else {
-		# Container is empty (self-closing) — add framing whitespace
+
 		$container.AppendChild($ws) | Out-Null
 		$container.AppendChild($newNode) | Out-Null
 		$parentIndent = if ($childIndent.Length -gt 1) { $childIndent.Substring(0, $childIndent.Length - 1) } else { "" }
@@ -5857,9 +5855,9 @@ function Insert-IntoContainer($container, $newNode, $afterName, $childIndent) {
 	}
 }
 
-# === 9. Generate fragment, parse, import nodes ===
 
-# Все пространства имён корня формы — эмиттер пишет xsi:type, ent:, style: и др.
+
+
 $allNsDecl = 'xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcssch="http://v8.1c.ru/8.1/data-composition-system/schema" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
 function Parse-Fragment([string]$xmlText) {
@@ -5879,7 +5877,7 @@ function Import-ElementNodes($fragDoc) {
 	return $nodes
 }
 
-# === 9c. Помощники операций над деревом элементов ===
+
 
 function Fail([string]$msg) {
 	Write-Host "[ERROR] $msg"
@@ -5908,8 +5906,8 @@ function Get-ContainerLabel($c) {
 	return $c.GetAttribute("name")
 }
 
-# Вставка узла в контейнер: перед $ref или в конец. Перевод строки с отступом идёт перед каждым
-# дочерним узлом, у пустого контейнера — ещё и закрывающий с отступом родителя.
+
+
 function Insert-NodeAt($container, $node, $ref, [string]$indent) {
 	if ($null -ne $ref) {
 		$container.InsertBefore($node, $ref) | Out-Null
@@ -5928,7 +5926,7 @@ function Insert-NodeAt($container, $node, $ref, [string]$indent) {
 	}
 }
 
-# Дочерний узел элемента — на его каноническое место (см. 9b). Неизвестный тег — в конец.
+
 function Insert-ChildCanonical($parent, $child) {
 	$rank = Get-ChildRank $parent.LocalName $child.LocalName
 	$ref = $null
@@ -5941,7 +5939,7 @@ function Insert-ChildCanonical($parent, $child) {
 	Insert-NodeAt $parent $child $ref (Get-ChildIndent $parent)
 }
 
-# Узел вместе с переводом строки перед ним.
+
 function Remove-NodeWithWs($node) {
 	$parent = $node.ParentNode
 	$prev = $node.PreviousSibling
@@ -5949,7 +5947,7 @@ function Remove-NodeWithWs($node) {
 	$parent.RemoveChild($node) | Out-Null
 }
 
-# Пустой ChildItems платформа не пишет никогда: у группы без элементов тега просто нет.
+
 function Remove-IfEmptyChildItems($ci) {
 	if ($null -ne (Get-FirstElementChild $ci)) { return }
 	Remove-NodeWithWs $ci
@@ -5963,7 +5961,7 @@ function Get-OrCreateChildItems($container) {
 	if ($null -ne $ci) { return $ci }
 	$ci = $xmlDoc.CreateElement("ChildItems", $formNs)
 	if (Same $container $root) {
-		# ChildItems формы — после Events или AutoCommandBar, иначе перед первой из следующих секций
+
 		$insertAfter = $root.SelectSingleNode("f:Events", $nsMgr)
 		if ($null -eq $insertAfter) { $insertAfter = $root.SelectSingleNode("f:AutoCommandBar", $nsMgr) }
 		$ref = $null
@@ -5988,8 +5986,8 @@ function Get-NodeIndent($node) {
 	return ""
 }
 
-# Сдвиг отступов поддерева при смене глубины: каждый перевод строки внутри узла начинается с отступа
-# старого места — меняем этот префикс на новый.
+
+
 function Set-SubtreeIndent($node, [string]$oldIndent, [string]$newIndent) {
 	if ($oldIndent -eq $newIndent) { return }
 	foreach ($c in $node.ChildNodes) {
@@ -6003,8 +6001,8 @@ function Set-SubtreeIndent($node, [string]$oldIndent, [string]$newIndent) {
 	}
 }
 
-# Элемент формы по имени: дерево ChildItems и командная панель формы (с кнопками). BaseForm,
-# реквизиты и команды не просматриваются. Имена в 1С регистронезависимы.
+
+
 function Find-FormElement([string]$name) {
 	$scopes = @()
 	if ($null -ne $script:rootCI) { $scopes += $script:rootCI }
@@ -6013,8 +6011,8 @@ function Find-FormElement([string]$name) {
 		if ($acb.GetAttribute("name") -eq $name) { return $acb }
 		$scopes += $acb
 	}
-	# Элементы — узлы ChildItems и служебные узлы элемента (для внятного отказа); <Event name=…> и
-	# прочие именованные свойства — не элементы.
+
+
 	foreach ($s in $scopes) {
 		foreach ($n in $s.SelectNodes(".//*[@name]")) {
 			if ($n.NamespaceURI -ne $formNs -or $n.GetAttribute("name") -ne $name) { continue }
@@ -6042,8 +6040,8 @@ function Test-IsInside($node, $anc) {
 	return $false
 }
 
-# Позиция операции: контейнер + узел, перед которым вставлять ($null — в конец).
-# after/before — контейнер якоря; into — в конец (first — в начало); first без into — начало формы.
+
+
 function Resolve-Position($op, [string]$ctx, [bool]$required) {
 	$after = $op.after; $before = $op.before; $into = $op.into
 	if ($null -ne $op.PSObject.Properties['first'] -and -not ($op.first -is [bool])) { Fail "${ctx}: first — true или false" }
@@ -6102,7 +6100,7 @@ $script:dslTagMap = @{
 	"picture"="PictureDecoration"; "picField"="PictureField"; "calendar"="CalendarField"; "cmdBar"="CommandBar"; "popup"="Popup"
 }
 
-# Может ли элемент типа $nt лечь в $container. $node — переносимый узел (у добавления $null).
+
 function Assert-Placement([string]$nt, [string]$name, $node, $container, [string]$ctx) {
 	$isRoot = Same $container $root
 	$ct = if ($isRoot) { "Form" } else { $container.LocalName }
@@ -6112,17 +6110,17 @@ function Assert-Placement([string]$nt, [string]$name, $node, $container, [string
 	if ($nt -eq 'Page' -and $ct -ne 'Pages') { Fail "${ctx}: страница '$name' может лежать только в группе страниц (Pages), а '$cl' — $ct" }
 	if ($ct -eq 'Pages' -and $nt -ne 'Page') { Fail "${ctx}: в группе страниц '$cl' лежат только страницы (Page), а '$name' — $nt" }
 	if ($script:barTags -contains $ct -and $script:barItemTags -notcontains $nt -and $script:additionTags -notcontains $nt) { Fail "${ctx}: в командной панели '$cl' лежат только кнопки, группы кнопок, подменю и дополнения таблицы, а '$name' — $nt" }
-	# Группа кнопок и подменю — только внутри командной панели, меню, подменю или группы кнопок (по корпусу)
+
 	if (@('ButtonGroup','Popup') -contains $nt -and $script:barTags -notcontains $ct) { Fail "${ctx}: '$name' ($nt) лежит только в командной панели, контекстном меню, подменю или группе кнопок, а '$cl' — $ct" }
 	if ($nt -eq 'ColumnGroup' -and $null -eq (Get-NearestTable $container $true)) { Fail "${ctx}: группа колонок '$name' может лежать только внутри таблицы" }
-	# Колонки таблицы — только поля и группы колонок (по корпусу других типов там нет);
-	# командная панель и контекстное меню таблицы — свои правила выше.
+
+
 	$inTable = if ($isRoot) { $null } else { Get-NearestTable $container $true }
 	if ($null -ne $inTable -and $script:barTags -notcontains $ct -and $script:tableItemTags -notcontains $nt) {
 		Fail "${ctx}: в таблице '$($inTable.GetAttribute('name'))' лежат только колонки (поля и группы колонок), а '$name' — $nt"
 	}
-	# Граница таблицы: колонки и поля табличной части привязаны к своей таблице. Кнопки — нет
-	# (стандартная команда таблицы законно стоит и в командной панели формы).
+
+
 	if ($null -ne $node -and $script:barItemTags -notcontains $nt) {
 		$from = Get-NearestTable $node $false
 		$to = if ($isRoot) { $null } else { Get-NearestTable $container $true }
@@ -6139,7 +6137,7 @@ function Assert-OpKeys($op, [string[]]$allowed, [string]$ctx) {
 	}
 }
 
-# --- Добавление ---
+
 
 $script:chainNode = $null
 $script:defaultPos = $null
@@ -6147,7 +6145,7 @@ $script:defaultPos = $null
 function Invoke-Add($op, [string]$typeKey, [int]$idx) {
 	$name = Get-ElementName -el $op -typeKey $typeKey
 	$ctx = "elements[$idx] $typeKey '$name'"
-	# Имя уже есть в форме — на момент этой операции (удалённое раньше в списке — свободно)
+
 	$existing = Find-FormElement $name
 	if ($null -ne $existing) {
 		Write-Host "[ERROR] Element '$name' already exists in form (id=$($existing.GetAttribute('id'))) — element names must be unique"
@@ -6155,7 +6153,7 @@ function Invoke-Add($op, [string]$typeKey, [int]$idx) {
 	}
 	$pos = Resolve-Position $op $ctx $false
 	if ($null -eq $pos) {
-		# Без своей позиции — как раньше: верхние into/after, следующие встают за предыдущим.
+
 		if ($null -ne $script:chainNode) {
 			$c = $script:chainNode.ParentNode.ParentNode
 			$pos = @{ Container = $c; Ref = (Get-NextElementSibling $script:chainNode); Anchor = $null; Desc = "$(Get-ContainerLabel $c), после $($script:chainNode.GetAttribute('name'))" }
@@ -6172,15 +6170,15 @@ function Invoke-Add($op, [string]$typeKey, [int]$idx) {
 	}
 	Assert-Placement $script:dslTagMap[$typeKey] $name $null $pos.Container $ctx
 
-	# Эмиттеру — копия элемента без ключей позиции (это не свойства элемента)
+
 	$el = ($op | ConvertTo-Json -Depth 100 -Compress | ConvertFrom-Json) | Select-Object -Property * -ExcludeProperty into, after, before, first
 	Normalize-ElementSynonyms $el
-	# Таблица динамического списка получает поведение списка, как в form-compile
+
 	foreach ($a in $root.SelectNodes("f:Attributes/f:Attribute", $nsMgr)) {
 		$t = $a.SelectSingleNode("f:Type/v8:Type", $nsMgr)
 		if ($null -ne $t -and $t.InnerText.Trim() -eq 'cfg:DynamicList') { ApplyDynamicListTableHeuristic $el $a.GetAttribute('name') $true }
 	}
-	# Пул имён эмиттера — имена элементов формы на момент операции (без узлов событий)
+
 	$script:seenElementNames = @{}
 	foreach ($sc in (Get-ElementScopes)) {
 		foreach ($n in $sc.SelectNodes(".//*[@name]")) {
@@ -6190,7 +6188,7 @@ function Invoke-Add($op, [string]$typeKey, [int]$idx) {
 		}
 	}
 	$script:currentTableName = $null
-	# Дополнение таблицы: источник — source или таблица, внутри которой оно лежит
+
 	if ($script:additionTags -contains $script:dslTagMap[$typeKey]) {
 		if ($el.source) {
 			$src = Find-FormElement "$($el.source)"
@@ -6206,7 +6204,7 @@ function Invoke-Add($op, [string]$typeKey, [int]$idx) {
 	$ci = Get-OrCreateChildItems $pos.Container
 	$indent = Get-ChildIndent $ci
 	$script:xml = New-Object System.Text.StringBuilder 4096
-	# Внутри командной панели, меню, подменю или группы кнопок кнопка — кнопка панели
+
 	$inBar = $false
 	$cur = $pos.Container
 	while ($null -ne $cur -and $cur.NodeType -eq 'Element') {
@@ -6227,9 +6225,9 @@ function Invoke-Add($op, [string]$typeKey, [int]$idx) {
 	$script:addedCount++
 }
 
-# --- Командная панель формы (autoCmdBar, как в form-compile) ---
 
-# Кнопки из children — в командную панель формы (в конец, по порядку); autofill и horizontalAlign — её свойства.
+
+
 function Invoke-AutoCmdBar($op, [int]$idx) {
 	$ctx = "elements[$idx] autoCmdBar"
 	$acbNode = $root.SelectSingleNode("f:AutoCommandBar", $nsMgr)
@@ -6262,7 +6260,7 @@ function Invoke-AutoCmdBar($op, [int]$idx) {
 	}
 }
 
-# --- Перенос ---
+
 
 function Invoke-Move($op, [int]$idx) {
 	$ctx = "elements[$idx] move"
@@ -6304,8 +6302,8 @@ function Invoke-Move($op, [int]$idx) {
 			continue
 		}
 		$fromLabel = Get-ContainerLabel $fromCI.ParentNode
-		# Отступ цели — до отцепления: если узел был в ней единственным, после отцепления
-		# первым пробельным узлом окажется закрывающий с отступом родителя.
+
+
 		$newIndent = if ($null -ne $targetCI) { Get-ChildIndent $targetCI } else { $null }
 		$oldIndent = Get-NodeIndent $node
 		Remove-NodeWithWs $node
@@ -6320,16 +6318,16 @@ function Invoke-Move($op, [int]$idx) {
 	}
 }
 
-# --- Изменение свойств ---
 
-# Умолчания платформы: в корпусе эти теги встречаются только с противоположным значением —
-# значение по умолчанию платформа не пишет, и set его не пишет, а убирает тег.
+
+
+
 $script:tagDefaults = @{
 	'Visible'='true'; 'Enabled'='true'; 'ReadOnly'='false'; 'ShowTitle'='true'; 'United'='true'; 'Collapsed'='false'
 	'AutoMaxWidth'='true'; 'AutoMaxHeight'='true'; 'Hyperlink'='false'; 'Hiperlink'='false'
 }
-# Умолчания перечислений зависят от типа элемента: значение из области, которого в корпусе нет ни
-# разу у этого типа (у таблицы TitleLocation=Auto пишется явно — там правило не действует).
+
+
 $script:enumDefaults = @{
 	'UsualGroup/Group'='HorizontalIfPossible'; 'Page/Group'='Vertical'; 'ColumnGroup/Group'='Vertical'
 	'UsualGroup/Representation'='WeakSeparation'; 'Button/Representation'='Auto'; 'Popup/Representation'='Auto'
@@ -6344,8 +6342,8 @@ function Get-TagDefault([string]$nt, [string]$tag) {
 	return $null
 }
 
-# Значение по умолчанию платформа не пишет — и set его не пишет, а убирает тег.
-# Значение перечисления — к виду платформы (как эмиттер: Normalize-EnumValue по типу элемента)
+
+
 function Get-NormalizedEnumValue($node, [string]$tag, [string]$text) {
 	if (-not $text -or -not $script:childTagOrder.ContainsKey($node.LocalName)) { return $text }
 	$script:objType = $node.LocalName
@@ -6363,7 +6361,7 @@ function Set-ValueTag($node, [string]$tag, [string]$text) {
 }
 
 $script:titleLocMap = @{ 'none'='None'; 'left'='Left'; 'right'='Right'; 'top'='Top'; 'bottom'='Bottom'; 'auto'='Auto' }
-# Ключи — словарь form-compile; Tags — кандидаты по типу элемента (у LabelField платформа пишет Hiperlink).
+
 $script:setProps = [ordered]@{
 	'title'=@{ Tags=@('Title'); Kind='ml' }
 	'tooltip'=@{ Tags=@('ToolTip'); Kind='ml' }
@@ -6398,7 +6396,7 @@ $script:setProps = [ordered]@{
 	'showTitle'=@{ Tags=@('ShowTitle'); Kind='bool' }
 	'united'=@{ Tags=@('United'); Kind='bool' }
 }
-# Значения Representation — свои у каждого типа (по корпусу); ключи — как в form-compile.
+
 $script:reprMaps = @{
 	'UsualGroup' = @{ 'none'='None'; 'normal'='NormalSeparation'; 'weak'='WeakSeparation'; 'strong'='StrongSeparation' }
 	'Table' = @{ 'list'='List'; 'tree'='Tree'; 'hierarchicallist'='HierarchicalList' }
@@ -6439,7 +6437,7 @@ function Set-MLTag($node, [string]$tag, $value) {
 	X "<_F $allNsDecl>"
 	X "$indent<$tag>"
 	if ($value -is [string]) {
-		# Строка меняет только русский текст: переводы на другие языки остаются как были
+
 		$items = @()
 		$prevEl = $node.SelectSingleNode("f:$tag", $nsMgr)
 		$hasRu = $false
@@ -6465,7 +6463,7 @@ function Set-MLTag($node, [string]$tag, $value) {
 	$newEl = @(Import-ElementNodes (Parse-Fragment $script:xml.ToString()))[0]
 	$existing = $node.SelectSingleNode("f:$tag", $nsMgr)
 	if ($null -ne $existing) {
-		# Атрибуты узла (formatted у заголовка надписи) переживают замену текста
+
 		foreach ($a in @($existing.Attributes)) { $newEl.SetAttribute($a.LocalName, $a.Value) }
 		$node.ReplaceChild($newEl, $existing) | Out-Null
 		return
@@ -6489,7 +6487,7 @@ function Add-ElementEvents($node, $on, $handlers, [string]$ctx) {
 			$evtName = "$($evt.event)"; $callType = Normalize-CallType "$($evt.callType)" $name $evtName
 			$handler = if ($evt.handler) { "$($evt.handler)" } elseif ($handlers -and $handlers.$evtName) { "$($handlers.$evtName)" } else { Get-HandlerName -elementName $name -eventName $evtName }
 		}
-		# В форме расширения обработчик без callType платформа читает как Before и так и пишет
+
 		if (-not $callType -and $script:isExtension) { $callType = 'Before' }
 		if ($allowed.Count -gt 0 -and $allowed -notcontains $evtName) {
 			Write-Host "[WARN] Unknown event '$evtName' for $dsl '$name'. Known: $($allowed -join ', ')"
@@ -6547,7 +6545,7 @@ function Invoke-Set($op, [int]$idx) {
 			}
 			if (@('into','after','before','first') -contains $key) { Fail "${c}: '$key' — место элемента меняет move, не set" }
 			if (-not $script:setProps.Contains($key)) {
-				# Остальные ключи элемента — как в form-compile, через общий эмиттер
+
 				$probeProps[$key] = $p.Value
 				continue
 			}
@@ -6600,7 +6598,7 @@ function Invoke-Set($op, [int]$idx) {
 			$script:changedCount++
 		}
 		if ($probeProps.Count -gt 0) {
-			# Контекст пробы — все свойства операции: от них зависит, как эмиттер пишет остальные
+
 			$context = [ordered]@{}
 			foreach ($p in $props) {
 				if (@('on','handlers','events') -notcontains $p.Name -and $null -ne $p.Value -and -not $probeProps.Contains($p.Name)) { $context[$p.Name] = $p.Value }
@@ -6610,9 +6608,9 @@ function Invoke-Set($op, [int]$idx) {
 	}
 }
 
-# --- set: ключи элемента вне таблицы выше — через общий эмиттер form-compile ---
-# Элемент эмитится без свойства и с ним; что различается, то свойство и пишет в XML. Так set знает
-# все ключи form-compile и пишет их ровно так же, как при создании формы.
+
+
+
 
 $script:probeTypeValues = @{ 'group'='vertical'; 'columnGroup'='vertical' }
 
@@ -6655,8 +6653,8 @@ function Invoke-SetProbe($node, $props) {
 	return @{ El = $pe; Messages = $msgs }
 }
 
-# Свойства узла: дочерние теги (без состава и событий) и атрибуты; спутники (меню, подсказка,
-# панель) — отдельно, их свойства сравниваются так же.
+
+
 function Get-ProbeParts($e) {
 	$tags = [ordered]@{}; $comps = @{}; $attrs = @{}
 	foreach ($ch in $e.ChildNodes) {
@@ -6687,7 +6685,7 @@ function Get-ProbeDiff($b, $p) {
 	foreach ($cn in @($pp.Comps.Keys | Where-Object { $_ -ne '#items' } | Sort-Object)) {
 		if ($null -eq $pb.Comps[$cn]) { continue }
 		$sub = Get-ProbeDiff $pb.Comps[$cn] $pp.Comps[$cn]
-		# Состав спутника (кнопки меню, панели) — тоже состав
+
 		if ($sub.Items) { $d.Items = $true }
 		if (Test-ProbeDiff $sub) { $d.Comps += @{ Tag = $cn; Diff = $sub } }
 	}
@@ -6698,7 +6696,7 @@ function Test-ProbeDiff($d) {
 	return ($d.Tags.Count + $d.Attrs.Count + $d.Comps.Count) -gt 0 -or $d.Items
 }
 
-# Есть ли в узле хоть что-то из того, что описывает разница (для сброса к умолчанию).
+
 function Test-ProbeDiffPresent($target, $d) {
 	foreach ($t in $d.Tags) { if ($null -ne $target.SelectSingleNode("f:$t", $nsMgr)) { return $true } }
 	foreach ($a in $d.Attrs) { if ($target.HasAttribute($a)) { return $true } }
@@ -6715,7 +6713,7 @@ function Get-ProbeDiffLabel($d) {
 	return $parts
 }
 
-# Перенести в узел то, что различается: теги пробы заменяют свои (нет в пробе — тег убирается).
+
 function Apply-ProbeDiff($target, $probeEl, $d, [bool]$removeOnly) {
 	foreach ($t in $d.Tags) {
 		foreach ($x in @($target.SelectNodes("f:$t", $nsMgr))) { Remove-NodeWithWs $x }
@@ -6723,7 +6721,7 @@ function Apply-ProbeDiff($target, $probeEl, $d, [bool]$removeOnly) {
 		foreach ($pn in @($probeEl.SelectNodes("f:$t", $nsMgr))) {
 			$imp = $xmlDoc.ImportNode($pn, $true)
 			if ((Get-ChildRank $target.LocalName $t) -ge 0) { Insert-ChildCanonical $target $imp; continue }
-			# Тега нет в корпусном порядке — встаёт перед первым следующим за ним в пробе тегом узла
+
 			$ref = $null
 			$sib = $pn.NextSibling
 			while ($null -ne $sib -and $null -eq $ref) {
@@ -6751,9 +6749,9 @@ function Get-ProbeOwnerTags([string]$key) {
 	return @()
 }
 
-# Теги, которые set через эмиттер не трогает: привязка и тип. Теги ручной таблицы (Title, ToolTip…)
-# проба переписывает, только если их ключ задан в той же операции, — иначе эмиттер, не зная их
-# значения, затёр бы его своим.
+
+
+
 $script:probeLockedTags = @('DataPath','CommandName','Type')
 
 function Assert-ProbeTags($d, [string]$k, $op, [string]$c) {
@@ -6788,7 +6786,7 @@ function Invoke-SetByEmitter($node, $props, $context, $op, [string]$c) {
 		foreach ($k2 in $set.Keys) { if ($k2 -ne $k) { $rest[$k2] = $set[$k2] } }
 		$without = Invoke-SetProbe $node $rest
 		if ($null -eq $v) {
-			# Сброс: убрать то, что ключ пишет при любом значении
+
 			$owned = @(Get-ProbeOwnerTags $k)
 			$d = @{ Tags = $owned; Attrs = @(); Comps = @(); Items = $false }
 			if ($owned.Count -eq 0) {
@@ -6821,7 +6819,7 @@ function Invoke-SetByEmitter($node, $props, $context, $op, [string]$c) {
 			$script:changedCount++
 			continue
 		}
-		# Разницы нет: ключ неизвестен, значение не распознано или совпадает с умолчанием платформы
+
 		$msgs = @($full.Messages)
 		if (@($msgs | Where-Object { $_ -match "unknown key '$([regex]::Escape($k))'" }).Count -gt 0) {
 			Fail "${c}: неизвестное свойство '$k' — ключи те же, что у элемента в form-compile"
@@ -6848,15 +6846,15 @@ function Invoke-SetByEmitter($node, $props, $context, $op, [string]$c) {
 	}
 	foreach ($r in $removals) { Apply-ProbeDiff $node $null $r $true }
 	foreach ($a in $applies) { Apply-ProbeDiff $node $full.El $a $false }
-	# Значение-умолчание платформа не пишет — перенесённый тег с ним убирается
-	# (не $c: это параметр [string] функции — PS привёл бы к нему каждый узел цикла)
+
+
 	foreach ($ch in @($node.ChildNodes)) {
 		if ($ch.NodeType -ne 'Element' -or $ch.SelectSingleNode("*")) { continue }
 		if ($script:enumDefaultValues.ContainsKey("$($node.LocalName).$($ch.LocalName)") -and $script:enumDefaultValues["$($node.LocalName).$($ch.LocalName)"] -ceq $ch.InnerText) { Remove-NodeWithWs $ch }
 	}
 }
 
-# --- Удаление ---
+
 
 $dcsSetNs = "http://v8.1c.ru/8.1/data-composition-system/settings"
 $nsMgr.AddNamespace("dcsset", $dcsSetNs)
@@ -6865,8 +6863,8 @@ $script:removedCount = 0
 $script:leftHandlers = @()
 $script:moduleScan = $null
 
-# Модуль формы — рядом с Form.xml: <...>/Ext/Form/Module.bsl. Сканер BSL: строковые литералы (с "" и
-# многострочными продолжениями «|») и комментарии // отделяются от кода, номера строк сохраняются.
+
+
 function Get-ModuleScan {
 	if ($null -ne $script:moduleScan) { return $script:moduleScan }
 	$scan = @{ Exists = $false; Raw = ""; Lines = @(); Code = @(); Literals = @() }
@@ -6883,7 +6881,7 @@ function Get-ModuleScan {
 			$sb = New-Object System.Text.StringBuilder
 			$j = 0
 			if ($inStr) {
-				# продолжение многострочного литерала: пробелы, затем «|»
+
 				while ($j -lt $line.Length -and ($line[$j] -eq ' ' -or $line[$j] -eq "`t")) { $j++ }
 				if ($j -lt $line.Length -and $line[$j] -eq '|') { $j++ }
 				$cur += "`n"
@@ -6915,13 +6913,13 @@ function Get-ModuleScan {
 	return $scan
 }
 
-# Где имя элемента/команды передают строкой: Найти("X"), ПолеКомпоновкиДанных("X"), ПутьКДанным = "X",
-# УстановитьСвойствоЭлементаФормы(Элементы, "X", …); реквизита — ещё РеквизитФормыВЗначение("X") и
-# ЗначениеВРеквизитФормы(…, "X").
+
+
+
 $script:itemLiteralContext = '((?<!\w)(Найти|Find|ПолеКомпоновкиДанных|DataCompositionField)\s*\(\s*|(?<!\w)(ПутьКДанным|DataPath)\s*=\s*|(?<!\w)(Элементы|Items)\s*,\s*)$'
 $script:attrLiteralContext = '((?<!\w)(ПолеКомпоновкиДанных|DataCompositionField|РеквизитФормыВЗначение|FormAttributeToValue)\s*\(\s*|(?<!\w)(ЗначениеВРеквизитФормы|ValueToFormAttribute)\s*\(.*,\s*|(?<!\w)(ПутьКДанным|DataPath)\s*=\s*)$'
 
-# Номера строк модуля, где есть ссылка на имя. Kind: element | command | attribute.
+
 function Find-ModuleRefs([string]$name, [string]$kind) {
 	$scan = Get-ModuleScan
 	$hits = New-Object System.Collections.Generic.SortedSet[int]
@@ -6937,7 +6935,7 @@ function Find-ModuleRefs([string]$name, [string]$kind) {
 		} elseif ($kind -eq 'parameter') {
 			if ([regex]::IsMatch($code, "(?<!\w)(Параметры|Parameters)\s*\.\s*$n(?!\w)", $opt)) { [void]$hits.Add($i + 1) }
 		} else {
-			# Реквизит формы: имя целым словом не после точки; после точки — только ЭтаФорма./ЭтотОбъект.
+
 			foreach ($m in [regex]::Matches($code, "(?<!\w)$n(?!\w)", $opt)) {
 				$before = $code.Substring(0, $m.Index)
 				if ($before -match '\.\s*$') {
@@ -6948,8 +6946,8 @@ function Find-ModuleRefs([string]$name, [string]$kind) {
 			}
 		}
 	}
-	# Строкой имя передают только в узком наборе вызовов (по корпусу) — остальные литералы
-	# (параметры запроса, ключи структур) с именем совпадают случайно и ссылкой не считаются.
+
+
 	$ctxPat = if ($kind -eq 'attribute') { $script:attrLiteralContext } else { $script:itemLiteralContext }
 	foreach ($lit in $scan.Literals) {
 		$t = $lit.Text
@@ -6967,7 +6965,7 @@ function Format-ModuleRefs([int[]]$lines) {
 	return ($out -join "`n")
 }
 
-# Обработчики удаляемого, которые есть процедурами в модуле, — в отчёт: мёртвый код, решает автор.
+
 function Add-LeftHandlers([string[]]$handlers) {
 	$scan = Get-ModuleScan
 	if (-not $scan.Exists) { return }
@@ -6994,7 +6992,7 @@ function Test-Borrowed([string]$name, [string]$kind) {
 	return $false
 }
 
-# Ближайший именованный элемент формы, которому принадлежит узел.
+
 function Get-OwnerElement($node) {
 	$cur = $node
 	while ($null -ne $cur -and $cur.NodeType -eq 'Element') {
@@ -7020,17 +7018,17 @@ function Get-NamedInSubtree($node) {
 	return $names
 }
 
-# Общий удалитель элементов: каскад зависимых кнопок и дополнений поиска, отказ при ссылках из
-# модуля и из привязанных полей, чистка условного оформления. $roots — узлы, $reasons — подпись.
+
+
 function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
-	# Вложенные в другие удаляемые — поглощаются
+
 	$set = New-Object System.Collections.ArrayList
 	foreach ($r in $roots) {
 		$inside = $false
 		foreach ($o in $roots) { if (-not (Same $o $r) -and (Test-IsInside $r $o)) { $inside = $true; break } }
 		if (-not $inside) { [void]$set.Add($r) }
 	}
-	$items = New-Object System.Collections.ArrayList   # @{ Node; Reason }
+	$items = New-Object System.Collections.ArrayList
 	foreach ($r in $set) { [void]$items.Add(@{ Node = $r; Reason = $reason }) }
 	foreach ($r in $set) {
 		foreach ($nm in (Get-NamedInSubtree $r)) {
@@ -7038,7 +7036,7 @@ function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
 		}
 	}
 
-	# Каскад: кнопки, дополнения поиска; отказ: прочие привязки Items.X…
+
 	$changed = $true
 	while ($changed) {
 		$changed = $false
@@ -7076,7 +7074,7 @@ function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
 		Fail "${ctx}: на удаляемое ссылаются элементы, которые остаются: $(($blockers | Select-Object -Unique) -join '; ') — удали их в том же remove или перепривяжи"
 	}
 
-	# Заимствованное и ссылки из модуля — по всем удаляемым именам
+
 	$allNames = @()
 	foreach ($it in $items) { $allNames += Get-NamedInSubtree $it.Node }
 	$allNames = @($allNames | Select-Object -Unique)
@@ -7088,7 +7086,7 @@ function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
 		if ($refs.Count -gt 0) { Fail "${ctx}: на элемент '$nm' ссылается модуль формы — сначала убери обращения из кода:`n$(Format-ModuleRefs $refs)" }
 	}
 
-	# Командный интерфейс формы: пункт с параметром из текущей строки удаляемого — каскадом
+
 	$cif = $root.SelectSingleNode("f:CommandInterface", $nsMgr)
 	if ($null -ne $cif) {
 		$lowerNames = @{}; foreach ($nm in $allNames) { $lowerNames[$nm.ToLower()] = $true }
@@ -7107,15 +7105,15 @@ function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
 		}
 	}
 
-	# Обработчики событий удаляемого
+
 	$handlers = @()
 	foreach ($it in $items) {
 		foreach ($ev in $it.Node.SelectNodes(".//f:Event", $nsMgr)) { $handlers += $ev.InnerText.Trim() }
 	}
 	Add-LeftHandlers $handlers
 
-	# Условное оформление: поле удаляемого элемента — из списка оформляемых; пустой список
-	# означал бы «вся форма», поэтому такое правило уходит целиком.
+
+
 	$ca = $root.SelectSingleNode("f:Attributes/f:ConditionalAppearance", $nsMgr)
 	if ($null -ne $ca) {
 		$lower = @{}; foreach ($nm in $allNames) { $lower[$nm.ToLower()] = $true }
@@ -7142,7 +7140,7 @@ function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
 	foreach ($it in $items) {
 		$node = $it.Node
 		$name = $node.GetAttribute("name")
-		# вложенные элементы для отчёта — без служебных узлов
+
 		$shown = @()
 		foreach ($d in $node.SelectNodes(".//*[@name]")) {
 			if ($d.NamespaceURI -eq $formNs -and $d.ParentNode.LocalName -eq 'ChildItems') { $shown += $d.GetAttribute("name") }
@@ -7158,7 +7156,7 @@ function Remove-FormElements($roots, [string]$ctx, [string]$reason) {
 		$holder = $ci.ParentNode
 		Remove-NodeWithWs $node
 		Remove-IfEmptyChildItems $ci
-		# Опустевшая командная панель или меню — пустым тегом, как пишет платформа
+
 		if ($null -ne $holder -and $script:companionTags -contains $holder.LocalName -and $null -eq (Get-FirstElementChild $holder)) {
 			while ($holder.HasChildNodes) { $holder.RemoveChild($holder.FirstChild) | Out-Null }
 			$holder.IsEmpty = $true
@@ -7201,7 +7199,7 @@ function Remove-FormCommand($op, [int]$idx) {
 	$refs = Find-ModuleRefs $name 'command'
 	if ($refs.Count -gt 0) { Fail "${ctx}: на команду '$name' ссылается модуль формы — сначала убери обращения из кода:`n$(Format-ModuleRefs $refs)" }
 
-	# Кнопки команды — через общий удалитель (их имена тоже проверяются по модулю)
+
 	$buttons = @()
 	foreach ($s in (Get-ElementScopes)) {
 		foreach ($cn in $s.SelectNodes(".//f:CommandName", $nsMgr)) {
@@ -7213,7 +7211,7 @@ function Remove-FormCommand($op, [int]$idx) {
 	}
 	if ($buttons.Count -gt 0) { Remove-FormElements $buttons $ctx "кнопка удалённой команды $name" }
 
-	# Пункты командного интерфейса формы
+
 	$ci = $root.SelectSingleNode("f:CommandInterface", $nsMgr)
 	if ($null -ne $ci) {
 		foreach ($c in @($ci.SelectNodes(".//f:Item/f:Command", $nsMgr))) {
@@ -7252,7 +7250,7 @@ function Remove-FormAttribute($op, [int]$idx) {
 	$refs = Find-ModuleRefs $name 'attribute'
 	if ($refs.Count -gt 0) { Fail "${ctx}: к реквизиту '$name' обращается модуль формы — сначала убери обращения из кода:`n$(Format-ModuleRefs $refs)" }
 
-	# Привязки в форме: пути данных элементов и поля условного оформления
+
 	$users = @()
 	$isPath = { param($t) $t -eq $name -or $t.StartsWith("$name.", [System.StringComparison]::OrdinalIgnoreCase) }
 	foreach ($s in (Get-ElementScopes)) {
@@ -7290,9 +7288,9 @@ function Remove-FormAttribute($op, [int]$idx) {
 	$script:removedCount++
 }
 
-# === 9e. Секции формы ===
 
-# Узел-секция корня формы; нет — создаётся на своём месте (порядок корня — по корпусу).
+
+
 function Get-OrCreateRootSection([string]$tag) {
 	$sec = $root.SelectSingleNode("f:$tag", $nsMgr)
 	if ($null -ne $sec) { return $sec }
@@ -7311,7 +7309,7 @@ function Insert-RootChild($node) {
 	Insert-NodeAt $root $node $ref (Get-ChildIndent $root)
 }
 
-# Вывод эмиттера form-compile во фрагмент: блок пишет через X; результат — узлы верхнего уровня.
+
 function Invoke-SectionEmit([scriptblock]$emit, [string]$rootType = '') {
 	$saveId = $script:nextElemId
 	$script:xml = New-Object System.Text.StringBuilder 2048
@@ -7324,7 +7322,7 @@ function Invoke-SectionEmit([scriptblock]$emit, [string]$rootType = '') {
 	return @(Import-ElementNodes (Parse-Fragment $text))
 }
 
-# Свойство формы: значение — как в form-compile; null — убрать.
+
 function Set-FormProperty([string]$key, $value) {
 	if ($null -ne $value -and -not ($value -is [string] -or $value -is [bool] -or $value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal])) {
 		Fail "properties.${key}: значение — строка, число или true/false"
@@ -7343,7 +7341,7 @@ function Set-FormProperty([string]$key, $value) {
 	$script:formChanged++
 }
 
-# События формы: { Событие: обработчик | { handler, callType } | [ … ] } — как events элемента.
+
 function Add-FormEventsDsl($events) {
 	if (-not ($events -is [System.Management.Automation.PSCustomObject])) { Fail "events — объект { Событие: обработчик }" }
 	$sec = $null
@@ -7378,7 +7376,7 @@ function Add-FormEventsDsl($events) {
 	}
 }
 
-# Исключённые команды: список имён — исключить; { remove: [...] } — вернуть.
+
 function Update-ExcludedCommands($spec) {
 	if ($spec -is [System.Management.Automation.PSCustomObject]) {
 		Assert-OpKeys $spec @('remove') "excludedCommands"
@@ -7408,7 +7406,7 @@ function Update-ExcludedCommands($spec) {
 	}
 }
 
-# Параметры формы: определения — как в form-compile; { remove: имя | [...] } — удалить.
+
 function Update-FormParameters($list) {
 	$adds = @()
 	$i = 0
@@ -7448,7 +7446,7 @@ function Update-FormParameters($list) {
 	}
 }
 
-# Условное оформление: правила — как в form-compile; добавляются в конец оформления формы.
+
 function Add-FormConditionalAppearance($items) {
 	$items = @($items)
 	if ($items.Count -eq 0) { return }
@@ -7471,7 +7469,7 @@ function Add-FormConditionalAppearance($items) {
 	$script:formChanged += $n
 }
 
-# Командный интерфейс: пункты панелей — как в form-compile; добавляются в конец своей панели.
+
 function Add-FormCommandInterface($ci) {
 	$wrap = @(Invoke-SectionEmit { Emit-CommandInterface -ci $ci -indent "`t" })
 	if ($wrap.Count -eq 0) { return }
@@ -7489,7 +7487,7 @@ function Add-FormCommandInterface($ci) {
 		$target = $sec.SelectSingleNode("f:$($pn.LocalName)", $nsMgr)
 		if ($null -eq $target) {
 			$wrap.RemoveChild($pn) | Out-Null
-			# Как в выгрузке: панель навигации раньше командной панели
+
 			$ref = if ($pn.LocalName -eq 'NavigationPanel') { $sec.SelectSingleNode("f:CommandBar", $nsMgr) } else { $null }
 			Insert-NodeAt $sec $pn $ref (Get-ChildIndent $sec)
 			$cnt = @($pn.SelectNodes('f:Item', $nsMgr)).Count
@@ -7506,11 +7504,11 @@ function Add-FormCommandInterface($ci) {
 	}
 }
 
-# Обработчики, которые были в форме до правки: callType по умолчанию ставится только новым
+
 $script:preexistingHandlers = New-Object 'System.Collections.Generic.HashSet[System.Xml.XmlNode]'
 foreach ($n in $root.SelectNodes("//f:Event | //f:Action", $nsMgr)) { [void]$script:preexistingHandlers.Add($n) }
 
-# === 10. Elements: добавление, перенос, изменение, удаление — по порядку ===
+
 
 $script:opLog = @()
 $script:addedCount = 0
@@ -7518,22 +7516,22 @@ $script:movedCount = 0
 $script:changedCount = 0
 $companionCount = 0
 
-# Ключи типов — в порядке form-compile: ключ, который бывает и свойством (group у страницы,
-# picture у кнопки), проверяется после типа, у которого он свойство.
+
+
 $elemTypeKeys = @("columnGroup","buttonGroup","pages","page","group","input","check","radio","label","labelField","table","button","calendar","cmdBar","popup","searchString","viewStatus","searchControl","picField","picture","spreadsheet","html","textDoc","formattedDoc","progressBar","trackBar","chart","ganttChart","graphicalSchema","planner","periodField","dendrogram")
 
 if ($def.elements -and @($def.elements).Count -gt 0) {
 	$ops = @($def.elements)
 
-	# Вид каждой операции: ключ типа — добавление, move/set — над существующим элементом.
+
 	$opKinds = @()
 	for ($i = 0; $i -lt $ops.Count; $i++) {
 		$op = $ops[$i]
 		$kinds = @()
 		foreach ($k in @('move','set','remove')) { if ($null -ne $op.PSObject.Properties[$k]) { $kinds += $k } }
-		# Тип элемента XML-именем или по-русски (InputField, ПолеВвода) → канонический ключ
+
 		if ($kinds.Count -eq 0 -and $op -is [System.Management.Automation.PSCustomObject]) { Normalize-ElementTypeSynonyms $op }
-		# У set ключ типа — свойство (group — ориентация); остальные ключи типа set отвергнет сам.
+
 		if ($kinds -notcontains 'set') {
 			if ($null -ne $op.PSObject.Properties['autoCmdBar']) { $kinds += 'autoCmdBar' }
 			else { foreach ($k in $elemTypeKeys) { if ($null -ne $op.PSObject.Properties[$k]) { $kinds += $k; break } } }
@@ -7543,8 +7541,8 @@ if ($def.elements -and @($def.elements).Count -gt 0) {
 		$opKinds += $kinds[0]
 	}
 
-	# Имена добавляемых элементов уникальны (требование 1С): внутри JSON (рекурсивно по
-	# children/columns) и против уже существующих элементов формы.
+
+
 	function Walk-ElemNames($el, [hashtable]$seen) {
 		$tk = $null
 		foreach ($k in $elemTypeKeys) { if ($el.$k -ne $null) { $tk = $k; break } }
@@ -7571,11 +7569,11 @@ if ($def.elements -and @($def.elements).Count -gt 0) {
 	$companionCount = ($script:nextElemId - $startElemId) - $script:addedCount
 }
 
-# === 11. Add attributes ===
+
 
 $addedAttrs = @()
 
-# Удаления (запись с ключом remove) — по порядку, до добавлений
+
 $attrAdds = @()
 if ($def.attributes) {
 	$attrOps = @($def.attributes)
@@ -7591,8 +7589,8 @@ if ($attrAdds.Count -gt 0) {
 	$attrsSection = Get-OrCreateRootSection 'Attributes'
 	$attrChildIndent = Get-ChildIndent $attrsSection
 
-	# Уникальность имён реквизитов: внутри JSON-определения (+ колонки в пределах реквизита) и
-	# против уже существующих реквизитов формы.
+
+
 	$dslAttrNames = @{}
 	foreach ($attr in $attrAdds) {
 		Assert-EditUnique -name "$($attr.name)" -seen $dslAttrNames -ctx 'attribute name'
@@ -7613,7 +7611,7 @@ if ($attrAdds.Count -gt 0) {
 		}
 	}
 
-	# Реквизиты пишет эмиттер form-compile (все его ключи); id — из пулов формы
+
 	$wrap = @(Invoke-SectionEmit { Emit-Attributes -attrs $attrAdds -indent "`t" })[0]
 	foreach ($node in @($wrap.SelectNodes("f:Attribute", $nsMgr))) {
 		$attrId = New-AttrId
@@ -7621,7 +7619,7 @@ if ($attrAdds.Count -gt 0) {
 		$colId = 1
 		foreach ($col in $node.SelectNodes(".//f:Column", $nsMgr)) { $col.SetAttribute('id', "$colId"); $colId++ }
 		$wrap.RemoveChild($node) | Out-Null
-		# Условное оформление — последнее в Attributes: реквизит встаёт перед ним
+
 		$caNode = $attrsSection.SelectSingleNode("f:ConditionalAppearance", $nsMgr)
 		if ($null -ne $caNode) { Insert-NodeAt $attrsSection $node $caNode $attrChildIndent }
 		else { Insert-IntoContainer -container $attrsSection -newNode $node -afterName $null -childIndent $attrChildIndent }
@@ -7631,11 +7629,11 @@ if ($attrAdds.Count -gt 0) {
 	}
 }
 
-# === 12. Add commands ===
+
 
 $addedCmds = @()
 
-# Удаления (запись с ключом remove) — по порядку, до добавлений
+
 $cmdAdds = @()
 if ($def.commands) {
 	$cmdOps = @($def.commands)
@@ -7651,7 +7649,7 @@ if ($cmdAdds.Count -gt 0) {
 	$cmdsSection = Get-OrCreateRootSection 'Commands'
 	$cmdChildIndent = Get-ChildIndent $cmdsSection
 
-	# Уникальность имён команд: внутри JSON-определения и против существующих команд формы.
+
 	$dslCmdNames = @{}
 	foreach ($cmd in $cmdAdds) {
 		Assert-EditUnique -name "$($cmd.name)" -seen $dslCmdNames -ctx 'command name'
@@ -7663,7 +7661,7 @@ if ($cmdAdds.Count -gt 0) {
 		}
 	}
 
-	# Команды пишет эмиттер form-compile (все его ключи); id — из пула формы
+
 	$wrap = @(Invoke-SectionEmit { Emit-Commands -cmds $cmdAdds -indent "`t" })[0]
 	foreach ($node in @($wrap.SelectNodes("f:Command", $nsMgr))) {
 		$cmdId = New-CmdId
@@ -7676,18 +7674,18 @@ if ($cmdAdds.Count -gt 0) {
 	}
 }
 
-# === 12b. Add form-level events ===
+
 
 $addedFormEvents = @()
 
 if ($def.formEvents -and $def.formEvents.Count -gt 0) {
 	$eventsSection = $root.SelectSingleNode("f:Events", $nsMgr)
 	if (-not $eventsSection) {
-		# Create Events section — insert after AutoCommandBar or at the beginning
+
 		$eventsSection = $xmlDoc.CreateElement("Events", $formNs)
 		$insertAfter = $root.SelectSingleNode("f:AutoCommandBar", $nsMgr)
 		if ($insertAfter) {
-			# Insert after AutoCommandBar (Events come after AutoCommandBar in 1C)
+
 			$ws1 = $xmlDoc.CreateWhitespace("`r`n`t")
 			$ws2 = $xmlDoc.CreateWhitespace("`r`n`t")
 			if ($insertAfter.NextSibling) {
@@ -7715,7 +7713,7 @@ if ($def.formEvents -and $def.formEvents.Count -gt 0) {
 	$evtChildIndent = Get-ChildIndent $eventsSection
 	if (-not $evtChildIndent -or $evtChildIndent -eq "") { $evtChildIndent = "`t`t" }
 
-	# Generate event fragments
+
 	$script:xml = New-Object System.Text.StringBuilder 512
 	X "<_F $allNsDecl>"
 	foreach ($fe in $def.formEvents) {
@@ -7736,7 +7734,7 @@ if ($def.formEvents -and $def.formEvents.Count -gt 0) {
 	}
 }
 
-# === 12c. Add element-level events ===
+
 
 $addedElemEvents = @()
 
@@ -7753,11 +7751,11 @@ if ($def.elementEvents -and $def.elementEvents.Count -gt 0) {
 			continue
 		}
 
-		# Find or create Events element within the target
+
 		$targetEvents = $targetEl.SelectSingleNode("f:Events", $nsMgr)
 		if (-not $targetEvents) {
 			$targetEvents = $xmlDoc.CreateElement("Events", $formNs)
-			# Insert Events before closing tag (after last property, before ChildItems if any)
+
 			$ciNode = $targetEl.SelectSingleNode("f:ChildItems", $nsMgr)
 			if ($ciNode) {
 				$ws = $xmlDoc.CreateWhitespace("`r`n" + (Get-ChildIndent $targetEl))
@@ -7782,7 +7780,7 @@ if ($def.elementEvents -and $def.elementEvents.Count -gt 0) {
 			$eeChildIndent = "$parentIndent`t"
 		}
 
-		# Create Event element
+
 		$eeName = "$($ee.name)"
 		$eeHandler = "$($ee.handler)"
 		$callTypeAttr = if ($ee.callType) { " callType=`"$($ee.callType)`"" } else { "" }
@@ -7804,13 +7802,13 @@ if ($def.elementEvents -and $def.elementEvents.Count -gt 0) {
 	}
 }
 
-# === 12d. Форма: заголовок, свойства, события, исключённые команды, параметры, оформление, интерфейс ===
+
 
 $script:formLog = @()
 $script:formChanged = 0
 
-# Заголовок формы. Новый заголовок без AutoTitle в форме — AutoTitle=false (как в form-compile:
-# иначе платформа допишет к нему синоним объекта).
+
+
 $formTitleVal = $null; $hasFormTitle = $false
 $propsTitle = $def.properties -and $def.properties -is [System.Management.Automation.PSCustomObject] -and $null -ne $def.properties.PSObject.Properties['title']
 if ($null -ne $def.PSObject.Properties['title']) {
@@ -7823,7 +7821,7 @@ if ($hasFormTitle) {
 	$tNode = $root.SelectSingleNode("f:Title", $nsMgr)
 	if ($null -eq $formTitleVal -or ($formTitleVal -is [string] -and $formTitleVal -eq '')) {
 		if ($null -ne $tNode) { Remove-NodeWithWs $tNode; $script:formLog += "  * заголовок убран"; $script:formChanged++ }
-		# Без своего заголовка форма берёт синоним объекта — AutoTitle=false оставил бы её без заголовка
+
 		$at = $root.SelectSingleNode("f:AutoTitle", $nsMgr)
 		if (-not $autoGiven -and $null -ne $at -and $at.InnerText.Trim() -eq 'false') { Set-FormProperty 'autoTitle' $null }
 	} else {
@@ -7857,8 +7855,8 @@ if ($null -ne $def.PSObject.Properties['conditionalAppearance']) { Add-FormCondi
 
 if ($null -ne $def.PSObject.Properties['commandInterface']) { Add-FormCommandInterface $def.commandInterface }
 
-# В форме расширения обработчик без callType платформа читает как Before и так и пишет (замер на стенде) —
-# новым обработчикам вне BaseForm ставим его сразу, чтобы выгрузка не переписывала файл
+
+
 if ($script:isExtension) {
 	foreach ($n in $root.SelectNodes("//f:Event | //f:Action", $nsMgr)) {
 		if ($script:preexistingHandlers.Contains($n) -or $n.HasAttribute('callType')) { continue }
@@ -7867,37 +7865,37 @@ if ($script:isExtension) {
 	}
 }
 
-# Вид вызова обработчика (callType) бывает только в форме расширения
+
 if (-not $script:isExtension) {
 	$ctNode = $root.SelectSingleNode("//*[@callType]")
 	if ($null -ne $ctNode) { Fail "callType '$($ctNode.GetAttribute('callType'))' у '$($ctNode.InnerText)' — вид вызова обработчика задаётся только в форме расширения" }
 }
 
-# === 13. Save ===
+
 
 $content = $xmlDoc.OuterXml
-# Ensure encoding declaration is uppercase UTF-8
+
 $content = $content -replace '^<\?xml version="1.0" encoding="utf-8"\?>', '<?xml version="1.0" encoding="UTF-8"?>'
-# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 $content = [regex]::Replace($content, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
 
-# BOM — как у файла-назначения: правка не меняет того, о чём не просили (#44/#46/#47).
-# Выгрузка платформы всегда с BOM; без BOM — только файл, созданный не платформой.
+
+
 $targetBom = $true
 if (Test-Path -LiteralPath $resolvedFormPath) {
 	$head = [System.IO.File]::ReadAllBytes($resolvedFormPath)
 	$targetBom = ($head.Length -ge 3 -and $head[0] -eq 0xEF -and $head[1] -eq 0xBB -and $head[2] -eq 0xBF)
 }
 $enc = New-Object System.Text.UTF8Encoding($targetBom)
-# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 $targetEol = if ((Test-Path -LiteralPath $resolvedFormPath) -and ([System.IO.File]::ReadAllText($resolvedFormPath) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 $content = ($content -replace "`r`n", "`n") -replace "`n", $targetEol
 [System.IO.File]::WriteAllText($resolvedFormPath, $content, $enc)
 
-# === 14. Summary ===
+
 
 if ($script:isExtension) {
 	Write-Host "[EXTENSION] BaseForm detected — IDs start at 1000000+"

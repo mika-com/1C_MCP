@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Учётные данные базы: .v8-project.json и V8_DB_*, явный -Password важнее, секрет не печатается.
-//   node tests/skills/db-credentials.mjs
+
+
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -43,7 +43,7 @@ print(json.dumps({'UserName': args.UserName, 'Password': args.Password, 'InfoBas
   const payload = lines.filter((l) => l.startsWith('{')).pop();
   const scriptOut = [...lines.filter((l) => !l.startsWith('{')), r.stderr || ''].join('\n');
   let data = null;
-  try { data = JSON.parse(payload); } catch { /* ниже */ }
+  try { data = JSON.parse(payload); } catch {   }
   return { code: r.status, data, out: scriptOut, all: `${r.stdout || ''}\n${r.stderr || ''}` };
 }
 

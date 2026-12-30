@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Поправки диагностик расширения: QueryToMissingMetadata не ошибка, сравнение с "" в запросе.
+
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

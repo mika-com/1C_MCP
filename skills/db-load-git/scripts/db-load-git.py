@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# db-load-git v1.31 — Load Git changes into 1C database
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import atexit
@@ -14,8 +14,8 @@ import subprocess
 import sys
 import tempfile
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -23,7 +23,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -65,7 +65,7 @@ def _find_project_v8path(args):
         d = parent
 
 
-# --- Additional platform arguments ---
+
 V8_OWNED_KEYS = [
     "DESIGNER", "ENTERPRISE", "CREATEINFOBASE", "CONFIG",
     "/F", "/S", "/N", "/P", "/Out", "/DisableStartupDialogs",
@@ -74,11 +74,11 @@ V8_OWNED_KEYS = [
     "/DumpConfigToFiles", "/LoadConfigFromFiles", "/UpdateDBCfg",
     "/DumpExternalDataProcessorOrReportToFiles", "/LoadExternalDataProcessorOrReportFromFiles",
 ]
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 V8_BATCH_KEYS = [
     "/CheckConfig", "/CheckModules", "/CheckCanApplyConfigurationExtensions",
     "/DumpDBCfgList", "/DeleteCfg", "/UpdateCfg", "/CompareCfg", "/MergeCfg",
@@ -94,10 +94,10 @@ V8_SECRET_KEYS = ["/P", "/UC", "/WSP", "/AWSP", "/ConfigurationRepositoryP"]
 IBCMD_SECRET_KEYS = ["--password", "--token", "--db-pwd"]
 
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.py (сопоставление по configSrc).
+
+
+
+
 def _sg_find_v8project(start_dir):
     d = start_dir
     for _ in range(20):
@@ -146,7 +146,7 @@ def apply_db_credentials(args):
     Значение пароля в вывод не попадает."""
     if not hasattr(args, 'Password') and not hasattr(args, 'UserName'):
         return args
-    # Снять окружающие кавычки до сопоставления с .v8-project.json (clean_path ещё впереди).
+
     for _attr in ('InfoBasePath', 'InfoBaseServer', 'InfoBaseRef'):
         _v = getattr(args, _attr, '') or ''
         if isinstance(_v, str):
@@ -191,8 +191,8 @@ def resolve_repository_settings(args):
     rec = None
     if db_rec:
         if args.Extension:
-            # У расширения СВОЁ хранилище со своим путём (проверено): выбирается парой
-            # /ConfigurationRepositoryF"<путь расширения>" + -Extension "<Имя>".
+
+
             for ext in db_rec.get("extensions") or []:
                 if (ext.get("name") or "").lower() == args.Extension.lower():
                     rec = ext.get("repository")
@@ -201,7 +201,7 @@ def resolve_repository_settings(args):
             rec = db_rec.get("repository")
     path = args.RepositoryPath or ((rec or {}).get("path") or None)
     user = args.RepositoryUser or ((rec or {}).get("user") or None)
-    # Пустой пароль = отсутствующий: 1С требует опускать ключ целиком, а не передавать пустое значение.
+
     pwd = args.RepositoryPassword or ((rec or {}).get("password") or None)
     return {
         "path": path.strip().strip('"') if path else None,
@@ -224,8 +224,8 @@ def repository_args(repo):
     return a
 
 
-# Сообщения платформы про хранилище конфигурации называют причину, но не действие. Действие
-# дописываем сами: без него модель упирается в отказ и не знает, чем его лечить.
+
+
 def write_repository_hints(log_text):
     if not log_text:
         return
@@ -412,7 +412,7 @@ def resolve_v8path(v8path, args):
                 + glob.glob(r"C:\Program Files (x86)\1cv8\*\bin\1cv8.exe")
             )
         else:
-            # PY-only: PS-порт на *nix не исполняется, поэтому *nix-раскладки нет в .ps1.
+
             candidates = glob.glob("/opt/1cv8/*/1cv8")
         if candidates:
             v8path = max(candidates, key=_version_key)
@@ -421,7 +421,7 @@ def resolve_v8path(v8path, args):
             print("Error: 1C executable not found. Specify -V8Path")
             sys.exit(1)
     if os.path.isdir(v8path):
-        # PY-only: на *nix исполняемый называется "1cv8" (без .exe); ibcmd — только явным путём.
+
         exe = "1cv8.exe" if os.name == "nt" else "1cv8"
         v8path = os.path.join(v8path, exe)
     if not os.path.isfile(v8path):
@@ -503,19 +503,19 @@ def run_v8(v8path, arguments):
         cmd = '"' + v8path + '" ' + " ".join(arguments)
     else:
         def strip_framing_quotes(a):
-            # Кавычки, которыми мы обрамляем значения ради склейки на Windows, на POSIX
-            # становятся ЧАСТЬЮ значения. Проверено на darwin: путь с пробелом отдельным
-            # токеном даёт «Неопределена информационная база», а склеенный
-            # /ConfigurationRepositoryF"путь с пробелом" — «завершилось с ошибкой»;
-            # без кавычек обе формы работают.
+
+
+
+
+
             if len(a) > 1 and a[0] == '"' and a[-1] == '"':
-                return a[1:-1]                       # "значение" отдельным токеном
+                return a[1:-1]
             if a[0:1] == "/" and a[-1:] == '"' and '"' in a[:-1]:
                 i = a.index('"')
-                return a[:i] + a[i + 1:-1]           # /N"имя" -> /Nимя
-            return a                                 # File="…" не трогаем: там кавычки —
-                                                     # часть синтаксиса строки соединения,
-                                                     # и с ними на POSIX всё работает
+                return a[:i] + a[i + 1:-1]
+            return a
+
+
         cmd = [v8path] + [strip_framing_quotes(a) for a in arguments]
     r = subprocess.run(cmd, input=b"", capture_output=True)
     r.stdout = decode_platform_bytes(r.stdout)
@@ -555,8 +555,8 @@ def find_silent_rejections(log_text):
         "Ни один из документов не является регистратором для регистра",
         "Неверное значение перечисления",
         "не может быть приведен к типу",
-        # Режим совместимости выше платформы: объекты в базу не попадают, отказ приходит в
-        # рантайме. Обрезано до инвариантной части — конкретная версия в сообщении меняется.
+
+
         "Для работы с конфигурацией необходима версия платформы не меньше",
     ]
     found = []
@@ -663,7 +663,7 @@ def get_object_xml_from_subfile(relative_path):
     return None
 
 
-# Каталоги выгрузки объектов верхнего уровня → элемент в <ChildObjects> конфигурации.
+
 TYPE_DIR_TAG = {
     "Languages": "Language", "Subsystems": "Subsystem", "StyleItems": "StyleItem", "Styles": "Style",
     "CommonPictures": "CommonPicture", "SessionParameters": "SessionParameter", "Roles": "Role",
@@ -704,8 +704,8 @@ def get_deletion_verdicts(deleted, loaded, root, fmt):
         segs = d.split("/")
         ext_idx = segs.index("Ext") if "Ext" in segs else -1
         if ext_idx < 0 and d.lower().endswith(".xml") and (len(segs) == 2 or len(segs) >= 4):
-            # Описание объекта: владелец — Configuration.xml или описание объекта двумя уровнями выше.
-            # Элемент состава — по каталогу: Catalogs → Catalog, Forms → Form.
+
+
             if len(segs) == 2:
                 owner = "Configuration.xml"
                 tag = _TYPE_DIR_TAG_CI[segs[0].lower()]
@@ -731,7 +731,7 @@ def get_deletion_verdicts(deleted, loaded, root, fmt):
             continue
         if ext_idx < 0:
             continue
-        # Часть объекта: сам объект — сегменты до Ext. Удалён вместе с объектом — судьба объекта.
+
         if ("/".join(segs[:ext_idx]) + ".xml").lower() in deleted_set:
             continue
         result.append({"path": d, "applied": False,
@@ -823,11 +823,11 @@ def main():
     )
     parser.add_argument("-DryRun", action="store_true", help="Only show what would be loaded (no actual load)")
     parser.add_argument("-UpdateDB", action="store_true", help="Also update database configuration after load")
-    # Ключ для регрессов и верификации снапшотов, не для повседневного вызова: в SKILL.md
-    # намеренно не выносится. Поднимает код возврата, если платформа отчиталась об успехе,
-    # но в логе есть отбраковка.
+
+
+
     parser.add_argument("-StrictLog", action="store_true")
-    # Пропустить проверку применимости расширения после загрузки.
+
     parser.add_argument("-NoApplyCheck", action="store_true")
     parser.add_argument("-AdditionalV8Arguments", nargs="*", default=[],
                         help="Extra 1cv8 arguments, e.g. /UseHwLicenses+")
@@ -843,12 +843,12 @@ def main():
     assert_infobase_exists(args.InfoBasePath)
     args.ConfigDir = clean_path(args.ConfigDir, "-ConfigDir")
 
-    # --- Resolve V8Path (skip if DryRun) ---
+
     v8path = None
     if not args.DryRun:
         v8path = resolve_v8path(args.V8Path, args)
 
-    # --- Detect engine + validate connection (skip if DryRun) ---
+
     engine = "1cv8"
     if not args.DryRun:
         engine = "ibcmd" if os.path.basename(v8path).lower().startswith("ibcmd") else "1cv8"
@@ -860,7 +860,7 @@ def main():
             print("Error: specify -InfoBasePath or -InfoBaseServer + -InfoBaseRef")
             sys.exit(1)
 
-    # --- Resolve additional arguments for the selected engine ---
+
     arg_hints = {
         "/F": "-InfoBasePath",
         "/S": "-InfoBaseServer + -InfoBaseRef",
@@ -872,31 +872,31 @@ def main():
     }
     extra_args = resolve_extra_args(engine, v8_extra, ibcmd_extra, arg_hints)
 
-    # --- Validate config dir ---
+
     if not os.path.exists(args.ConfigDir):
         print(f"Error: config directory not found: {args.ConfigDir}")
         sys.exit(1)
 
-    # --- Validate Commit mode ---
+
     if args.Source == "Commit" and not args.CommitRange:
         print("Error: -CommitRange required for Source=Commit")
         sys.exit(1)
 
-    # --- -AllExtensions: загрузка частями идёт по одному расширению ---
-    # Конфигуратор сочетание -AllExtensions с -listFile отвергает сам, ibcmd его не поддерживает.
+
+
     if args.AllExtensions:
         print("Error: -AllExtensions cannot be combined with a partial load")
         print("  Загружайте расширения по одному: -Extension <имя>, -ConfigDir — каталог этого расширения.")
         sys.exit(1)
 
-    # --- Check git ---
+
     try:
         subprocess.run(["git", "--version"], capture_output=True, text=True, check=True)
     except (subprocess.CalledProcessError, FileNotFoundError):
         print("Error: git not found in PATH")
         sys.exit(1)
 
-    # --- Get changed files from Git ---
+
     changed_files = []
 
     if args.Source == "Staged":
@@ -915,7 +915,7 @@ def main():
         changed_files += run_git(args.ConfigDir, ["diff", "--name-only", "--no-renames", "--relative"])
         changed_files += run_git(args.ConfigDir, ["ls-files", "--others", "--exclude-standard"])
 
-    # Deduplicate and filter blanks
+
     changed_files = list(dict.fromkeys(f for f in changed_files if f.strip()))
 
     if len(changed_files) == 0:
@@ -924,7 +924,7 @@ def main():
 
     print(f"Git changes detected: {len(changed_files)} files")
 
-    # --- Filter and map to config files ---
+
     config_files = []
     support_skipped = []
     deleted_files = []
@@ -934,8 +934,8 @@ def main():
         if not file:
             continue
 
-        # Skip service files (not partially loadable). Support-state files are
-        # tracked to warn: support changes apply only via a full load.
+
+
         if file.endswith("ParentConfigurations.bin"):
             support_skipped.append(file)
             continue
@@ -947,12 +947,12 @@ def main():
             deleted_files.append(file)
 
         if file.endswith(".xml"):
-            # XML file — add directly if exists
+
             if os.path.exists(full_path):
                 if file not in config_files:
                     config_files.append(file)
         else:
-            # Non-XML (BSL, HTML, etc.) — map to parent object XML + include all Ext/ files
+
             object_xml = get_object_xml_from_subfile(file)
             if object_xml:
                 full_xml_path = os.path.join(args.ConfigDir, object_xml)
@@ -962,7 +962,7 @@ def main():
                     if os.path.exists(full_path) and file not in config_files:
                         config_files.append(file)
 
-                    # Add all files from Ext/ directory of the object
+
                     parts = re.split(r"[\\/]", file)
                     if len(parts) >= 2:
                         ext_dir = os.path.join(args.ConfigDir, parts[0], parts[1], "Ext")
@@ -998,9 +998,9 @@ def main():
         print("No configuration files found in changes")
         sys.exit(0)
 
-    # Корневой Configuration.xml — это объект «Конфигурация»: вместе с объектом платформа грузит
-    # его дочерние объекты, а у конфигурации это весь состав. В список он попадает из диффа сам,
-    # поэтому предупреждаем — пользователь его не выбирал.
+
+
+
     if any(x.replace("\\", "/").lower() == "configuration.xml" for x in config_files):
         print("[ВНИМАНИЕ] В изменениях есть Configuration.xml: платформа выполнит ПОЛНУЮ загрузку")
         print("  конфигурации, а не только изменённых объектов.")
@@ -1009,19 +1009,19 @@ def main():
     for f in config_files:
         print(f"  {f}")
 
-    # --- DryRun: stop here ---
+
     if args.DryRun:
         print("")
         print("DryRun mode - no changes applied")
         sys.exit(0)
 
-    # --- Temp dir ---
+
     temp_dir = os.path.join(tempfile.gettempdir(), f"db_load_git_{random.randint(0, 999999)}")
     os.makedirs(temp_dir, exist_ok=True)
 
     try:
         if engine == "ibcmd":
-            # --- ibcmd branch (file infobase only; import specific files) ---
+
             if args.Format == "Plain":
                 print("Error: ibcmd config import supports hierarchical format only (use -Format Hierarchical or 1cv8)")
                 sys.exit(1)
@@ -1060,7 +1060,7 @@ def main():
                 else:
                     print(f"Error updating database configuration (code: {exit_code}){describe_exit(exit_code)}")
                 print_platform_output(ar)
-            # Проверку применимости умеет только 1cv8 — соединение для неё собираем в его форме.
+
             if (exit_code == 0 and args.Extension
                     and apply_check_enabled(args.NoApplyCheck)):
                 ac_conn = ["/F", f'"{args.InfoBasePath}"']
@@ -1073,13 +1073,13 @@ def main():
 
             sys.exit(exit_code)
 
-        # --- Write list file (UTF-8 with BOM) ---
+
         list_file = os.path.join(temp_dir, "load_list.txt")
         with open(list_file, "w", encoding="utf-8-sig") as f:
             f.write("\n".join(config_files))
 
-        # --- Build arguments ---
-        # Аргументы соединения собираем отдельно: тем же набором пойдёт проверка применимости.
+
+
         conn_args = []
 
         if args.InfoBaseServer and args.InfoBaseRef:
@@ -1092,8 +1092,8 @@ def main():
         if args.Password:
             conn_args.append(f'/P"{args.Password}"')
 
-        # База под хранилищем не примет НИ ОДНОЙ операции конфигуратора без этих реквизитов, а для
-        # базы вне хранилища они безвредны — поэтому подставляем всегда, когда они известны.
+
+
         repo = resolve_repository_settings(args)
         conn_args.extend(repository_args(repo))
 
@@ -1105,21 +1105,21 @@ def main():
         arguments.append("-partial")
         arguments.append("-updateConfigDumpInfo")
 
-        # --- Extensions ---
+
         if args.Extension:
             arguments += ["-Extension", f'"{args.Extension}"']
 
-        # --- UpdateDB ---
+
         if args.UpdateDB:
             arguments.append("/UpdateDBCfg")
 
-        # --- Output ---
+
         out_file = os.path.join(temp_dir, "load_log.txt")
         arguments += ["/Out", f'"{out_file}"']
         arguments.append("/DisableStartupDialogs")
         arguments.extend(quote_if_needed(a) for a in extra_args)
 
-        # --- Execute ---
+
         print("")
         print("Executing partial configuration load...")
         print(f"Running: 1cv8.exe {_redact(' '.join(format_args_for_display(arguments, engine)), args.Password, args.UserName, repo['password'])}")
@@ -1127,7 +1127,7 @@ def main():
         result = run_v8(v8path, arguments)
         exit_code = result.returncode
 
-        # --- Result ---
+
         print("")
         if exit_code == 0:
             print("Load completed successfully"); print("[безопасный режим] Расширение после загрузки включено в безопасном режиме: перехватчики не выполняются. До браузера сними его — db-cfe-admin set-properties <база> -Name <Имя> -SafeMode off (только ibcmd и файловая база). Нет ibcmd или база серверная — остановись и спроси пользователя, веб-клиент не открывай.") if (getattr(args, "Extension", None) or getattr(args, "AllExtensions", None)) else None
@@ -1149,12 +1149,12 @@ def main():
         print_platform_output(result)
         write_repository_hints(log_content)
 
-        # Причину не называем: строки лога печатаются следом и говорят за себя, а класс проблемы
-        # разный — от отброшенного свойства до нерабочей на этой платформе конфигурации. Подсказку
-        # про -StrictLog не даём: операция уже выполнена, повторять её ради того же текста незачем.
+
+
+
         silent_failures = find_silent_rejections(log_content)
-        # Только при успехе: при провале лог уже выведен целиком, а блок повторял бы его строки
-        # под заголовком «reported success» — неправдой рядом с «Error … (code: N)».
+
+
         if exit_code == 0 and silent_failures:
             print(
                 f"[warning] platform reported success, but the log contains "
@@ -1165,7 +1165,7 @@ def main():
             if args.StrictLog:
                 exit_code = 1
 
-        # Расширение могло загрузиться «успешно» и остаться неприменимым — спрашиваем платформу.
+
         if (exit_code == 0 and args.Extension
                 and apply_check_enabled(args.NoApplyCheck)):
             if apply_check_report(v8path, conn_args, args.Extension, extra_args) and args.StrictLog:

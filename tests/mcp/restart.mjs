@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Обёртка MCP переживает падение дочернего процесса и отвечает на незакрытый запрос.
+
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +33,7 @@ rl.on('line', (line) => {
 const child = spawn(process.execPath, [wrapper, fake, counter], { stdio: ['pipe', 'pipe', 'inherit'] });
 const rl = createInterface({ input: child.stdout });
 const got = [];
-rl.on('line', (line) => { try { got.push(JSON.parse(line)); } catch { /* */ } });
+rl.on('line', (line) => { try { got.push(JSON.parse(line)); } catch {   } });
 
 const send = (msg) => child.stdin.write(JSON.stringify(msg) + '\n');
 send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });

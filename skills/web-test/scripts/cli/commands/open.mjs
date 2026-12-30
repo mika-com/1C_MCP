@@ -1,15 +1,3 @@
-// web-test cli/commands/open — OpenCode: открыть сеанс браузера или взять уже открытый.
-// Файл порта (skill-overlays/), в upstream cc-1c-skills его нет.
-//
-// Зачем: shell OpenCode завершает процессы, запущенные обычным вызовом, когда вызов закончился (или по
-// таймауту 2 мин), а `run` по построению открывает браузер, выполняет скрипт и закрывает браузер. Если агент
-// работает по шагам, каждый шаг открывал 1С заново. `open` запускает `start` отдельным (detached) процессом,
-// ждёт готовности 1С и возвращается; процесс браузера живёт дальше — между вызовами `exec`, после конца
-// вызова shell и без флага background. Повторный `open` с тем же адресом возвращает живой сеанс.
-// Закрывается сеанс командой `stop` или сам после простоя (WEB_TEST_IDLE_MIN, по умолчанию 30 мин).
-//
-// Несколько пользователей RDP: файл сеанса — свой у каждого пользователя (временный каталог), сервер
-// принимает запросы только с токеном из этого файла, а `open` завершает только процесс, который сам запустил.
 import { spawn, spawnSync } from 'child_process';
 import { existsSync, readFileSync, openSync, closeSync, unlinkSync, statSync, writeSync } from 'fs';
 import { resolve, dirname } from 'path';
@@ -52,7 +40,7 @@ async function stopServer(sess, timeoutMs = 60000) {
   try {
     const resp = await fetch(`http://127.0.0.1:${sess.port}${tokenPrefix(sess)}/stop`,
       { method: 'POST', signal: AbortSignal.timeout(timeoutMs) });
-    if (!resp.ok) return;   // не наш сервер (порт занят другим процессом) — не ждём и не трогаем
+    if (!resp.ok) return;
   } catch {}
   const t0 = Date.now();
   while (sess.pid && alive(sess.pid) && Date.now() - t0 < timeoutMs) await sleep(250);
@@ -71,7 +59,7 @@ function tail(file, max = 2000) {
   try { const s = readFileSync(file, 'utf-8'); return s.length > max ? s.slice(-max) : s; } catch { return ''; }
 }
 
-/** Исключить два одновременных `open` одного пользователя (два браузера, две лицензии). */
+
 function takeLock(lockFile, staleMs) {
   for (let i = 0; i < 2; i++) {
     try {
@@ -90,10 +78,8 @@ function takeLock(lockFile, staleMs) {
   return false;
 }
 
-/**
- * Открыть сеанс или вернуть открытый.
- * opts: sessionFile, runScript, startArgs (доп. флаги для start), timeoutMs, idleMin, cwd, env.
- */
+
+
 export async function openSession(url, opts = {}) {
   const sessionFile = opts.sessionFile || SESSION_FILE;
   const runScript = opts.runScript || RUN_SCRIPT;
@@ -103,7 +89,7 @@ export async function openSession(url, opts = {}) {
   const logFile = logFileFor(sessionFile);
   const lockFile = sessionFile + '.lock';
 
-  // 1. Уже открытый сеанс
+
   let restartedFrom = null;
   const existing = readSession(sessionFile);
   if (existing) {
@@ -113,7 +99,7 @@ export async function openSession(url, opts = {}) {
         pid: existing.pid, port: existing.port, startedAt: existing.startedAt, idleMin: existing.idleMin };
     }
     if (p.reachable) {
-      // Другая база или браузер закрыт вручную — штатно закрываем свой сервер (выход из 1С)
+
       if (p.connected) restartedFrom = existing.url;
       await stopServer(existing);
     }
@@ -121,7 +107,7 @@ export async function openSession(url, opts = {}) {
   }
   if (!url) return { ok: false, error: 'No active session. Usage: node run.mjs open <url>' };
 
-  // 2. Блокировка: второй `open` ждёт первый и берёт его сеанс
+
   if (!takeLock(lockFile, timeoutMs + 30000)) {
     const t0 = Date.now();
     while (Date.now() - t0 < timeoutMs) {
@@ -137,7 +123,7 @@ export async function openSession(url, opts = {}) {
   }
 
   try {
-    // 3. Отдельный процесс start: не дочерний для shell OpenCode, переживает конец вызова
+
     const logFd = openSync(logFile, 'w', 0o600);
     let child;
     try {
@@ -146,7 +132,7 @@ export async function openSession(url, opts = {}) {
         env: { ...env, WEB_TEST_IDLE_MIN: String(idleMin) },
         detached: true,
         stdio: ['ignore', logFd, logFd],
-        windowsHide: false,   // браузер 1С — видимое окно (headless 1С не поддерживает)
+        windowsHide: false,
       });
     } finally {
       closeSync(logFd);
@@ -156,7 +142,7 @@ export async function openSession(url, opts = {}) {
     child.on('error', (e) => { exited = { error: e.message }; });
     child.unref();
 
-    // 4. Ждём, пока сервер запишет файл сеанса и 1С загрузится
+
     const t0 = Date.now();
     while (Date.now() - t0 < timeoutMs) {
       await sleep(500);

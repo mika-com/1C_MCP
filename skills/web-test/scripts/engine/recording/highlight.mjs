@@ -1,6 +1,3 @@
-// web-test recording/highlight v1.17 — Visual highlight overlay (single + auto-mode for clickElement/fillFields/selectValue).
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-
 import {
   page, highlightMode, ensureConnected, normYo,
   setHighlightMode,
@@ -10,26 +7,19 @@ import {
   findClickTargetScript, resolveFieldsScript,
 } from '../../dom.mjs';
 
-/**
- * Highlight an element on the page (visual accent for video recordings).
- * Uses overlay div for visibility (not clipped by overflow:hidden), with
- * requestAnimationFrame tracking so it follows layout shifts (async banners etc).
- * @param {string} text  Element text/label (fuzzy match, same as clickElement/fillFields)
- * @param {object} [opts]
- * @param {string} [opts.color]    Outline color (default: '#e74c3c')
- * @param {number} [opts.padding]  Extra padding around element (default: 4)
- */
+
+
 export async function highlight(text, opts = {}) {
   ensureConnected();
   const { color = '#e74c3c', padding = 4, table } = opts;
 
-  // Remove previous highlight first
+
   await unhighlight();
 
   let elId = null;
 
-  // 0. Open submenu/popup — highest priority (submenu overlays the form,
-  // so form search would match grid rows behind the popup)
+
+
   const popupItems = await page.evaluate(readSubmenuScript());
   if (Array.isArray(popupItems) && popupItems.length > 0) {
     const target = normYo(text.toLowerCase());
@@ -37,8 +27,8 @@ export async function highlight(text, opts = {}) {
     if (!found) found = popupItems.find(i => normYo(i.name.toLowerCase()).startsWith(target));
     if (!found) found = popupItems.find(i => normYo(i.name.toLowerCase()).includes(target));
     if (found) {
-      // 1C duplicates IDs in clouds — getElementById returns the hidden copy.
-      // Use elementFromPoint to find the visible element and get its actual rect.
+
+
       await page.evaluate(({ x, y, color, padding }) => {
         const el = document.elementFromPoint(x, y);
         if (!el) return;
@@ -58,14 +48,14 @@ export async function highlight(text, opts = {}) {
           `box-shadow:0 0 16px ${color}80`,
         ].join(';');
       }, { x: found.x, y: found.y, color, padding });
-      return; // overlay placed, done
+      return;
     }
   }
 
-  // 1. Visible commands on the function panel (cmd_XXX_txt elements)
-  // Must be checked BEFORE form search: when the section content panel
-  // is showing, the form behind it is hidden but detectFormScript still
-  // finds it, and form buttons match before commands.
+
+
+
+
   if (!elId) {
     elId = await page.evaluate(`(() => {
       const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/ё/gi, 'е');
@@ -79,9 +69,9 @@ export async function highlight(text, opts = {}) {
     })()`);
   }
 
-  // 1b. Command group headers on the function panel (eAccentColor labels).
-  //     Match header text, then highlight the header + commands below it
-  //     until the next spacer/header/end.
+
+
+
   if (!elId) {
     const groupDone = await page.evaluate(({ target, color, padding }) => {
       const container = document.querySelector('#funcPanel_container');
@@ -95,7 +85,7 @@ export async function highlight(text, opts = {}) {
       if (!headerEl) headerEl = headers.find(h => norm(h.textContent).includes(target));
       if (!headerEl) return false;
 
-      // Collect header + following cmd siblings until next spacer/header
+
       const parent = headerEl.parentElement;
       const children = [...parent.children];
       const startIdx = children.indexOf(headerEl);
@@ -107,7 +97,7 @@ export async function highlight(text, opts = {}) {
         groupEls.push(el);
       }
 
-      // Bounding box
+
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const el of groupEls) {
         const r = el.getBoundingClientRect();
@@ -131,10 +121,10 @@ export async function highlight(text, opts = {}) {
     if (groupDone) return;
   }
 
-  // 2. Form groups/panels — checked BEFORE buttons/fields because group names
-  //    often collide with command bar buttons (e.g. "БизнесПроцессы" is both a
-  //    panel and a command bar element). Includes _container and _div elements
-  //    but skips logicGroupContainer (Representation=None, height=0).
+
+
+
+
   if (!elId) {
     const formNum = await page.evaluate(detectFormScript());
     if (formNum !== null) {
@@ -164,11 +154,11 @@ export async function highlight(text, opts = {}) {
     }
   }
 
-  // 3. Form-scoped search (buttons, links, fields, grid rows)
+
   if (!elId) {
     const formNum = await page.evaluate(detectFormScript());
     if (formNum !== null) {
-      // 3a. Try button/link/tab/gridRow via findClickTargetScript
+
       let gridSelector;
       if (table) {
         const resolved = await page.evaluate(resolveGridScript(formNum, table));
@@ -179,7 +169,7 @@ export async function highlight(text, opts = {}) {
         if (target.id) {
           elId = target.id;
         } else if (target.x && target.y) {
-          // Grid row — find the gridLine element and tag it
+
           elId = await page.evaluate(`(() => {
             const p = ${JSON.stringify(`form${formNum}_`)};
             const grid = document.querySelector('[id^="' + p + '"].grid');
@@ -201,7 +191,7 @@ export async function highlight(text, opts = {}) {
         }
       }
 
-      // 3b. If not found as button — try as field via resolveFieldsScript
+
       if (!elId) {
         const dummyFields = { [text]: '' };
         const resolved = await page.evaluate(resolveFieldsScript(formNum, dummyFields));
@@ -212,7 +202,7 @@ export async function highlight(text, opts = {}) {
     }
   }
 
-  // 4. Fallback: sections (sidebar navigation)
+
   if (!elId) {
     elId = await page.evaluate(`(() => {
       const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/ё/gi, 'е');
@@ -226,7 +216,7 @@ export async function highlight(text, opts = {}) {
   }
 
   if (!elId) {
-    // Collect available elements to help the caller fix the name
+
     const available = await page.evaluate(`(() => {
       const norm = s => (s?.trim().replace(/\\u00a0/g, ' ') || '').replace(/ё/gi, 'е');
       const result = {};
@@ -244,7 +234,7 @@ export async function highlight(text, opts = {}) {
       if (secs.length) result.sections = secs;
       // Form elements
       ${(() => {
-        // Detect form inline to avoid extra evaluate round-trip
+
         return `
         const forms = {};
         document.querySelectorAll('[id^="form"]').forEach(el => {
@@ -282,7 +272,7 @@ export async function highlight(text, opts = {}) {
     throw new Error(`highlight: "${text}" not found${hint}`);
   }
 
-  // Overlay div + rAF tracking loop (not clipped by overflow:hidden, follows layout shifts)
+
   await page.evaluate(({ elId, color, padding }) => {
     const target = document.getElementById(elId);
     if (!target) return;
@@ -303,9 +293,9 @@ export async function highlight(text, opts = {}) {
       ].join(';');
     }
     sync();
-    // Track position changes via rAF
+
     function tick() {
-      if (!document.getElementById('__web_test_highlight')) return; // stopped
+      if (!document.getElementById('__web_test_highlight')) return;
       sync();
       requestAnimationFrame(tick);
     }
@@ -313,28 +303,25 @@ export async function highlight(text, opts = {}) {
   }, { elId, color, padding });
 }
 
-/** Remove the highlight overlay. */
+
 export async function unhighlight() {
   ensureConnected();
   await page.evaluate(() => {
     const el = document.getElementById('__web_test_highlight');
-    if (el) el.remove(); // also stops rAF loop (id check)
-    // Clean up temp ID from grid rows
+    if (el) el.remove();
+
     const tmp = document.getElementById('__wt_hl_tmp');
     if (tmp) tmp.removeAttribute('id');
   });
 }
 
-/**
- * Toggle auto-highlight mode. When enabled, clickElement/fillFields/selectValue
- * automatically highlight the target element before acting.
- * @param {boolean} on  true to enable, false to disable
- */
+
+
 export function setHighlight(on) {
   setHighlightMode(!!on);
 }
 
-/** @returns {boolean} Whether auto-highlight mode is active. */
+
 export function isHighlightMode() {
   return highlightMode;
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# role-info v1.6 — Analyze 1C role rights
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -12,8 +12,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +21,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -34,7 +34,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Argument parsing ---
+
 parser = argparse.ArgumentParser(description="Analyze 1C role rights", allow_abbrev=False)
 parser.add_argument("-RightsPath", "-Path", required=True, help="Path to Rights.xml")
 parser.add_argument("-ShowDenied", action="store_true", default=False, help="Show denied rights")
@@ -43,13 +43,13 @@ parser.add_argument("-Offset", type=int, default=0, help="Lines to skip")
 parser.add_argument("-OutFile", default="", help="Write output to file")
 args = ci_parse_args(parser)
 
-# --- Output helper (collect all, paginate at the end) ---
+
 lines_buf = []
 
 def out(text=""):
     lines_buf.append(text)
 
-# --- Resolve paths ---
+
 rights_path = args.RightsPath
 if not os.path.isabs(rights_path):
     rights_path = os.path.join(os.getcwd(), rights_path)
@@ -58,12 +58,12 @@ if not os.path.isfile(rights_path):
     print(f"[ERROR] File not found: {rights_path}")
     sys.exit(1)
 
-# --- Try to find metadata file for role name/synonym ---
+
 role_name = ""
 role_synonym = ""
-ext_dir = os.path.dirname(rights_path)        # .../Ext
-role_dir = os.path.dirname(ext_dir)            # .../RoleName
-roles_dir = os.path.dirname(role_dir)          # .../Roles
+ext_dir = os.path.dirname(rights_path)
+role_dir = os.path.dirname(ext_dir)
+roles_dir = os.path.dirname(role_dir)
 role_folder_name = os.path.basename(role_dir)
 meta_path = os.path.join(roles_dir, f"{role_folder_name}.xml")
 
@@ -89,19 +89,19 @@ if os.path.isfile(meta_path):
 if not role_name:
     role_name = role_folder_name
 
-# --- Parse Rights.xml ---
+
 tree = etree.parse(rights_path, etree.XMLParser(remove_blank_text=False))
 root = tree.getroot()
 rights_ns = "http://v8.1c.ru/8.2/roles"
 NSMAP = {"r": rights_ns}
 
-# Global flags
+
 set_for_new = root.get("setForNewObjects", "")
 set_for_attrs = root.get("setForAttributesByDefault", "")
 independent_child = root.get("independentRightsOfChildObjects", "")
 
-# --- Collect objects ---
-allowed = OrderedDict()   # type -> OrderedDict { shortName -> [rights] }
+
+allowed = OrderedDict()
 denied = OrderedDict()
 rls_objects = []
 total_allowed = 0
@@ -159,7 +159,7 @@ for obj in root.findall("r:object", NSMAP):
                 denied[type_prefix][short_name] = []
             denied[type_prefix][short_name].append(r["name"])
 
-# --- Restriction templates ---
+
 templates = []
 for tpl in root.findall("r:restrictionTemplate", NSMAP):
     for child in tpl:
@@ -195,7 +195,7 @@ def get_support_status_for_path(target_path):
                 return False
             return False
         rp = os.path.abspath(target_path)
-        # The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
         elem_uuid = root_uuid(rp)
         if _sg_is_external_root(rp):
             return None
@@ -253,7 +253,7 @@ def get_support_status_for_path(target_path):
         return "не на поддержке"
 
 
-# --- Output ---
+
 header = f"=== Role: {role_name}"
 if role_synonym:
     header += f' --- "{role_synonym}"'
@@ -267,7 +267,7 @@ out()
 out(f"Properties: setForNewObjects={set_for_new}, setForAttributesByDefault={set_for_attrs}, independentRightsOfChildObjects={independent_child}")
 out()
 
-# Helper: output group
+
 def out_group(obj_map, is_denied=False):
     for short_name, rights_list in obj_map.items():
         if is_denied:
@@ -276,7 +276,7 @@ def out_group(obj_map, is_denied=False):
             rights_str = ", ".join(rights_list)
         out(f"    {short_name}: {rights_str}")
 
-# Allowed rights grouped by type
+
 if len(allowed) > 0:
     out("Allowed rights:")
     out()
@@ -288,7 +288,7 @@ else:
     out("(no allowed rights)")
     out()
 
-# Denied rights
+
 if args.ShowDenied and len(denied) > 0:
     out("Denied rights:")
     out()
@@ -300,11 +300,11 @@ elif total_denied > 0:
     out(f"Denied: {total_denied} rights (use -ShowDenied to list)")
     out()
 
-# RLS summary
+
 if len(rls_objects) > 0:
     out(f"RLS: {len(rls_objects)} restrictions")
 
-# Templates
+
 if len(templates) > 0:
     out(f"Templates: {', '.join(templates)}")
 
@@ -312,7 +312,7 @@ out()
 out("---")
 out(f"Total: {total_allowed} allowed, {total_denied} denied")
 
-# --- Pagination and output ---
+
 total_lines = len(lines_buf)
 out_lines = lines_buf[:]
 

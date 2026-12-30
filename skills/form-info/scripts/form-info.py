@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# form-info v1.10 — Analyze 1C managed form structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -8,8 +8,8 @@ import re
 import sys
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -17,7 +17,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -30,7 +30,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Namespace map ---
+
 
 NSMAP = {
     "d": "http://v8.1c.ru/8.3/xcf/logform",
@@ -43,7 +43,7 @@ NSMAP = {
     "dcsset": "http://v8.1c.ru/8.1/data-composition-system/settings",
 }
 
-# --- Skip elements ---
+
 
 SKIP_ELEMENTS = {
     "ExtendedTooltip",
@@ -55,7 +55,7 @@ SKIP_ELEMENTS = {
 }
 
 
-# --- Helper: extract multilang text ---
+
 
 def get_ml_text(node):
     if node is None:
@@ -63,14 +63,14 @@ def get_ml_text(node):
     content = node.find("v8:item/v8:content", NSMAP)
     if content is not None and content.text:
         return content.text
-    # Fallback: concatenate all text
+
     text = "".join(node.itertext()).strip()
     if text:
         return text
     return ""
 
 
-# --- Helper: format type compactly ---
+
 
 def format_type(type_node):
     if type_node is None or len(type_node) == 0:
@@ -159,7 +159,7 @@ def format_type(type_node):
     return " | ".join(parts)
 
 
-# --- Helper: check if title differs from name ---
+
 
 def test_title_differs(node, name):
     title_node = node.find("d:Title", NSMAP)
@@ -168,7 +168,7 @@ def test_title_differs(node, name):
     title_text = get_ml_text(title_node)
     if not title_text:
         return None
-    # Normalize: remove spaces, lowercase
+
     norm_title = title_text.replace(" ", "").lower()
     norm_name = name.lower()
     if norm_title == norm_name:
@@ -176,7 +176,7 @@ def test_title_differs(node, name):
     return title_text
 
 
-# --- Helper: get events as compact string ---
+
 
 def get_events_str(node):
     events_node = node.find("d:Events", NSMAP)
@@ -195,7 +195,7 @@ def get_events_str(node):
     return " {" + ", ".join(evts) + "}"
 
 
-# --- Helper: get flags ---
+
 
 def get_flags(node):
     flags = []
@@ -213,7 +213,7 @@ def get_flags(node):
     return " [" + ",".join(flags) + "]"
 
 
-# --- Element type abbreviations ---
+
 
 def get_element_tag(node):
     local_name = etree.QName(node.tag).localname
@@ -273,7 +273,7 @@ def get_element_tag(node):
         return f"[{local_name}]"
 
 
-# --- Count significant children (for Page summary) ---
+
 
 def count_significant_children(child_items_node):
     if child_items_node is None:
@@ -289,10 +289,10 @@ def count_significant_children(child_items_node):
     return count
 
 
-# --- Build element tree recursively ---
 
-# Командная панель и контекстное меню элемента — в дереве, только если в них есть своё:
-# кнопки, подменю или отключённое автозаполнение. Стандартные пустые не шумят.
+
+
+
 def get_own_panels(node):
     out = []
     for c in node:
@@ -343,7 +343,7 @@ def build_tree_nodes(children, prefix, tree_lines, expand="", state=None):
             if af is not None and af.text == "false":
                 flags += " [autofill:false]"
 
-        # DataPath or CommandName
+
         binding = ""
         dp = child.find("d:DataPath", NSMAP)
         if dp is not None and dp.text:
@@ -365,14 +365,14 @@ def build_tree_nodes(children, prefix, tree_lines, expand="", state=None):
                     else:
                         binding = f" -> {cn_val}"
 
-        # Title differs?
+
         title_str = ""
         diff_title = test_title_differs(child, name)
         if diff_title:
             title_str = f" [title:{diff_title}]"
 
         panels = get_own_panels(child)
-        # Панель таблицы с нестандартным именем — имя в строке таблицы (нужно для правки формы)
+
         panel_str = ""
         if local_name == "Table":
             acb = child.find("d:AutoCommandBar", NSMAP)
@@ -383,7 +383,7 @@ def build_tree_nodes(children, prefix, tree_lines, expand="", state=None):
         line = f"{prefix}{connector} {tag} {name}{binding}{flags}{title_str}{panel_str}{events}"
         tree_lines.append(line)
 
-        # Recurse into containers (but not Page -- show summary unless expanded)
+
         if local_name == "Page":
             ci = child.find("d:ChildItems", NSMAP)
             page_name = child.get("name", "")
@@ -404,10 +404,10 @@ def build_tree_nodes(children, prefix, tree_lines, expand="", state=None):
                 build_tree_nodes(sub, prefix + continuation, tree_lines, expand, state)
 
 
-# --- Support status (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Walks up from the target path, taking the
-# uuid of the nearest element meta-xml and the config root bin. Never throws —
-# degrades to "не на поддержке".
+
+
+
+
 def get_support_status_for_path(target_path):
     try:
         def root_uuid(xml_path):
@@ -433,7 +433,7 @@ def get_support_status_for_path(target_path):
                 return False
             return False
         rp = os.path.abspath(target_path)
-        # The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
         elem_uuid = root_uuid(rp)
         if _sg_is_external_root(rp):
             return None
@@ -491,7 +491,7 @@ def get_support_status_for_path(target_path):
         return "не на поддержке"
 
 
-# --- Main ---
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
@@ -508,20 +508,20 @@ def main():
     offset = args.Offset
     expand = args.Expand
 
-    # --- Resolve FormPath ---
+
     if not os.path.isabs(form_path):
         form_path = os.path.join(os.getcwd(), form_path)
-    # A: Directory → Ext/Form.xml
+
     if os.path.isdir(form_path):
         form_path = os.path.join(form_path, "Ext", "Form.xml")
-    # B1: Missing Ext/ (Forms/Форма/Form.xml → Forms/Форма/Ext/Form.xml)
+
     if not os.path.isfile(form_path):
         fn = os.path.basename(form_path)
         if fn == "Form.xml":
             c = os.path.join(os.path.dirname(form_path), "Ext", fn)
             if os.path.isfile(c):
                 form_path = c
-    # B2: Descriptor (Forms/Форма.xml → Forms/Форма/Ext/Form.xml)
+
     if not os.path.isfile(form_path) and form_path.endswith(".xml"):
         stem = os.path.splitext(os.path.basename(form_path))[0]
         parent = os.path.dirname(form_path)
@@ -533,23 +533,23 @@ def main():
         print(f"File not found: {form_path}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Load XML ---
+
     parser_xml = etree.XMLParser(remove_blank_text=False)
     tree = etree.parse(form_path, parser_xml)
     root = tree.getroot()
 
-    # --- Detect extension (BaseForm) ---
+
     base_form_node = root.find("d:BaseForm", NSMAP)
     is_extension = base_form_node is not None
 
-    # --- Determine form name and object from path ---
+
     resolved_path = os.path.abspath(form_path)
     parts = resolved_path.replace("\\", "/").split("/")
 
     form_name = ""
     object_context = ""
 
-    # Look for /Forms/<FormName>/Ext/Form.xml pattern
+
     forms_idx = -1
     for i in range(len(parts) - 1, -1, -1):
         if parts[i] == "Forms":
@@ -558,13 +558,13 @@ def main():
 
     if forms_idx >= 0 and (forms_idx + 1) < len(parts):
         form_name = parts[forms_idx + 1]
-        # Object is 2 levels up: .../<ObjectType>/<ObjectName>/Forms/...
+
         if forms_idx >= 2:
             obj_type = parts[forms_idx - 2]
             obj_name = parts[forms_idx - 1]
             object_context = f"{obj_type}.{obj_name}"
     else:
-        # CommonForms pattern: .../<ObjectType>/<FormName>/Ext/Form.xml
+
         ext_idx = -1
         for i in range(len(parts) - 1, -1, -1):
             if parts[i] == "Ext":
@@ -577,10 +577,10 @@ def main():
         else:
             form_name = os.path.splitext(os.path.basename(form_path))[0]
 
-    # --- Collect output ---
+
     lines = []
 
-    # Header -- include Title if present
+
     title_node = root.find("d:Title", NSMAP)
     form_title = None
     if title_node is not None:
@@ -600,7 +600,7 @@ def main():
     if _support is not None:
         lines.append(f"Поддержка: {_support}")
 
-    # --- Form properties (Title excluded -- shown in header) ---
+
     prop_names = [
         "Width", "Height", "Group",
         "WindowOpeningMode", "EnterKeyBehavior", "AutoTitle", "AutoURL",
@@ -625,12 +625,12 @@ def main():
         lines.append("")
         lines.append("Properties: " + ", ".join(props))
 
-    # --- Excluded commands ---
+
     excluded_cmds = []
     for ec in root.findall("d:CommandSet/d:ExcludedCommand", NSMAP):
         excluded_cmds.append(ec.text or "")
 
-    # --- Form events ---
+
     form_events = root.find("d:Events", NSMAP)
     if form_events is not None and len(form_events) > 0:
         lines.append("")
@@ -642,7 +642,7 @@ def main():
             ct_str = f"[{ct}]" if ct else ""
             lines.append(f"  {e_name}{ct_str} -> {e_handler}")
 
-    # --- Main AutoCommandBar (form's id=-1 panel) ---
+
     def format_main_acb(acb_node):
         if acb_node is None:
             return []
@@ -687,7 +687,7 @@ def main():
         lines.append("")
         lines.extend(acb_lines)
 
-    # --- Element tree ---
+
     tree_state = {"has_collapsed": False}
     child_items = root.find("d:ChildItems", NSMAP)
     if child_items is not None:
@@ -701,7 +701,7 @@ def main():
         lines.append("")
         lines.extend(acb_lines)
 
-    # --- Attributes ---
+
     attrs_node = root.find("d:Attributes", NSMAP)
     if attrs_node is not None:
         attr_lines = []
@@ -716,7 +716,7 @@ def main():
             prefix_char = "*" if is_main else " "
             main_suffix = " (main)" if is_main else ""
 
-            # DynamicList: show MainTable
+
             settings = attr.find("d:Settings", NSMAP)
             dyn_table = ""
             if settings is not None and type_str == "DynamicList":
@@ -724,7 +724,7 @@ def main():
                 if mt is not None and mt.text:
                     dyn_table = f" -> {mt.text}"
 
-            # ValueTable/ValueTree columns
+
             col_str = ""
             columns = attr.find("d:Columns", NSMAP)
             if columns is not None and type_str in ("ValueTable", "ValueTree"):
@@ -751,7 +751,7 @@ def main():
             lines.append("Attributes:")
             lines.extend(attr_lines)
 
-    # --- Parameters ---
+
     params_node = root.find("d:Parameters", NSMAP)
     if params_node is not None:
         param_lines = []
@@ -774,7 +774,7 @@ def main():
             lines.append("Parameters:")
             lines.extend(param_lines)
 
-    # --- Commands ---
+
     cmds_node = root.find("d:Commands", NSMAP)
     if cmds_node is not None:
         cmd_lines = []
@@ -783,7 +783,7 @@ def main():
             shortcut = cmd.find("d:Shortcut", NSMAP)
             sc_str = f" [{shortcut.text}]" if shortcut is not None and shortcut.text else ""
 
-            # Collect all Action elements (may have multiple with callType)
+
             actions = cmd.findall("d:Action", NSMAP)
             if len(actions) > 1:
                 act_parts = []
@@ -806,19 +806,19 @@ def main():
             lines.append("Commands:")
             lines.extend(cmd_lines)
 
-    # --- BaseForm footer ---
+
     if is_extension:
         bf_version = base_form_node.get("version", "")
         bf_str = f"present (version {bf_version})" if bf_version else "present"
         lines.append("")
         lines.append(f"BaseForm: {bf_str}")
 
-    # --- Expand hint ---
+
     if tree_state["has_collapsed"]:
         lines.append("")
         lines.append("Hint: use -Expand <name> to expand a collapsed section, -Expand * for all")
 
-    # --- Truncation protection ---
+
     total_lines = len(lines)
 
     if offset > 0:
@@ -834,7 +834,7 @@ def main():
         remaining = total_lines - offset - limit
         print("")
         print(f"[TRUNCATED] Shown {limit} of {total_lines} lines. Use -Offset {offset + limit} to continue.")
-        # Подсказка про свёрнутые секции стоит в конце вывода — при обрезке повторяем её здесь
+
         if tree_state["has_collapsed"]:
             print("Hint: use -Expand <name> to expand a collapsed section, -Expand * for all")
     else:

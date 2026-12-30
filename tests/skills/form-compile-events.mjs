@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// form-compile: незнакомое событие — ошибка, известное (в том числе расшифровка СКД) — успех.
-//   node tests/skills/form-compile-events.mjs
+
+
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +26,7 @@ function compile(name, json, env = {}) {
   });
   const text = `${r.stdout || ''}\n${r.stderr || ''}`;
   let xml = '';
-  try { xml = readFileSync(out, 'utf8'); } catch { /* нет файла */ }
+  try { xml = readFileSync(out, 'utf8'); } catch {   }
   return { code: r.status, text, xml };
 }
 

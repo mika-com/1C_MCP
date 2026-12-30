@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# epf-init v1.8 — Init 1C external data processor scaffold (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Generates minimal XML source files for a 1C external data processor."""
 import sys, os, re, argparse, uuid
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -13,7 +13,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -27,15 +27,15 @@ def ci_parse_args(parser, argv=None):
 
 
 def esc_xml_text(s):
-    # Эскейп ТЕКСТА элемента: только & < > — кавычку и апостроф платформа держит сырыми.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 def new_uuid():
     return str(uuid.uuid4())
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -67,16 +67,16 @@ def main():
     parser.add_argument('-Name', dest='Name', required=True)
     parser.add_argument('-Synonym', dest='Synonym', default=None)
     parser.add_argument('-SrcDir', dest='SrcDir', default='src')
-    # Версия формата выгрузки. Своей конфигурации у автономного объекта нет, наследовать
-    # версию неоткуда — поэтому её задают явно. Формы, макеты и справку внутри объекта
-    # навыки берут уже отсюда: их детектор читает version из корня этого файла.
+
+
+
     parser.add_argument('-FormatVersion', dest='FormatVersion', default='2.17')
     args = ci_parse_args(parser)
 
-    # Проверенный диапазон: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-    # docs/1c-configuration-spec.md, «Лестница версий». Версии ниже 2.17 (платформы 8.3.23 и
-    # старше) реальны, поэтому запретом их не закрываем: за пределами диапазона —
-    # ПРЕДУПРЕЖДЕНИЕ, скаффолд всё равно выпускается. Ошибка — только на нечисловое значение.
+
+
+
+
     format_rank_value = format_rank(args.FormatVersion)
     if format_rank_value == 0:
         print(f"Malformed -FormatVersion '{args.FormatVersion}' (expected N.N, e.g. 2.17)", file=sys.stderr)
@@ -95,7 +95,7 @@ def main():
     uuid3 = new_uuid()
     uuid4 = new_uuid()
 
-    # Объявления пространств имён — одной переменной: места эмиссии её только подставляют.
+
     xmlns_decl = (
         'xmlns="http://v8.1c.ru/8.3/MDClasses"'
         ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -116,8 +116,8 @@ def main():
         ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
     )
     format_version = args.FormatVersion
-    # 2.21 (8.5) добавила в шапку пространство палитры. Вставляем НА МЕСТО (после lf, перед
-    # style): платформа держит объявления по алфавиту, дописать в конец нельзя.
+
+
     if format_rank(format_version) >= 221:
         xmlns_decl = xmlns_decl.replace(
             ' xmlns:style=',
@@ -165,7 +165,7 @@ def main():
 
     write_xml_file(os.path.join(os.path.abspath(src_dir), f"{name}.xml"), xml)
 
-    # --- Модуль объекта ---
+
     module_bsl = """\
 #Область ОписаниеПеременных
 
@@ -180,9 +180,9 @@ def main():
 #КонецОбласти"""
 
     module_path = os.path.join(ext_dir, "ObjectModule.bsl")
-    # Модуль пишем в каноне платформы: CRLF в разделителях строк (корпус: 2643 CRLF,
-    # чисто-LF 0 из 3001). Хвостовой перевод НЕ навязываем — у платформы он
-    # неканоничен (1235 модулей с ним, 766 без).
+
+
+
     write_utf8_bom(module_path, module_bsl.replace('\r\n', '\n').replace('\n', '\r\n'))
 
     print(f"[OK] Создана обработка: {root_file}")

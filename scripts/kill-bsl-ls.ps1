@@ -1,10 +1,4 @@
-﻿<#
-.SYNOPSIS
-    Завершить зависшие процессы BSL Language Server (1c-bsl, bsl-autocheck, bsl-check) ТЕКУЩЕГО пользователя в ТЕКУЩЕМ сеансе.
-.DESCRIPTION
-    Тонкая обёртка над кроссплатформенным scripts\kill-bsl-ls.mjs.
-#>
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$DryRun,
     [switch]$AllUsers

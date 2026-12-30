@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# template-remove v1.8 — Remove template from 1C object
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -10,8 +10,8 @@ import sys
 
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -58,15 +58,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -96,7 +96,7 @@ def main():
     template_name = args.TemplateName
     src_dir = args.SrcDir
 
-    # --- Checks ---
+
 
     root_xml_path = os.path.join(src_dir, f"{object_name}.xml")
     if not os.path.exists(root_xml_path):
@@ -112,7 +112,7 @@ def main():
         print(f"Метаданные макета не найдены: {template_meta_path}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Delete files ---
+
 
     if os.path.isdir(template_dir):
         shutil.rmtree(template_dir)
@@ -121,41 +121,41 @@ def main():
     os.remove(template_meta_path)
     print(f"[OK] Удалён файл: {template_meta_path}")
 
-    # --- Modify root XML ---
+
 
     root_xml_full = os.path.abspath(root_xml_path)
     parser_xml = etree.XMLParser(remove_blank_text=False)
     tree = etree.parse(root_xml_full, parser_xml)
     root = tree.getroot()
 
-    # Remove <Template>TemplateName</Template> from ChildObjects
+
     for node in root.findall(".//md:ChildObjects/md:Template", NSMAP):
         if node.text and node.text.strip() == template_name:
             parent = node.getparent()
             prev = node.getprevious()
             if prev is not None:
-                # Whitespace is in prev.tail
+
                 if prev.tail and prev.tail.strip() == "":
                     prev.tail = ""
             else:
-                # First child — whitespace is in parent.text
+
                 if parent.text and parent.text.strip() == "":
                     parent.text = ""
             parent.remove(node)
-            # Опустевший контейнер: text="" сериализуется парой <ChildObjects></ChildObjects>,
-            # а нужен <ChildObjects/> — PS-порт через DOM даёт именно его.
+
+
             if len(parent) == 0 and not (parent.text or "").strip():
                 parent.text = None
             break
 
-    # Clear MainDataCompositionSchema if it pointed to this template
+
     main_dcs = root.find(".//md:MainDataCompositionSchema", NSMAP)
     if main_dcs is not None and main_dcs.text:
         if re.search(rf"Template\.{re.escape(template_name)}$", main_dcs.text):
             main_dcs.text = ""
             print("[OK] Очищён MainDataCompositionSchema")
 
-    # Save with BOM
+
     save_xml_with_bom(tree, root_xml_full)
 
     print(f"[OK] Макет {template_name} удалён из {root_xml_path}")

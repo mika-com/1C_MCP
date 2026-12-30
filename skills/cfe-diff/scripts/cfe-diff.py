@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# cfe-diff v1.7 — Analyze and compare 1C configuration extension (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -8,8 +8,8 @@ import re
 import sys
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -17,7 +17,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -30,7 +30,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Namespace maps ---
+
 
 MD_NSMAP = {
     "md": "http://v8.1c.ru/8.3/MDClasses",
@@ -41,7 +41,7 @@ FORM_NSMAP = {
     "f": "http://v8.1c.ru/8.3/xcf/logform",
 }
 
-# --- Type -> directory mapping ---
+
 
 CHILD_TYPE_DIR_MAP = {
     "Catalog": "Catalogs",
@@ -93,7 +93,7 @@ CHILD_TYPE_DIR_MAP = {
 }
 
 
-# --- Helper: check if object is borrowed ---
+
 
 def get_object_info(obj_type, obj_name, extension_path):
     if obj_type not in CHILD_TYPE_DIR_MAP:
@@ -108,7 +108,7 @@ def get_object_info(obj_type, obj_name, extension_path):
     doc = etree.parse(obj_file, parser_xml)
     doc_root = doc.getroot()
 
-    # Find first element child
+
     obj_el = None
     for c in doc_root:
         if isinstance(c.tag, str):
@@ -136,7 +136,7 @@ def get_object_info(obj_type, obj_name, extension_path):
     }
 
 
-# --- Helper: find .bsl files for object ---
+
 
 def get_bsl_files(obj_type, obj_name, extension_path):
     if obj_type not in CHILD_TYPE_DIR_MAP:
@@ -154,12 +154,12 @@ def get_bsl_files(obj_type, obj_name, extension_path):
             if item.lower().endswith(".bsl"):
                 bsl_files.append(os.path.join(ext_dir, item))
 
-    # Модуль общей формы — у неё самой, Ext/Form/Module.bsl (у прочих объектов такого файла нет)
+
     own_form_module = os.path.join(ext_dir, "Form", "Module.bsl")
     if os.path.isfile(own_form_module):
         bsl_files.append(own_form_module)
 
-    # Forms
+
     forms_dir = os.path.join(obj_dir, "Forms")
     if os.path.isdir(forms_dir):
         for dirpath, dirnames, filenames in os.walk(forms_dir):
@@ -170,9 +170,9 @@ def get_bsl_files(obj_type, obj_name, extension_path):
     return bsl_files
 
 
-# Built-in language keywords in both spellings. The platform accepts either one in any module
-# (pairs taken from the platform string tables), so a module written in English is ordinary
-# source, not a broken one: we must read both and emit the spelling we read.
+
+
+
 def bsl_keywords():
     return {
         "ru": {
@@ -180,14 +180,14 @@ def bsl_keywords():
             "Func": "Функция", "EndFunc": "КонецФункции", "Val": "Знач",
             "Region": "Область", "EndRegion": "КонецОбласти",
             "If": "Если", "Then": "Тогда", "ElsIf": "ИначеЕсли", "Else": "Иначе", "EndIf": "КонецЕсли",
-            # Platform spells the negation "Не"; we emit "НЕ" as this skill always has —
-            # the language is case-insensitive, and the lower case would churn every snapshot.
+
+
             "And": "И", "Or": "Или", "Not": "НЕ",
             "Insert": "Вставка", "EndInsert": "КонецВставки", "Delete": "Удаление", "EndDelete": "КонецУдаления",
             "Before": "Перед", "After": "После", "Around": "Вместо", "Control": "ИзменениеИКонтроль",
             "Proceed": "ПродолжитьВызов", "Return": "Возврат",
-            # Not a keyword: name of the local the generated Instead-stub declares. Lives here so
-            # that the language of emitted text is decided in exactly one place.
+
+
             "ResultVar": "Результат",
             "Directives": ["НаКлиенте", "НаСервере", "НаСервереБезКонтекста", "НаКлиентеНаСервереБезКонтекста", "НаКлиентеНаСервере"],
         },
@@ -209,9 +209,9 @@ def bsl_keywords():
 BSL_KW = bsl_keywords()
 
 
-# Edit marker kind at the start of a line: Insert/Delete/EndInsert/EndDelete, None if none.
-# The marker owns the start of the line only — a trailing comment does not bother the platform
-# and must not bother us either.
+
+
+
 def bsl_marker_kind(line):
     kw = BSL_KW
     for k in ("EndInsert", "EndDelete", "Insert", "Delete"):
@@ -220,8 +220,8 @@ def bsl_marker_kind(line):
     return None
 
 
-# Parse interceptor annotations present in a module. Type is normalized to the Russian spelling
-# so everything downstream stays single-language; raw keeps what the file actually says.
+
+
 def get_interceptors(lines):
     kw = BSL_KW
     keys = ("Before", "After", "Control", "Around")
@@ -242,7 +242,7 @@ def get_interceptors(lines):
     return result
 
 
-# --- Helper: read a .bsl and parse its interceptors ---
+
 
 def get_file_interceptors(bsl_path):
     if not os.path.isfile(bsl_path):
@@ -260,7 +260,7 @@ def get_file_interceptors(bsl_path):
     } for ic in get_interceptors(lines)]
 
 
-# --- Helper: extract insert-marker blocks from .bsl ---
+
 
 def get_insertion_blocks(bsl_path):
     if not os.path.isfile(bsl_path):
@@ -294,7 +294,7 @@ def get_insertion_blocks(bsl_path):
     return blocks
 
 
-# --- Helper: analyze form for callType events and commands ---
+
 
 def get_form_interceptors(form_xml_path):
     if not os.path.isfile(form_xml_path):
@@ -312,7 +312,7 @@ def get_form_interceptors(form_xml_path):
 
     interceptors = []
 
-    # Form-level events with callType
+
     events_node = f_root.find("f:Events", FORM_NSMAP)
     if events_node is not None:
         for evt in events_node.findall("f:Event", FORM_NSMAP):
@@ -322,10 +322,10 @@ def get_form_interceptors(form_xml_path):
                 evt_text = evt.text or ""
                 interceptors.append(f"Event:{evt_name} [{ct}] -> {evt_text}")
 
-    # Element-level events with callType (scan all elements recursively)
+
     child_items = f_root.find("f:ChildItems", FORM_NSMAP)
     if child_items is not None:
-        # Walk all descendant elements looking for Events/Event[@callType]
+
         f_ns = FORM_NSMAP["f"]
         for el in child_items.iter():
             if not isinstance(el.tag, str):
@@ -343,7 +343,7 @@ def get_form_interceptors(form_xml_path):
                     evt_text = evt.text or ""
                     interceptors.append(f"Element:{el_name}.{evt_name} [{ct}] -> {evt_text}")
 
-    # Commands with callType on Action
+
     f_ns = FORM_NSMAP["f"]
     cmds_node = f_root.find(f"{{{f_ns}}}Commands")
     if cmds_node is not None:
@@ -361,7 +361,7 @@ def get_form_interceptors(form_xml_path):
     }
 
 
-# --- Mode A: Extension overview ---
+
 
 def mode_a(objects, extension_path):
     borrowed_list = []
@@ -381,7 +381,7 @@ def mode_a(objects, extension_path):
 
             print(f"  [BORROWED] {obj['Type']}.{obj['Name']}")
 
-            # Find .bsl files and interceptors
+
             bsl_files = get_bsl_files(obj["Type"], obj["Name"], extension_path)
             for bsl in bsl_files:
                 rel_path = bsl.replace(extension_path, "").lstrip("\\/")
@@ -392,7 +392,7 @@ def mode_a(objects, extension_path):
                 else:
                     print(f"             {rel_path} (no interceptors)")
 
-            # Check for own attributes/forms in ChildObjects
+
             obj_el = info.get("ObjElement")
             if obj_el is not None:
                 child_obj = obj_el.find("md:ChildObjects", MD_NSMAP)
@@ -432,7 +432,7 @@ def mode_a(objects, extension_path):
                     if len(parts) > 0:
                         print(f"             ChildObjects: {', '.join(parts)}")
 
-                    # Analyze forms
+
                     for fn in form_names:
                         form_xml_path = os.path.join(
                             extension_path, info["DirName"], info["Name"],
@@ -450,7 +450,7 @@ def mode_a(objects, extension_path):
                         else:
                             print(f"             Form.{fn} ({form_tag})")
 
-            # Общая форма — сама форма: перехваты событий и команд из её Ext/Form.xml
+
             if obj["Type"] == "CommonForm":
                 cf_form_xml = os.path.join(extension_path, info["DirName"], info["Name"], "Ext", "Form.xml")
                 cfi = get_form_interceptors(cf_form_xml)
@@ -462,7 +462,7 @@ def mode_a(objects, extension_path):
             own_list.append(obj)
             print(f"  [OWN]      {obj['Type']}.{obj['Name']}")
 
-            # Brief info for own objects
+
             obj_el = info.get("ObjElement")
             if obj_el is not None:
                 child_obj = obj_el.find("md:ChildObjects", MD_NSMAP)
@@ -494,7 +494,7 @@ def mode_a(objects, extension_path):
     print(f"=== Summary: {len(borrowed_list)} borrowed, {len(own_list)} own objects ===")
 
 
-# --- Mode B: Transfer check ---
+
 
 def mode_b(objects, extension_path, config_path):
     transferred = 0
@@ -506,7 +506,7 @@ def mode_b(objects, extension_path, config_path):
         if info is None or not info["Exists"] or not info["Borrowed"]:
             continue
 
-        # Find .bsl files with &ИзменениеИКонтроль
+
         bsl_files = get_bsl_files(obj["Type"], obj["Name"], extension_path)
         for bsl in bsl_files:
             interceptor_list = get_file_interceptors(bsl)
@@ -519,7 +519,7 @@ def mode_b(objects, extension_path, config_path):
                 method_name = ic["Method"]
                 rel_bsl = bsl.replace(extension_path, "").lstrip("\\/")
 
-                # Find #Вставка blocks in this file
+
                 insert_blocks = get_insertion_blocks(bsl)
 
                 if len(insert_blocks) == 0:
@@ -527,7 +527,7 @@ def mode_b(objects, extension_path, config_path):
                     needs_review += 1
                     continue
 
-                # Find corresponding module in config
+
                 if obj["Type"] not in CHILD_TYPE_DIR_MAP:
                     continue
                 config_bsl = bsl.replace(extension_path, config_path)
@@ -546,7 +546,7 @@ def mode_b(objects, extension_path, config_path):
                     if not code:
                         continue
 
-                    # Normalize whitespace for comparison
+
                     code_norm = re.sub(r'\s+', ' ', code)
                     config_norm = re.sub(r'\s+', ' ', config_content)
 
@@ -564,7 +564,7 @@ def mode_b(objects, extension_path, config_path):
     print(f"=== Transfer check: {transferred} transferred, {not_transferred} not transferred, {needs_review} needs review ===")
 
 
-# --- Main ---
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
@@ -579,7 +579,7 @@ def main():
     config_path = args.ConfigPath
     mode = args.Mode
 
-    # --- Resolve paths ---
+
     if not os.path.isabs(extension_path):
         extension_path = os.path.join(os.getcwd(), extension_path)
     if not os.path.isabs(config_path):
@@ -598,7 +598,7 @@ def main():
         print(f"Config Configuration.xml not found: {src_cfg}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Parse extension Configuration.xml ---
+
     parser_xml = etree.XMLParser(remove_blank_text=False)
     ext_doc = etree.parse(ext_cfg, parser_xml)
     ext_root = ext_doc.getroot()
@@ -615,7 +615,7 @@ def main():
     print(f"    NamePrefix: {name_prefix}")
     print("")
 
-    # --- Collect ChildObjects ---
+
     child_obj_node = ext_root.find(".//md:Configuration/md:ChildObjects", MD_NSMAP)
     if child_obj_node is None:
         print("[WARN] No ChildObjects in extension")
@@ -634,7 +634,7 @@ def main():
         print("No objects (besides Language) in extension.")
         sys.exit(0)
 
-    # --- Run selected mode ---
+
     if mode == "A":
         mode_a(objects, extension_path)
     elif mode == "B":

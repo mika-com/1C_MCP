@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Тесты долгоживущего сеанса web-test (OpenCode): `open` один раз → много `exec` в том же браузере;
-// сеанс переживает конец вызова shell (и SIGKILL группы процессов вызова), повторный `open` берёт открытый,
-// токен (чужой пользователь на 127.0.0.1 получает 403), файл сеанса 0600, остановка по простою (exec не
-// обрывается), смена адреса, ошибка запуска, гонка двух `open`, устаревший файл сеанса; файлы порта в навыке
-// совпадают с skill-overlays/. Браузер и Playwright подменены (fake-browser.mjs через хук загрузчика).
-//   node tests/web-test/session.mjs
+
+
+
+
+
+
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 let passed = 0; let failed = 0;
 const ok = (c, n) => { if (c) { passed++; console.log(`  ok   ${n}`); } else { failed++; console.log(`  FAIL ${n}`); } };
 
-// --- файлы порта в навыке web-test ---
+
 console.log('web-test overlays:');
 for (const rel of ['web-test/scripts/cli/commands/open.mjs', 'web-test/scripts/cli/keepalive.mjs', 'web-test/scripts/engine/forms/frame-text.mjs']) {
   const inSkill = join(repo, 'skills', rel);
@@ -36,7 +36,7 @@ for (const c of ['exec', 'shot', 'stop', 'status']) {
   ok(/sess\.token/.test(src), `${c}.mjs: запрос с токеном`);
 }
 
-// --- keepalive: модульные проверки ---
+
 console.log('web-test keepalive:');
 const ka = await import(pathToFileURL(join(repo, 'skills', 'web-test', 'scripts', 'cli', 'keepalive.mjs')).href);
 {
@@ -55,7 +55,7 @@ if (process.platform === 'win32') {
   process.exit(failed ? 1 : 0);
 }
 
-// --- сценарии на поддельном браузере ---
+
 console.log('web-test session:');
 function setup(extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'webtest-sess-'));
@@ -77,7 +77,7 @@ async function waitDead(pid, ms = 10000) { const t = Date.now(); while (alive(pi
 
 const cleanupPids = [];
 try {
-  // 1. open → exec × 3 → open ещё раз: один браузер, один вход в 1С
+
   {
     const { dir, env } = setup();
     const o1 = cli(env, ['open', 'http://localhost:8081/demo']);
@@ -90,7 +90,7 @@ try {
     ok(o2.json?.reused === true && o2.json.pid === pid, 'повторный open с тем же адресом — тот же сеанс');
     ok(events(dir).filter((e) => e.startsWith('connect')).length === 1, 'в 1С вошли один раз');
 
-    // токен и права
+
     const sf = join(dir, sessionFile(dir));
     const sess = JSON.parse(readFileSync(sf, 'utf-8'));
     ok((statSync(sf).mode & 0o077) === 0, 'файл сеанса доступен только владельцу (0600)');
@@ -108,7 +108,7 @@ try {
     ok(e.code !== 0 && /open <url>/.test(e.stderr), 'exec без сеанса — подсказка про open');
   }
 
-  // 2. сеанс переживает конец вызова shell: группа процессов вызова убита SIGKILL
+
   {
     const { dir, env } = setup();
     const shell = spawn('/bin/sh', ['-c', `"${process.execPath}" "${RUN}" open http://localhost:8081/demo; sleep 30`],
@@ -128,10 +128,10 @@ try {
     await waitDead(pid);
   }
 
-  // 3. простой: сеанс закрывается сам; идущий exec не обрывается
+
   {
     const { dir, env } = setup();
-    const o = cli(env, ['open', 'http://localhost:8081/demo', '--idle-min=0.02']);   // 1,2 с
+    const o = cli(env, ['open', 'http://localhost:8081/demo', '--idle-min=0.02']);
     const pid = o.json?.pid; cleanupPids.push(pid);
     ok(o.json?.ok && o.json.idleMin === 0.02, 'open --idle-min');
     const ex = cli(env, ['exec', '-'], 'await new Promise((r) => setTimeout(r, 2500)); console.log("done")');
@@ -140,7 +140,7 @@ try {
     ok(events(dir).includes(`disconnect ${pid}`) && !sessionFile(dir), 'простой: выход из 1С, файл сеанса удалён');
   }
 
-  // 4. другой адрес → старый сеанс закрыт, открыт новый
+
   {
     const { dir, env } = setup();
     const a = cli(env, ['open', 'http://localhost:8081/demo']);
@@ -153,7 +153,7 @@ try {
     await waitDead(b.json?.pid);
   }
 
-  // 5. ошибка запуска (нет лицензии и т. п.) — понятный ответ, без файла сеанса и блокировки
+
   {
     const { dir, env } = setup();
     const f = cli(env, ['open', 'http://localhost:8081/fail']);
@@ -161,7 +161,7 @@ try {
     ok(!sessionFile(dir) && !readdirSync(dir).some((x) => x.endsWith('.lock')), 'после ошибки нет файла сеанса и блокировки');
   }
 
-  // 6. устаревший файл сеанса (процесс умер) — open начинает заново
+
   {
     const { dir, env } = setup();
     const o = cli(env, ['open', 'http://localhost:8081/demo']);
@@ -178,7 +178,7 @@ try {
     await waitDead(o2.json?.pid);
   }
 
-  // 7. два open одновременно — один браузер
+
   {
     const { dir, env } = setup();
     const run = () => new Promise((res) => {

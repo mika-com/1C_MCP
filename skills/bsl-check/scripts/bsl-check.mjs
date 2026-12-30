@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// bsl-check.mjs v1.0 — проверка BSL-модулей выгрузки 1С через BSL Language Server.
-// Печатает короткую сводку замечаний (по умолчанию — ошибки и предупреждения), чтобы ловить
-// синтаксические ошибки до загрузки в базу. Код выхода: 0 — ошибок нет, 1 — есть ошибки,
-// 2 — проверка не выполнена.
-//
-//   node bsl-check.mjs -Path src/cfe/МоёРасширение [-Severity Error|Warning|Information|Hint] [-Limit 60]
-//   node bsl-check.mjs -Status        — где BSL LS и какая версия
-//   node bsl-check.mjs -Install       — скачать/обновить BSL LS (~170 МБ) в ~/.config/opencode/tools
+
+
+
+
+
+
+
+
 
 import { existsSync, statSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { resolve, relative, dirname, join, sep } from 'node:path';
@@ -38,7 +38,7 @@ function parseArgs(argv) {
 
 function uriToPath(uri) {
   let p = decodeURIComponent(String(uri).replace(/^file:\/\//, ''));
-  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);           // file:///C:/...
+  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
   return resolve(p);
 }
 
@@ -106,7 +106,7 @@ function main() {
     for (const d of fi.diagnostics || []) {
       const lvl = LEVELS.includes(d.severity) ? d.severity : 'Information';
       let msg = String(d.message || '').split('\n')[0];
-      // Перечень ожидаемых токенов парсера модели не помогает — сокращаем.
+
       msg = msg.replace(/\.?\s*Ожидался один из следующих токенов:.*$/u, ' — синтаксическая ошибка');
       if (msg.length > 200) msg = msg.slice(0, 199) + '…';
       diags.push({ lvl, line: (d.range?.start?.line ?? 0) + 1, col: (d.range?.start?.character ?? 0) + 1, code: d.code, msg });
@@ -121,7 +121,7 @@ function main() {
     }
   }
   rows.sort((a, b) => LEVELS.indexOf(a.lvl) - LEVELS.indexOf(b.lvl) || a.file.localeCompare(b.file) || a.line - b.line);
-  // Одинаковые замечания в одной строке (парсер иногда дублирует) — один раз.
+
   const seen = new Set();
   for (let i = rows.length - 1; i >= 0; i--) {
     const k = `${rows[i].file}|${rows[i].line}|${rows[i].code}|${rows[i].msg}`;

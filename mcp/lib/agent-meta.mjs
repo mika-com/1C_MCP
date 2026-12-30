@@ -1,6 +1,3 @@
-// Версия 1C-Agent и отметка плагина bsl-autocheck. Единственный источник версии — файл VERSION
-// в корне репозитория (его читают MCP-серверы и плагин).
-
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -36,7 +33,7 @@ export function autocheckStatePath(env = process.env) {
   return join(userCacheDir(env), 'bsl-autocheck.json');
 }
 
-// Плагин вызывает это из setup(): файл есть и version совпадает с VERSION — плагин этой сборки загружен.
+
 export function writeAutocheckState(root, env = process.env) {
   try {
     const p = autocheckStatePath(env);

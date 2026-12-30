@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# port_core.py — ядро сборки навыков 1С (cc-1c-skills) под OpenCode v2
-# Upstream: https://github.com/Nikolay-Shirokov/cc-1c-skills (MIT)
+
+
 """
 Общая логика пересборки skills/ из upstream cc-1c-skills и адаптации SKILL.md под OpenCode v2.
 Точка входа для пользователя — scripts/opencode_port.py.
@@ -16,10 +16,10 @@ import tempfile
 
 UPSTREAM_URL = 'https://github.com/Nikolay-Shirokov/cc-1c-skills.git'
 
-REPO_SKILLS = 'skills'              # собранные навыки в репозитории
+REPO_SKILLS = 'skills'
 
-# Каталог навыка в командах SKILL.md. OpenCode при загрузке навыка сообщает модели его базовый каталог,
-# поэтому одни и те же SKILL.md работают из .opencode/skills проекта и из ~/.config/opencode/skills. Без «$», чтобы shell не подставил пустую переменную.
+
+
 SKILL_DIR = '{SKILL_DIR}'
 
 GITIGNORE_RECOMMENDATIONS = [
@@ -32,9 +32,9 @@ GITIGNORE_RECOMMENDATIONS = [
     'tools/',
 ]
 
-# ---------------------------------------------------------------------------
-# Рантайм (логика совместима со scripts/switch.py из upstream)
-# ---------------------------------------------------------------------------
+
+
+
 RX_SKILL_DIR_CROSS = re.compile(r'\$\{CLAUDE_SKILL_DIR\}/\.\./([a-z][a-z0-9-]+)/')
 CLAUDE_SKILL_DIR = '${CLAUDE_SKILL_DIR}/'
 
@@ -125,32 +125,32 @@ def apply_runtime(skills_dir, runtime, verbose=True):
     return switched
 
 
-# ---------------------------------------------------------------------------
-# Адаптация SKILL.md из формата Claude Code в формат OpenCode v2
-# ---------------------------------------------------------------------------
-# web-test: Playwright ставится не внутрь навыка, а в каталог-предок: OpenCode показывает модели
-# файлы навыка, и node_modules (~550 файлов) раздул бы контекст, а Node находит пакет в родительских
-# каталогах скрипта. Для глобальной установки (~/.config/opencode/skills) это ~/.config/opencode,
-# для проектной (<проект>/.opencode/skills) install переписывает префикс на <проект>/.opencode.
+
+
+
+
+
+
+
 WEB_TEST_PREFIX = '"$HOME/.config/opencode"'
 WEB_TEST_PREFIX_PROJECT = f'"{SKILL_DIR}/../.."'
 WEB_TEST_SETUP = (f'npm install --prefix {WEB_TEST_PREFIX} --no-fund --no-audit "playwright@^1.50.0" '
                   f'&& npx --prefix {WEB_TEST_PREFIX} playwright install chromium')
 
 TEXT_REPLACEMENTS = [
-    # AskUserQuestion (Claude Code) -> встроенный инструмент OpenCode `question`
+
     ('Спроси у пользователя через AskUserQuestion', 'Спроси у пользователя встроенным инструментом `question`'),
     ('через AskUserQuestion', 'встроенным инструментом `question`'),
     ('AskUserQuestion', 'инструмент `question`'),
-    # web-test: скриншот ошибки exec/run пишется во временный каталог (см. SCRIPT_PATCHES)
+
     ('"screenshot": "error-shot.png"', '"screenshot": "<$TMPDIR>/web-test-error-shot.png"'),
-    # web-publish: порт по умолчанию — первый свободный от 8081 (несколько пользователей RDP, см. SCRIPT_PATCHES)
+
     ('| `-Port <порт>` | нет | Порт (по умолчанию `8081`) |',
      '| `-Port <порт>` | нет | Порт (по умолчанию — первый свободный, начиная с `8081`; итоговый URL печатается) |'),
     ('читай результат через Read tool', 'читай результат инструментом чтения файлов'),
     ('Read tool', 'инструмент чтения файлов'),
-    # web-test: в OpenCode интерактивный сеанс открывает `open` (отдельный процесс, переживает конец вызова
-    # shell); `run` — только для целого сценария одним скриптом: он сам закрывает браузер.
+
+
     ('# One-shot: opens browser → runs script → closes browser → exits\n'
      'node $RUN run http://localhost:8081/bpdemo test-scenario.js\n',
      '# Step by step (OpenCode): open once, then one exec per action — the browser stays open\n'
@@ -222,7 +222,7 @@ def adapt_frontmatter(fm):
                 i += 1
             continue
         if line.startswith('disable-model-invocation:'):
-            # OpenCode v2 понимает поле нативно: оставляем и дублируем смысл в description
+
             manual_only = line.split(':', 1)[1].strip().lower() == 'true'
         out.append(line)
         i += 1
@@ -243,16 +243,16 @@ def adapt_markdown(content, is_skill_md):
         if m:
             body = content[m.end():]
             if SKILL_DIR in body:
-                # Заметка — сразу после заголовка навыка
+
                 h = re.match(r'(\s*#[^\n]*\n\n?)', body)
                 body = (h.group(1) + OPENCODE_NOTE + body[h.end():]) if h else OPENCODE_NOTE + body
             content = '---\n' + adapt_frontmatter(m.group('body')) + '\n---\n' + body
     return content
 
 
-# Подсказки, которых нет в upstream там, где они нужны. Знание «расширение после первой загрузки
-# в безопасном режиме, перехватчики не работают» есть только в db-cfe-admin, а модель в этом
-# сценарии работает с навыками загрузки/обновления и его не открывает.
+
+
+
 SAFE_MODE_NOTE = (
     '> **Расширение и безопасный режим.** Расширение, впервые загруженное в базу, создаётся '
     'с **включённым безопасным режимом**: перехватчики модулей (`&Перед`, `&После`, `&Вместо`, '
@@ -266,7 +266,7 @@ SAFE_MODE_NOTE = (
     'Расширения конфигурации».\n\n'
 )
 SKILL_NOTES = {
-    # навык: заголовок, перед которым вставить заметку
+
     'db-load-xml': '## Примеры',
     'db-load-cf': '## Примеры',
     'db-load-git': '## Примеры',
@@ -339,7 +339,7 @@ PASSWORD_NOTE = (
     '`server`+`ref`), а если записи нет — из `V8_DB_USER` / `V8_DB_PASSWORD`. Явный `-Password` по-прежнему '
     'перекрывает файл и переменную.\n\n'
 )
-# Свои навыки порта (их нет в upstream): хранятся прямо в skills/ и сохраняются при пересборке
+
 OWN_SKILL_NAMES = ('1c-test', 'bsl-check', 'print-form', 'vrunner')
 OVERLAY_FILES = (
     'web-test/scripts/cli/commands/open.mjs',
@@ -420,8 +420,8 @@ def restore_port_files(dst, saved):
     return own_names, overlay_rels
 
 
-# Навыки могут лежать вне проекта (~/.config/opencode/skills), поэтому корень проекта —
-# рабочий каталог сессии OpenCode, а не «4 уровня вверх от скрипта», как в upstream.
+
+
 SCRIPT_PATCHES = {
     '.ps1': [
         ('$projectRoot = (Get-Item $PSScriptRoot).Parent.Parent.Parent.Parent.FullName',
@@ -436,14 +436,14 @@ SCRIPT_PATCHES = {
          "// OpenCode: навыки могут лежать вне проекта, корень проекта — рабочий каталог\n"
          "export const projectRoot = process.env.V8_PROJECT_ROOT ? pathResolve(process.env.V8_PROJECT_ROOT) "
          ": process.cwd();"),
-        # Скриншот ошибки — во временный каталог, а не в каталог навыка (каталог навыка может быть
-        # глобальным, а файлы в каталоге навыка OpenCode показывает модели при загрузке навыка).
+
+
         ("import { fileURLToPath } from 'url';\nimport * as browser from '../browser.mjs';",
          "import { fileURLToPath } from 'url';\nimport { tmpdir } from 'os';\nimport * as browser from '../browser.mjs';"),
         ("const DEFAULT_ERROR_SHOT_PATH = resolve(__dirname, '..', '..', 'error-shot.png');",
          "const DEFAULT_ERROR_SHOT_PATH = resolve(tmpdir(), 'web-test-error-shot.png');"),
-        # web-test start/exec: файл сеанса (порт HTTP-сервера браузера) — свой у каждого пользователя и
-        # каталога навыка, а не общий файл в каталоге навыка (несколько пользователей RDP, общая установка).
+
+
         ("export const SESSION_FILE = resolve(__dirname, '..', '..', '.browser-session.json');",
          "import { tmpdir as __wtTmp, userInfo as __wtUser } from 'os';\n"
          "import { createHash as __wtHash } from 'crypto';\n"
@@ -454,28 +454,28 @@ SCRIPT_PATCHES = {
     ],
 }
 
-# web-test: долгоживущий сеанс браузера (OpenCode). Shell OpenCode завершает процессы обычного вызова, когда
-# вызов закончился, а `run` сам закрывает браузер — при работе по шагам 1С открывалась заново на каждом шаге.
-# Команда `open` (skill-overlays/web-test/.../commands/open.mjs) запускает `start` отдельным процессом и
-# возвращается, когда 1С готова; сервер `start` закрывается по `stop` или после простоя (cli/keepalive.mjs).
-# Запросы к серверу — только с токеном из файла сеанса пользователя (127.0.0.1 общий для всех на RDP-сервере).
+
+
+
+
+
 SCRIPT_PATCHES['.mjs'] += [
-    # run.mjs: команда open
+
     ("import { cmdTest } from './cli/commands/test.mjs';",
      "import { cmdTest } from './cli/commands/test.mjs';\n"
      "import { cmdOpen } from './cli/commands/open.mjs';  // OpenCode: долгоживущий сеанс"),
     ("  case 'test':   await cmdTest(rawArgs); break;",
      "  case 'test':   await cmdTest(rawArgs); break;\n"
      "  case 'open':   await cmdOpen(args[0], rawArgs); break;  // OpenCode: открыть или взять открытый сеанс"),
-    # util.mjs: справка
+
     ("  start <url>              Launch browser and connect to 1C web client\n",
      "  open <url>               Open a browser session in the background or reuse the open one;\n"
      "                           it stays between exec calls (stop, or idle WEB_TEST_IDLE_MIN=30 min)\n"
      "  start <url>              Launch browser and connect to 1C web client (foreground server)\n"),
-    # session.mjs: подсказка без сеанса
+
     ("die('No active session. Run: node src/run.mjs start <url>');",
      "die('No active session. Run: node run.mjs open <url> — the browser then stays open between exec calls');"),
-    # start.mjs: токен, файл сеанса 0600, остановка по простою и сигналам
+
     ("import { handleRequest } from '../server.mjs';",
      "import { handleRequest } from '../server.mjs';\n"
      "import { SESSION_TOKEN, writeSessionFile, armIdleStop, idleMinutes } from '../keepalive.mjs';  // OpenCode"),
@@ -487,7 +487,7 @@ SCRIPT_PATCHES['.mjs'] += [
      "    };\n"
      "    writeSessionFile(SESSION_FILE, session);\n"
      "    armIdleStop(async () => { await browser.disconnect(); cleanup(); });"),
-    # server.mjs: только запросы с токеном; учёт активности для остановки по простою
+
     ("import { executeScript } from './exec-context.mjs';\n\nexport async function handleRequest(req, res) {\n  try {",
      "import { executeScript } from './exec-context.mjs';\n"
      "import { authorize, trackRequest } from './keepalive.mjs';  // OpenCode\n\n"
@@ -495,16 +495,16 @@ SCRIPT_PATCHES['.mjs'] += [
      "  if (!authorize(req)) { res.writeHead(403); res.end('Forbidden'); return; }\n"
      "  res.on('close', trackRequest());\n"
      "  try {"),
-    # status.mjs печатает содержимое файла сеанса — без токена
+
     ("  const sess = JSON.parse(readFileSync(SESSION_FILE, 'utf-8'));\n",
      "  const sess = JSON.parse(readFileSync(SESSION_FILE, 'utf-8'));\n"
      "  Object.defineProperty(sess, 'token', { enumerable: false });  // OpenCode: токен не печатаем\n"),
-    # клиенты: токен первым сегментом пути
+
     ("hostname: '127.0.0.1', port: sess.port, path: '/exec',",
      "hostname: '127.0.0.1', port: sess.port, path: (sess.token ? `/${sess.token}` : '') + '/exec',"),
     ("`http://127.0.0.1:${sess.port}/",
      "`http://127.0.0.1:${sess.port}${sess.token ? `/${sess.token}` : ''}/"),
-    # getFormState читает текст iframe (лента, HTML, табличный документ); файл — skill-overlays
+
     ("import { checkForErrors, detectPlatformDialogs } from '../core/errors.mjs';",
      "import { checkForErrors, detectPlatformDialogs } from '../core/errors.mjs';\n"
      "import { readFrameTexts } from './frame-text.mjs';  // OpenCode: текст iframe (лента, HTML, табличный документ)"),
@@ -524,8 +524,8 @@ SCRIPT_PATCHES['.mjs'] += [
 ]
 
 
-# web-publish: порт по умолчанию 8081 занят другим пользователем/сеансом (RDP) → берём следующий свободный
-# (порт нашего же Apache считается свободным — он будет перезапущен). Явный -Port работает как раньше.
+
+
 WEB_PUBLISH_PORT_PY = """    port = args.Port
     if not port:
         # OpenCode: несколько пользователей на одном сервере — ищем свободный порт от 8081
@@ -564,8 +564,8 @@ SCRIPT_PATCHES['.ps1'] += [
     ("$listenLines =", WEB_PUBLISH_PORT_PS1),
 ]
 
-# После успешной загрузки расширения — строка в stdout, которую модель видит в том же шаге,
-# а не только в тексте навыка. Одна строка, чтобы совпасть при любом отступе.
+
+
 _SAFE_PY = (
     'print("[безопасный режим] Расширение после загрузки включено в безопасном режиме: перехватчики не выполняются. '
     'До браузера сними его — db-cfe-admin set-properties <база> -Name <Имя> -SafeMode off (только ibcmd и файловая база). '
@@ -613,10 +613,10 @@ def patch_scripts(skills_dir):
     return patched
 
 
-# ---------------------------------------------------------------------------
-# form-compile: неизвестное событие — ошибка, а не тихий [WARN]
-# (патч поверх upstream, чтобы пережить opencode_port.py build)
-# ---------------------------------------------------------------------------
+
+
+
+
 _FORM_COMPILE_PY_EVENTS_OLD = '''    # Validate event names
     if type_key and type_key in KNOWN_EVENTS:
         allowed = KNOWN_EVENTS[type_key]
@@ -839,9 +839,9 @@ def patch_form_compile_events(skills_dir):
     return patched
 
 
-# ---------------------------------------------------------------------------
-# Пароль базы: .v8-project.json или V8_DB_USER / V8_DB_PASSWORD, не командная строка
-# ---------------------------------------------------------------------------
+
+
+
 _CRED_PY_FN = '''
 def apply_db_credentials(args):
     """OpenCode: -UserName/-Password не обязательны. Источник (по убыванию): явный аргумент,
@@ -927,7 +927,7 @@ def patch_db_credentials(skills_dir):
         raw = open(path, 'rb').read()
         text = raw.decode('utf-8')
         if not re.search(r'''add_argument\(\s*['"]-Password['"]''', text):
-            # Раньше ловили упоминание -Password в тексте ошибки. Функцию, вставленную так, убираем.
+
             if _CRED_PY_FN in text:
                 text = text.replace(_CRED_PY_FN, '\n', 1)
                 open(path, 'wb').write(text.encode('utf-8'))
@@ -936,7 +936,7 @@ def patch_db_credentials(skills_dir):
         if 'def find_project_database' not in text:
             continue
         orig = text
-        # Обновить уже вставленную функцию, если в ней ещё нет снятия кавычек.
+
         if 'def apply_db_credentials' in text and 'chr(34)' not in text:
             text2, n = re.subn(
                 r"\ndef apply_db_credentials\(args\):.*?not passed on the command line\.'\)\n    return args\n",
@@ -980,9 +980,9 @@ def patch_db_credentials(skills_dir):
     return patched
 
 
-# ---------------------------------------------------------------------------
-# PowerShell: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
-# ---------------------------------------------------------------------------
+
+
+
 _PS_UTF8 = (
     '# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)\n'
     'try {\n'
@@ -1000,7 +1000,7 @@ def _inject_ps_utf8(text):
     m = re.search(r'(?i)\bparam\s*\(', text)
     if not m:
         return _PS_UTF8 + '\n' + text, True
-    i = m.end()  # сразу после '('
+    i = m.end()
     depth = 1
     while i < len(text) and depth:
         ch = text[i]
@@ -1032,7 +1032,7 @@ def patch_powershell_utf8(skills_dir):
         new, changed = _inject_ps_utf8(text)
         if not changed:
             continue
-        # сохраняем стиль перевода строк файла
+
         if '\r\n' in text and '\r\n' not in new.split('1C-Agent: stdout UTF-8', 1)[-1][:80]:
             pass
         data = new.encode('utf-8')
@@ -1043,9 +1043,9 @@ def patch_powershell_utf8(skills_dir):
     return patched
 
 
-# ---------------------------------------------------------------------------
-# build
-# ---------------------------------------------------------------------------
+
+
+
 def clone_upstream(ref):
     tmp = tempfile.mkdtemp(prefix='cc-1c-skills-')
     cmd = ['git', 'clone', '--depth', '1']

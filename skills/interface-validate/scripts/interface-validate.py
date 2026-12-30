@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# interface-validate v1.5 — Validate 1C CommandInterface.xml structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Validates CommandInterface.xml sections, command references, order, duplicates."""
 import sys, os, argparse, re
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -95,8 +95,8 @@ def find_duplicates(items):
     return dupes
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -111,8 +111,8 @@ def root_version(xml_path):
     return None
 
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -126,8 +126,8 @@ def _sg_is_external_root(xml_path):
     return False
 
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 def find_dump_anchor(start_dir):
     d = start_dir
     for _ in range(15):
@@ -145,8 +145,8 @@ def find_dump_anchor(start_dir):
     return None
 
 
-# Владелец тела X/Ext/<файл>.xml — дескриптор X.xml рядом с каталогом X; у тел конфигурации —
-# Configuration.xml. Копия общего эталона (семья ext_body_owner, авторитет — form-validate).
+
+
 def ext_body_owner(body_path):
     ext_dir = os.path.dirname(body_path)
     if os.path.basename(ext_dir) != "Ext":
@@ -177,14 +177,14 @@ def main():
     max_errors = args.MaxErrors
     out_file = args.OutFile
 
-    # --- Resolve path ---
+
     if not os.path.isabs(ci_path):
         ci_path = os.path.join(os.getcwd(), ci_path)
 
-    # A: Directory → Ext/CommandInterface.xml
+
     if os.path.isdir(ci_path):
         ci_path = os.path.join(ci_path, 'Ext', 'CommandInterface.xml')
-    # B1: Missing Ext/
+
     if not os.path.exists(ci_path):
         fn = os.path.basename(ci_path)
         if fn == 'CommandInterface.xml':
@@ -198,7 +198,7 @@ def main():
 
     resolved_path = os.path.abspath(ci_path)
 
-    # --- Derive context name from path ---
+
     context_name = ''
     parts = re.split(r'[/\\]', resolved_path)
     for i in range(len(parts)):
@@ -213,7 +213,7 @@ def main():
     r.out(f'=== Validation: CommandInterface ({context_name}) ===')
     r.out('')
 
-    # --- 1. XML well-formedness + root structure ---
+
     xml_doc = None
     try:
         xml_parser = etree.XMLParser(remove_blank_text=False)
@@ -241,7 +241,7 @@ def main():
             else:
                 r.ok(f'1. Root structure: CommandInterface, version {version}, namespace valid')
 
-    # --- 2. Valid child elements ---
+
     found_sections = []
     if not r.stopped:
         invalid_elements = []
@@ -258,7 +258,7 @@ def main():
         else:
             r.ok(f'2. Child elements: {len(found_sections)} valid sections')
 
-    # --- 3. Section order ---
+
     if not r.stopped:
         order_ok = True
         last_idx = -1
@@ -272,7 +272,7 @@ def main():
         if order_ok:
             r.ok('3. Section order: correct')
 
-    # --- 4. No duplicate sections ---
+
     if not r.stopped:
         dupes = find_duplicates(found_sections)
         if dupes:
@@ -280,7 +280,7 @@ def main():
         else:
             r.ok('4. No duplicate sections')
 
-    # --- 5. CommandsVisibility ---
+
     vis_names = []
     if not r.stopped:
         vis_section = root.find(f'{{{NS_CI}}}CommandsVisibility')
@@ -314,9 +314,9 @@ def main():
                     vis_ok = False
             if vis_ok:
                 r.ok(f'5. CommandsVisibility: {vis_count} entries, all valid')
-        # CommandsVisibility not present — no check needed
 
-    # --- 6. CommandsVisibility duplicates ---
+
+
     if not r.stopped:
         if len(vis_names) > 0:
             dupes = find_duplicates(vis_names)
@@ -325,7 +325,7 @@ def main():
             else:
                 r.ok('6. CommandsVisibility: no duplicates')
 
-    # --- 7. CommandsPlacement ---
+
     if not r.stopped:
         plc_section = root.find(f'{{{NS_CI}}}CommandsPlacement')
         if plc_section is not None:
@@ -354,9 +354,9 @@ def main():
                     r.warn(f"7. CommandsPlacement[{cmd_name}]: Placement='{(placement_el.text or '').strip()}' (expected Auto)")
             if plc_ok:
                 r.ok(f'7. CommandsPlacement: {plc_count} entries, all valid')
-        # CommandsPlacement not present — no check needed
 
-    # --- 8. CommandsOrder ---
+
+
     if not r.stopped:
         ord_section = root.find(f'{{{NS_CI}}}CommandsOrder')
         if ord_section is not None:
@@ -378,9 +378,9 @@ def main():
                     ord_ok = False
             if ord_ok:
                 r.ok(f'8. CommandsOrder: {ord_count} entries, all valid')
-        # CommandsOrder not present — no check needed
 
-    # --- 9. SubsystemsOrder format ---
+
+
     sub_names = []
     if not r.stopped:
         sub_section = root.find(f'{{{NS_CI}}}SubsystemsOrder')
@@ -401,9 +401,9 @@ def main():
                     sub_ok = False
             if sub_ok:
                 r.ok(f'9. SubsystemsOrder: {sub_count} entries, all valid format')
-        # SubsystemsOrder not present — no check needed
 
-    # --- 10. SubsystemsOrder duplicates ---
+
+
     if not r.stopped:
         if len(sub_names) > 0:
             dupes = find_duplicates(sub_names)
@@ -412,7 +412,7 @@ def main():
             else:
                 r.ok('10. SubsystemsOrder: no duplicates')
 
-    # --- 11. GroupsOrder entries ---
+
     grp_names = []
     if not r.stopped:
         grp_section = root.find(f'{{{NS_CI}}}GroupsOrder')
@@ -430,9 +430,9 @@ def main():
                     grp_ok = False
             if grp_ok:
                 r.ok(f'11. GroupsOrder: {grp_count} entries, all valid')
-        # GroupsOrder not present — no check needed
 
-    # --- 12. GroupsOrder duplicates ---
+
+
     if not r.stopped:
         if len(grp_names) > 0:
             dupes = find_duplicates(grp_names)
@@ -441,7 +441,7 @@ def main():
             else:
                 r.ok('12. GroupsOrder: no duplicates')
 
-    # --- 13. Command reference format ---
+
     if not r.stopped:
         if len(all_command_names) > 0:
             bad_refs = []
@@ -462,12 +462,12 @@ def main():
                 suffix = ' ...' if len(bad_refs) > 5 else ''
                 r.warn(f'13. Command reference format: {len(bad_refs)} unrecognized: {", ".join(shown)}{suffix}')
 
-    # --- 14. Format version: как у владельца (подсистемы или конфигурации); сверка с выгрузкой ---
-    # Командный интерфейс и его владелец — дескриптор подсистемы или Configuration.xml — платформа
-    # загружает только в одной версии формата: «Версия формата загружаемого файла … отличается от версии
-    # формата ранее загруженных файлов». С остальной выгрузкой владелец может расходиться — платформа
-    # такое грузит, это лишь неоднородность выгрузки (типично после мержа веток, выгруженных разными
-    # платформами).
+
+
+
+
+
+
     if not r.stopped and version:
         owner_path = ext_body_owner(resolved_path)
         owner_ver = root_version(owner_path) if owner_path else None
@@ -482,7 +482,7 @@ def main():
         elif owner_ver or dump_ver:
             r.ok(f'14. Format version: {version}, matches the owner and the dump')
 
-    # --- Finalize ---
+
     checks = r.ok_count + r.errors + r.warnings
     if r.errors == 0 and r.warnings == 0 and not detailed:
         result = f'=== Validation OK: CommandInterface ({context_name}) ({checks} checks) ==='

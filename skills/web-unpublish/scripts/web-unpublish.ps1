@@ -1,34 +1,4 @@
-﻿# web-unpublish v1.3 — Remove 1C web publication
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-<#
-.SYNOPSIS
-    Удаление веб-публикации 1С из Apache
-
-.DESCRIPTION
-    Удаляет маркерный блок из httpd.conf и каталог публикации.
-    Если Apache запущен — перезапускает для применения.
-    С флагом -All удаляет все публикации и останавливает Apache.
-
-.PARAMETER AppName
-    Имя публикации (обязательный, если не указан -All)
-
-.PARAMETER ApachePath
-    Корень Apache (по умолчанию tools\apache24)
-
-.PARAMETER All
-    Удалить все публикации
-
-.EXAMPLE
-    .\web-unpublish.ps1 -AppName "mydb"
-
-.EXAMPLE
-    .\web-unpublish.ps1 -All
-
-.EXAMPLE
-    .\web-unpublish.ps1 -AppName "bpdemo" -ApachePath "C:\tools\apache24"
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
     [Parameter(Mandatory=$false)]
     [string]$AppName,
@@ -39,7 +9,7 @@ param(
     [Parameter(Mandatory=$false)]
     [switch]$All
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -50,19 +20,19 @@ try {
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve ApachePath ---
+
 if (-not $ApachePath) {
-    $projectRoot = (Get-Location).Path  # OpenCode: корень проекта — рабочий каталог
+    $projectRoot = (Get-Location).Path
     $ApachePath = Join-Path $projectRoot "tools\apache24"
 }
 
-# --- Validate params ---
+
 if (-not $All -and -not $AppName) {
     Write-Host "Error: укажите -AppName или -All" -ForegroundColor Red
     exit 1
 }
 
-# --- Read httpd.conf ---
+
 $confFile = Join-Path (Join-Path $ApachePath "conf") "httpd.conf"
 if (-not (Test-Path $confFile)) {
     Write-Host "Error: httpd.conf не найден: $confFile" -ForegroundColor Red
@@ -71,7 +41,7 @@ if (-not (Test-Path $confFile)) {
 
 $confContent = [System.IO.File]::ReadAllText($confFile)
 
-# --- Helper: our httpd process ---
+
 $httpdExe = Join-Path (Join-Path $ApachePath "bin") "httpd.exe"
 $httpdExeNorm = (Resolve-Path $httpdExe -ErrorAction SilentlyContinue).Path
 function Get-OurHttpd {
@@ -80,7 +50,7 @@ function Get-OurHttpd {
     }
 }
 
-# --- Collect app names to remove ---
+
 if ($All) {
     $pubPattern = '# --- 1C Publication: (.+?) ---'
     $pubMatches = [regex]::Matches($confContent, $pubPattern)
@@ -95,7 +65,7 @@ if ($All) {
     $appNames = @($AppName)
 }
 
-# --- Remove marker blocks ---
+
 foreach ($name in $appNames) {
     $pubMarkerStart = "# --- 1C Publication: $name ---"
     $pubMarkerEnd = "# --- End: $name ---"
@@ -109,7 +79,7 @@ foreach ($name in $appNames) {
     }
 }
 
-# --- Check if any publications remain; if not, remove global block ---
+
 $remainingPubs = [regex]::Matches($confContent, '# --- 1C Publication: .+? ---')
 if ($remainingPubs.Count -eq 0) {
     $globalMarkerStart = "# --- 1C: global ---"
@@ -123,7 +93,7 @@ if ($remainingPubs.Count -eq 0) {
 
 [System.IO.File]::WriteAllText($confFile, $confContent)
 
-# --- Remove publish directories ---
+
 foreach ($name in $appNames) {
     $publishDir = Join-Path (Join-Path $ApachePath "publish") $name
     if (Test-Path $publishDir) {
@@ -134,7 +104,7 @@ foreach ($name in $appNames) {
     }
 }
 
-# --- Restart/Stop Apache if running (only our instance) ---
+
 $httpdProc = Get-OurHttpd
 if ($httpdProc) {
     if ($remainingPubs.Count -gt 0) {

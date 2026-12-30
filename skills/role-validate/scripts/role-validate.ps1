@@ -1,6 +1,4 @@
-﻿# role-validate v1.7 — Validate 1C role structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -12,7 +10,7 @@ param(
 
 	[int]$MaxErrors = 30
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -23,7 +21,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- 1. Known rights per object type ---
+
 
 $script:knownRights = @{
 	"Configuration" = @(
@@ -150,9 +148,9 @@ $script:knownRights = @{
 	)
 }
 
-# Виды вложенности (предпоследний сегмент пути) → допустимые права. Списки сняты с корпуса
-# типовых конфигураций и с выгрузки роли, где права проставлены по всему дереву редактора:
-# догадкам тут не место — закрытый список превращает промах в ложный отказ.
+
+
+
 $script:nestedKindRights = @{
 	"Attribute"                  = @("View","Edit")
 	"StandardAttribute"          = @("View","Edit")
@@ -179,8 +177,8 @@ $script:nestedKindRights = @{
 	)
 }
 
-# Виды, существующие только у одного типа-родителя: без этой привязки
-# `Catalog.Товары.Field.Цена` прошёл бы как валидный вложенный объект.
+
+
 $script:kindOwners = @{
 	"Table"                     = "ExternalDataSource"
 	"Cube"                      = "ExternalDataSource"
@@ -193,16 +191,16 @@ $script:kindOwners = @{
 	"IntegrationServiceChannel" = "IntegrationService"
 }
 
-# Подсказка формата для каждого вида сервиса: {0} подставляется как `Тип.Имя` из роли.
+
 $script:serviceLeafHints = @{
 	"WebService"         = "{0}.Operation.<Операция>"
 	"HTTPService"        = "{0}.URLTemplate.<Шаблон>.Method.<Метод>"
 	"IntegrationService" = "{0}.IntegrationServiceChannel.<Канал>"
 }
 
-# Один и тот же вид под разными родителями имеет разный набор: измерение регистра —
-# View + Edit, измерение куба внешнего источника — только View. Объединять нельзя,
-# объединение молча разрешило бы Edit там, где платформа его не даёт.
+
+
+
 $script:nestedKindRightsByType = @{
 	"ExternalDataSource" = @{
 		"Dimension" = @("View")
@@ -210,15 +208,15 @@ $script:nestedKindRightsByType = @{
 	}
 }
 
-# Типы без прав в ролях (в дереве редактора ролей их нет). Таблица НЕ управляет поведением —
-# отказ даёт отсутствие типа в $knownRights; здесь только причина для сообщения.
+
+
 $script:noRightsTypes = @(
 	"Enum","CommonModule","DefinedType","CommonPicture","CommonTemplate","Language",
 	"FunctionalOption","FunctionalOptionsParameter","EventSubscription","ScheduledJob",
 	"StyleItem","Style","SettingsStorage","XDTOPackage","WSReference","DocumentNumerator"
 )
 
-# --- 2. Output helpers ---
+
 
 $script:errors = 0
 $script:warnings = 0
@@ -264,8 +262,8 @@ function Is-NestedObject {
 	return ($name.Split(".").Count -ge 3)
 }
 
-# Вид вложенности — предпоследний сегмент: путь бывает и восьмисегментным
-# (ExternalDataSource.И.Cube.К.DimensionTable.Т.Field.П), считать от конца.
+
+
 function Get-NestedKind {
 	param([string]$name)
 	$parts = $name.Split(".")
@@ -283,8 +281,8 @@ function Get-NestedRights {
 	return $null
 }
 
-# Запрещённый тип и незнакомый тип — разные диагнозы: первый документирован, второй
-# скорее опечатка или пробел в таблице.
+
+
 function Format-TypeError {
 	param([string]$objName, [string]$objectType)
 	if ($script:noRightsTypes -contains $objectType) {
@@ -304,8 +302,8 @@ function Find-Similar {
 	return $result
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -319,8 +317,8 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -332,8 +330,8 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 	return $false
 }
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 function Find-DumpAnchor([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 15 -and $d; $i++) {
@@ -347,8 +345,8 @@ function Find-DumpAnchor([string]$startDir) {
 	return $null
 }
 
-# Владелец тела X/Ext/<файл>.xml — дескриптор X.xml рядом с каталогом X. Копия общего эталона
-# (семья ext_body_owner, авторитет — form-validate).
+
+
 function Get-ExtBodyOwner([string]$bodyPath) {
 	$extDir = [System.IO.Path]::GetDirectoryName($bodyPath)
 	if ([System.IO.Path]::GetFileName($extDir) -cne "Ext") { return $null }
@@ -359,15 +357,15 @@ function Get-ExtBodyOwner([string]$bodyPath) {
 	return $null
 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($RightsPath)) {
 	$RightsPath = Join-Path (Get-Location).Path $RightsPath
 }
-# A: Directory → Ext/Rights.xml
+
 if (Test-Path $RightsPath -PathType Container) {
 	$RightsPath = Join-Path (Join-Path $RightsPath "Ext") "Rights.xml"
 }
-# B1: Missing Ext/ (e.g. Roles/МояРоль/Rights.xml → Roles/МояРоль/Ext/Rights.xml)
+
 if (-not (Test-Path $RightsPath)) {
 	$fn = [System.IO.Path]::GetFileName($RightsPath)
 	if ($fn -eq "Rights.xml") {
@@ -376,7 +374,7 @@ if (-not (Test-Path $RightsPath)) {
 	}
 }
 
-# --- 3. Validate Rights.xml ---
+
 
 if (-not (Test-Path $RightsPath)) {
 	Report-Error "File not found: $RightsPath"
@@ -393,7 +391,7 @@ if (-not (Test-Path $RightsPath)) {
 	exit 1
 }
 
-# Auto-detect metadata: Roles/Name/Ext/Rights.xml → Roles/Name.xml
+
 $resolvedRights = (Resolve-Path $RightsPath).Path
 $extDir = Split-Path $resolvedRights -Parent
 $roleDir = Split-Path $extDir -Parent
@@ -401,7 +399,7 @@ $rolesDir = Split-Path $roleDir -Parent
 $roleDirName = Split-Path $roleDir -Leaf
 $MetadataPath = Join-Path $rolesDir "$roleDirName.xml"
 
-# 3a. Parse XML
+
 try {
 	[xml]$xml = Get-Content -Path $RightsPath -Encoding UTF8
 	Report-OK "XML well-formed"
@@ -423,7 +421,7 @@ try {
 $root = $xml.DocumentElement
 $rightsNs = "http://v8.1c.ru/8.2/roles"
 
-# 3b. Check root element
+
 if ($root.LocalName -ne "Rights") {
 	Report-Error "Root element is '$($root.LocalName)', expected 'Rights'"
 } elseif ($root.NamespaceURI -ne $rightsNs) {
@@ -432,7 +430,7 @@ if ($root.LocalName -ne "Rights") {
 	Report-OK "Root element: <Rights> with correct namespace"
 }
 
-# 3c. Global flags
+
 $flagNames = @("setForNewObjects","setForAttributesByDefault","independentRightsOfChildObjects")
 $flagsFound = 0
 foreach ($fn in $flagNames) {
@@ -451,7 +449,7 @@ if ($flagsFound -eq 3) {
 	Report-OK "3 global flags present"
 }
 
-# 3d. Objects
+
 $objects = $root.GetElementsByTagName("object", $rightsNs)
 $objCount = $objects.Count
 $rightCount = 0
@@ -474,8 +472,8 @@ foreach ($obj in $objects) {
 	$objectType = Get-ObjectType $objName
 	$isNested = Is-NestedObject $objName
 
-	# Тип проверяется ВСЕГДА, включая вложенные пути: раньше `Enum.Х.Attribute.Y` не проверялся
-	# вообще, потому что ветка «unknown» стояла под `-not $isNested`.
+
+
 	$nestedKind = if ($isNested) { Get-NestedKind $objName } else { $null }
 	$typeKnown = $script:knownRights.ContainsKey($objectType)
 	if (-not $typeKnown) {
@@ -485,14 +483,14 @@ foreach ($obj in $objects) {
 	} elseif ($isNested -and $null -eq (Get-NestedRights $objectType $nestedKind)) {
 		Report-Error "${objName}: неизвестный вид вложенности '$nestedKind'"
 	} elseif (-not $isNested -and $script:serviceLeafHints.ContainsKey($objectType)) {
-		# Право на сервис целиком платформа игнорирует: проверяется лист (метод шаблона URL,
-		# операция, канал). Роль формально валидна и молча не работает — 403 на всех
-		# маршрутах, причина по симптому не читается. В Конфигураторе галки на корне сервиса
-		# нет вовсе, так что это недостижимое состояние, а не стилистика.
+
+
+
+
 		Report-Error "${objName}: право на сервис целиком не действует — назначайте права на вложенные объекты: $($script:serviceLeafHints[$objectType] -f $objName)"
 	}
 
-	# Check rights
+
 	foreach ($child in $obj.ChildNodes) {
 		if ($child.LocalName -ne "right") { continue }
 
@@ -506,7 +504,7 @@ foreach ($obj in $objects) {
 			if ($rc.LocalName -eq "restrictionByCondition") {
 				$hasRLS = $true
 				$rlsCount++
-				# Check condition not empty
+
 				$condNode = $null
 				foreach ($rcc in $rc.ChildNodes) {
 					if ($rcc.LocalName -eq "condition") { $condNode = $rcc }
@@ -529,9 +527,9 @@ foreach ($obj in $objects) {
 
 		$rightCount++
 
-		# Validate right name. Тип уже отвергнут выше — второй раз про него не пишем.
+
 		if (-not $typeKnown) {
-			# уже сообщено
+
 		} elseif ($isNested) {
 			$validNested = Get-NestedRights $objectType $nestedKind
 			if ($null -ne $validNested -and $rName -notin $validNested) {
@@ -553,7 +551,7 @@ if ($rlsCount -gt 0) {
 	Report-OK "$rlsCount RLS restrictions"
 }
 
-# 3e. Templates
+
 $templates = $root.GetElementsByTagName("restrictionTemplate", $rightsNs)
 if ($templates.Count -gt 0) {
 	$tplNames = @()
@@ -578,7 +576,7 @@ if ($templates.Count -gt 0) {
 	Report-OK "$($templates.Count) templates: $($tplNames -join ', ')"
 }
 
-# --- 4. Validate metadata ---
+
 
 if (Test-Path $MetadataPath) {
 	Out-Line ""
@@ -614,11 +612,11 @@ if (Test-Path $MetadataPath) {
 	}
 }
 
-# --- 4b. Format version: Rights.xml — как у дескриптора роли; сверка с выгрузкой ---
-# Права и дескриптор роли платформа загружает только в одной версии формата: «Версия формата
-# загружаемого файла … отличается от версии формата ранее загруженных файлов». С остальной выгрузкой
-# роль может расходиться — платформа такое грузит, это лишь неоднородность выгрузки (типично после
-# мержа веток, выгруженных разными платформами).
+
+
+
+
+
 $rightsVer = $root.GetAttribute("version")
 if ($rightsVer) {
 	$ownerPath = Get-ExtBodyOwner $resolvedRights
@@ -634,13 +632,13 @@ if ($rightsVer) {
 	}
 }
 
-# --- 5. Check registration in Configuration.xml ---
+
 
 $configDir = Split-Path $rolesDir -Parent
 $configXmlPath = Join-Path $configDir "Configuration.xml"
 $inferredRoleName = $roleDirName
 
-# Use metadata name if available
+
 if (Test-Path $MetadataPath) {
 	try {
 		[xml]$metaXml2 = Get-Content -Path $MetadataPath -Encoding UTF8
@@ -678,9 +676,9 @@ if (Test-Path $configXmlPath) {
 	}
 }
 
-# --- 6. Summary ---
 
-# Insert header
+
+
 $script:output.Insert(0, "=== Validation: Role.$inferredRoleName ===$([Environment]::NewLine)") | Out-Null
 
 $checks = $script:okCount + $script:errors + $script:warnings

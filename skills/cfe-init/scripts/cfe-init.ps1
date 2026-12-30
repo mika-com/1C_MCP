@@ -1,6 +1,4 @@
-﻿# cfe-init v1.12 — Create 1C configuration extension scaffold (CFE) (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[string]$Name,
@@ -15,7 +13,7 @@ param(
 	[string]$ConfigPath,
 	[switch]$NoRole
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -27,33 +25,33 @@ $ErrorActionPreference = "Stop"
 
 function Esc-XmlText {
 	param([string]$s)
-	# Эскейп ТЕКСТА элемента: только & < > — кавычку и апостроф платформа держит сырыми.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;')
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Default NamePrefix ---
+
 if (-not $NamePrefix) {
 	$NamePrefix = "${Name}_"
 }
 
-# --- Resolve output dir ---
+
 if (-not [System.IO.Path]::IsPathRooted($OutputDir)) {
 	$OutputDir = Join-Path (Get-Location).Path $OutputDir
 }
 
-# --- Check existing ---
+
 $cfgFile = Join-Path $OutputDir "Configuration.xml"
 if (Test-Path $cfgFile) {
 	Write-Error "Configuration.xml already exists: $cfgFile"
 	exit 1
 }
 
-# MDClasses format version — inherited from the base config so the extension stays uniform
-# with it (a 2.13 base must yield a 2.13 extension, else platform import rejects the mismatch).
+
+
 $formatVersion = "2.17"
 
-# --- Resolve ConfigPath ---
+
 $baseLangUuid = "00000000-0000-0000-0000-000000000000"
 $langName = "Русский"
 $langCode = "ru"
@@ -76,9 +74,9 @@ if ($ConfigPath) {
 	$baseCfgNs = New-Object System.Xml.XmlNamespaceManager($baseCfgDoc.NameTable)
 	$baseCfgNs.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
 
-	# 3a. Основной язык базы. Он контролируемый: расширение с другим основным языком платформа
-	# загружает, но не применяет («ОсновнойЯзык не совпадает»). Имя — из DefaultLanguage, а не
-	# «Русский»: в многоязычной конфигурации Русский.xml бывает и у неосновного языка — с чужим UUID.
+
+
+
 	$defLangNode = $baseCfgDoc.SelectSingleNode("//md:Configuration/md:Properties/md:DefaultLanguage", $baseCfgNs)
 	if ($defLangNode -and $defLangNode.InnerText.Trim() -match '^Language\.(.+)$') {
 		$langName = $Matches[1]
@@ -111,12 +109,12 @@ if ($ConfigPath) {
 		Write-Host "[WARN] Base config language not found: $baseLangFile — UUID left zero, LanguageCode defaults to $langCode"
 	}
 
-	# Имя основной роли конфигуратор строит по варианту встроенного языка БАЗЫ: при English —
-	# <Префикс>DefaultRole. Сам вариант расширения он при этом оставляет Russian (замер 8.3.24).
+
+
 	$svNode = $baseCfgDoc.SelectSingleNode("//md:Configuration/md:Properties/md:ScriptVariant", $baseCfgNs)
 	if ($svNode -and $svNode.InnerText.Trim() -ceq 'English') { $roleSuffix = "DefaultRole" }
 
-	# 3b. Read CompatibilityMode and InterfaceCompatibilityMode from base config
+
 	$fmtVer = $baseCfgDoc.DocumentElement.GetAttribute("version")
 	if ($fmtVer) {
 		$formatVersion = $fmtVer
@@ -142,12 +140,12 @@ if ($ConfigPath) {
 	Write-Host "[WARN] Language ExtendedConfigurationObject set to zeros. Use -ConfigPath to auto-resolve from base config, or fix manually before loading."
 }
 
-# --- Generate UUIDs ---
+
 $uuidCfg  = [guid]::NewGuid().ToString()
 $uuidLang = [guid]::NewGuid().ToString()
 $uuidRole = [guid]::NewGuid().ToString()
 
-# 7 ContainedObject ObjectIds
+
 $co1 = [guid]::NewGuid().ToString()
 $co2 = [guid]::NewGuid().ToString()
 $co3 = [guid]::NewGuid().ToString()
@@ -156,58 +154,58 @@ $co5 = [guid]::NewGuid().ToString()
 $co6 = [guid]::NewGuid().ToString()
 $co7 = [guid]::NewGuid().ToString()
 
-# --- Synonym XML ---
+
 $synonymXml = ""
 if ($Synonym) {
 	$synonymXml = "`r`n`t`t`t`t<v8:item>`r`n`t`t`t`t`t<v8:lang>$(Esc-XmlText ($langCode))</v8:lang>`r`n`t`t`t`t`t<v8:content>$(Esc-XmlText ($Synonym))</v8:content>`r`n`t`t`t`t</v8:item>`r`n`t`t`t"
 }
 
-# --- Optional properties ---
-# Элемент целиком, а не значение внутри пары: при пустом значении Конфигуратор
-# пишет <Vendor/>, а не <Vendor></Vendor>.
+
+
+
 $vendorEl = if ($Vendor) { "<Vendor>$(Esc-XmlText ($Vendor))</Vendor>" } else { "<Vendor/>" }
 $versionEl = if ($Version) { "<Version>$(Esc-XmlText ($Version))</Version>" } else { "<Version/>" }
 
-# --- Role name ---
+
 $roleName = "${NamePrefix}$roleSuffix"
 
-# --- DefaultRoles XML ---
-# Элемент целиком: без роли Конфигуратор пишет <DefaultRoles/>, а не пустую пару.
+
+
 $defaultRolesEl = "<DefaultRoles/>"
 if (-not $NoRole) {
 	$defaultRolesEl = "<DefaultRoles>`r`n`t`t`t`t<xr:Item xsi:type=`"xr:MDObjectRef`">Role.$roleName</xr:Item>`r`n`t`t`t</DefaultRoles>"
 }
 
-# --- ChildObjects ---
+
 $childObjectsXml = "`r`n`t`t`t<Language>$(Esc-XmlText ($langName))</Language>"
 if (-not $NoRole) {
 	$childObjectsXml += "`r`n`t`t`t<Role>$roleName</Role>"
 }
 $childObjectsXml += "`r`n`t`t"
 
-# Объявления пространств имён — одной переменной: места эмиссии её только интерполируют.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
 $xmlnsDecl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-# дописать в конец нельзя.
-# Caption/ShortCaption — свойства корня из того же формата 2.21, между Version и
-# DefaultLanguage (позиция снята с выгрузки расширения из базы 8.5).
+
+
+
+
+
 $f221Captions = ""
 if ((Get-FormatRank $formatVersion) -ge 221) {
 	$xmlnsDecl = $xmlnsDecl -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style='
 	$f221Captions = "`r`n`t`t`t<Caption/>`r`n`t`t`t<ShortCaption/>"
 }
 
-# --- Configuration.xml ---
+
 $cfgXml = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject $xmlnsDecl version="$formatVersion">
@@ -272,7 +270,7 @@ $cfgXml = @"
 </MetaDataObject>
 "@
 
-# --- Languages/<основной язык>.xml (adopted format) ---
+
 $langXml = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject $xmlnsDecl version="$formatVersion">
@@ -289,7 +287,7 @@ $langXml = @"
 </MetaDataObject>
 "@
 
-# --- Role XML ---
+
 $roleXml = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject $xmlnsDecl version="$formatVersion">
@@ -303,7 +301,7 @@ $roleXml = @"
 </MetaDataObject>
 "@
 
-# --- Create directories ---
+
 if (-not (Test-Path $OutputDir)) {
 	New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 }
@@ -312,13 +310,13 @@ if (-not (Test-Path $langDir)) {
 	New-Item -ItemType Directory -Path $langDir -Force | Out-Null
 }
 
-# --- Write files with UTF-8 BOM ---
+
 $enc = New-Object System.Text.UTF8Encoding($true)
 
-# XML в каноне выгрузки Конфигуратора: CRLF в разделителях, без перевода в конце.
-#
-# Копия этой функции есть в каждом навыке-эмиттере (навыки автономны). Держать
-# копии одинаковыми — сознательно: разошедшиеся копии сводят на нет весь смысл.
+
+
+
+
 function Write-XmlFile([string]$path, [string]$text, $encoding) {
 	$t = ($text -replace "`r`n", "`n") -replace "`n", "`r`n"
 	[System.IO.File]::WriteAllText($path, $t.TrimEnd("`r", "`n"), $encoding)
@@ -328,7 +326,7 @@ Write-XmlFile $cfgFile $cfgXml $enc
 $langFile = Join-Path $langDir "$langName.xml"
 Write-XmlFile $langFile $langXml $enc
 
-# --- Role ---
+
 if (-not $NoRole) {
 	$roleDir = Join-Path $OutputDir "Roles"
 	if (-not (Test-Path $roleDir)) {
@@ -338,7 +336,7 @@ if (-not $NoRole) {
 	Write-XmlFile $roleFile $roleXml $enc
 }
 
-# --- Output ---
+
 Write-Host "[OK] Создано расширение: $Name"
 Write-Host "     Каталог:            $OutputDir"
 Write-Host "     Назначение:         $Purpose"

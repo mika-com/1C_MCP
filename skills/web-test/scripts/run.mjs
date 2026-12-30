@@ -1,24 +1,8 @@
 #!/usr/bin/env node
-// web-test run v1.19 — CLI entry-point (распилено по cli/)
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-/**
- * CLI runner for 1C web client automation.
- *
- * Architecture: `start` launches browser + HTTP server in one process.
- * `exec`, `shot`, `stop` send requests to the running server.
- *
- * Usage:
- *   node src/run.mjs start <url>            — launch browser, connect to 1C, serve requests
- *   node src/run.mjs run <url> <file|->     — autonomous: connect, execute script, disconnect
- *   node src/run.mjs exec <file|->          — run script against existing session
- *   node src/run.mjs shot [file]            — take screenshot
- *   node src/run.mjs stop                   — logout + close browser
- *   node src/run.mjs status                 — check session
- *   node src/run.mjs test <dir|file>... [--url]  — run regression tests
- *
- * Внутренности живут в cli/: util, session, exec-context, server,
- * commands/{start,run,exec,shot,stop,status,test}, test-runner/*.
- */
+
+
+
+
 import * as browser from './browser.mjs';
 import { usage } from './cli/util.mjs';
 import { cmdStart } from './cli/commands/start.mjs';
@@ -28,7 +12,7 @@ import { cmdShot } from './cli/commands/shot.mjs';
 import { cmdStop } from './cli/commands/stop.mjs';
 import { cmdStatus } from './cli/commands/status.mjs';
 import { cmdTest } from './cli/commands/test.mjs';
-import { cmdOpen } from './cli/commands/open.mjs';  // OpenCode: долгоживущий сеанс
+import { cmdOpen } from './cli/commands/open.mjs';
 
 const [,, cmd, ...rawArgs] = process.argv;
 const flags = {
@@ -37,8 +21,8 @@ const flags = {
 };
 const args = rawArgs.filter(a => !a.startsWith('--'));
 
-// Clipboard preservation: default ON. Disabled by --no-preserve-clipboard CLI flag
-// or WEB_TEST_PRESERVE_CLIPBOARD=0 env. cmdTest may further disable via config.
+
+
 const preserveClipboard = !rawArgs.includes('--no-preserve-clipboard')
   && process.env.WEB_TEST_PRESERVE_CLIPBOARD !== '0';
 browser.setPreserveClipboard(preserveClipboard);
@@ -62,6 +46,6 @@ switch (cmd) {
   case 'stop':   await cmdStop(); break;
   case 'status': await cmdStatus(); break;
   case 'test':   await cmdTest(rawArgs); break;
-  case 'open':   await cmdOpen(args[0], rawArgs); break;  // OpenCode: открыть или взять открытый сеанс
+  case 'open':   await cmdOpen(args[0], rawArgs); break;
   default:       usage();
 }

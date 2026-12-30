@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# epf-build v1.21 — Build external data processor or report (EPF/ERF) from XML sources
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import atexit
@@ -15,8 +15,8 @@ import subprocess
 import sys
 import tempfile
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -24,7 +24,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -38,10 +38,10 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.py (сопоставление по configSrc).
+
+
+
+
 def same_path(a, b):
     if not a or not b:
         return False
@@ -76,7 +76,7 @@ def apply_db_credentials(args):
     Значение пароля в вывод не попадает."""
     if not hasattr(args, 'Password') and not hasattr(args, 'UserName'):
         return args
-    # Снять окружающие кавычки до сопоставления с .v8-project.json (clean_path ещё впереди).
+
     for _attr in ('InfoBasePath', 'InfoBaseServer', 'InfoBaseRef'):
         _v = getattr(args, _attr, '') or ''
         if isinstance(_v, str):
@@ -143,7 +143,7 @@ def _find_project_v8path(args):
         d = parent
 
 
-# --- Additional platform arguments ---
+
 V8_OWNED_KEYS = [
     "DESIGNER", "ENTERPRISE", "CREATEINFOBASE", "CONFIG",
     "/F", "/S", "/N", "/P", "/Out", "/DisableStartupDialogs",
@@ -152,11 +152,11 @@ V8_OWNED_KEYS = [
     "/DumpConfigToFiles", "/LoadConfigFromFiles", "/UpdateDBCfg",
     "/DumpExternalDataProcessorOrReportToFiles", "/LoadExternalDataProcessorOrReportFromFiles",
 ]
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 V8_BATCH_KEYS = [
     "/CheckConfig", "/CheckModules", "/CheckCanApplyConfigurationExtensions",
     "/DumpDBCfgList", "/DeleteCfg", "/UpdateCfg", "/CompareCfg", "/MergeCfg",
@@ -339,7 +339,7 @@ def resolve_v8path(v8path, args):
                 + glob.glob(r"C:\Program Files (x86)\1cv8\*\bin\1cv8.exe")
             )
         else:
-            # PY-only: PS-порт на *nix не исполняется, поэтому *nix-раскладки нет в .ps1.
+
             candidates = glob.glob("/opt/1cv8/*/1cv8")
         if candidates:
             v8path = max(candidates, key=_version_key)
@@ -348,7 +348,7 @@ def resolve_v8path(v8path, args):
             print("Error: 1C executable not found. Specify -V8Path")
             sys.exit(1)
     if os.path.isdir(v8path):
-        # PY-only: на *nix исполняемый называется "1cv8" (без .exe); ibcmd — только явным путём.
+
         exe = "1cv8.exe" if os.name == "nt" else "1cv8"
         v8path = os.path.join(v8path, exe)
     if not os.path.isfile(v8path):
@@ -430,19 +430,19 @@ def run_v8(v8path, arguments):
         cmd = '"' + v8path + '" ' + " ".join(arguments)
     else:
         def strip_framing_quotes(a):
-            # Кавычки, которыми мы обрамляем значения ради склейки на Windows, на POSIX
-            # становятся ЧАСТЬЮ значения. Проверено на darwin: путь с пробелом отдельным
-            # токеном даёт «Неопределена информационная база», а склеенный
-            # /ConfigurationRepositoryF"путь с пробелом" — «завершилось с ошибкой»;
-            # без кавычек обе формы работают.
+
+
+
+
+
             if len(a) > 1 and a[0] == '"' and a[-1] == '"':
-                return a[1:-1]                       # "значение" отдельным токеном
+                return a[1:-1]
             if a[0:1] == "/" and a[-1:] == '"' and '"' in a[:-1]:
                 i = a.index('"')
-                return a[:i] + a[i + 1:-1]           # /N"имя" -> /Nимя
-            return a                                 # File="…" не трогаем: там кавычки —
-                                                     # часть синтаксиса строки соединения,
-                                                     # и с ними на POSIX всё работает
+                return a[:i] + a[i + 1:-1]
+            return a
+
+
         cmd = [v8path] + [strip_framing_quotes(a) for a in arguments]
     r = subprocess.run(cmd, input=b"", capture_output=True)
     r.stdout = decode_platform_bytes(r.stdout)
@@ -510,15 +510,15 @@ def _sg_find_v8project(start_dir):
     return None
 
 
-# --- Проверка исходников платформой ---
-# Сборка .epf/.erf ничего не проверяет: /LoadExternalDataProcessorOrReportFromFiles упаковывает XML
-# и модули не компилирует, поэтому сломанный модуль доезжает до пользователя и падает при открытии
-# обработки. Прямой команды «проверь внешнюю обработку» у платформы нет, но объект КОНФИГУРАЦИИ она
-# проверяет — поэтому обработка кладётся в конфигурацию временной базы (stub-db-create
-# -EmbedSourceFile) и спрашивается штатной /CheckConfig.
-#
-# Запуск отдельный и только через 1cv8: у ibcmd такой команды нет, а в одной командной строке
-# DESIGNER выполняет лишь последнюю пакетную команду.
+
+
+
+
+
+
+
+
+
 def get_check_flags(checks, contexts):
     flags = []
     if 'modules' in checks:
@@ -535,9 +535,9 @@ def get_check_flags(checks, contexts):
     return flags
 
 
-# Платформа называет объект своим именем внутри конфигурации; модели нужен путь к исходнику.
-# Путь СКЛЕИВАЕТСЯ по конвенции выгрузки, поэтому возвращается только существующий файл:
-# выдуманный путь хуже отсутствующего — модель пойдёт открывать файл, которого нет.
+
+
+
 def resolve_source_path(line, source_dir):
     candidate = None
     m = re.search(r'(?:\u041e\u0431\u0440\u0430\u0431\u043e\u0442\u043a\u0430|\u041e\u0442\u0447\u0435\u0442|DataProcessor|Report)\.([^.]+)\.(?:\u0424\u043e\u0440\u043c\u0430|Form)\.([^.]+)\.', line)
@@ -556,7 +556,7 @@ def resolve_source_path(line, source_dir):
     return None
 
 
-# True, если платформа нашла проблемы — вызывающий не собирает артефакт.
+
 def invoke_source_check(exe, base_path, flags, source_dir, extra_args, config_src=None):
     exe_dir = os.path.dirname(exe)
     exe_leaf = os.path.basename(exe)
@@ -584,11 +584,11 @@ def invoke_source_check(exe, base_path, flags, source_dir, extra_args, config_sr
                 lines = [l for l in raw.splitlines() if l.strip()]
             except Exception:
                 lines = []
-        # Платформа отвечает 101 на найденные проблемы; «Ошибок не обнаружено» приходит с кодом 0.
+
         if result.returncode == 0:
             return False
         print('Error: \u043f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430 \u043d\u0430\u0448\u043b\u0430 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0432 \u0438\u0441\u0445\u043e\u0434\u043d\u0438\u043a\u0430\u0445 \u2014 \u0441\u0431\u043e\u0440\u043a\u0430 \u043e\u0442\u043c\u0435\u043d\u0435\u043d\u0430')
-        # Пустой лог при ненулевом коде — отказ не по находкам (база занята, нет лицензии); молчать нельзя.
+
         if not lines:
             print(f'  платформа вернула код {result.returncode} без сообщений')
         hinted = []
@@ -597,7 +597,7 @@ def invoke_source_check(exe, base_path, flags, source_dir, extra_args, config_sr
             src_path = resolve_source_path(l, source_dir)
             if src_path:
                 print(f'    -> {src_path}')
-            # Подсказка — под строкой кода, которую платформа печатает следом за ошибкой.
+
             hint = get_undefined_module_hint(lines[i - 1], l, hinted, config_src) if i > 0 else None
             if hint:
                 print(f'    [hint] {hint}')
@@ -609,8 +609,8 @@ def invoke_source_check(exe, base_path, flags, source_dir, extra_args, config_sr
         shutil.rmtree(d, ignore_errors=True)
 
 
-# Выгрузка целевой конфигурации для проверки: явный -ConfigSrc, иначе configSrc базы из реестра.
-# Без неё обращения к общим модулям конфигурации проверка считает неопределёнными переменными.
+
+
 def resolve_config_src(args):
     if args.ConfigSrc:
         if not os.path.isdir(args.ConfigSrc):
@@ -621,7 +621,7 @@ def resolve_config_src(args):
     if not db or not db.get('configSrc'):
         return None
     p = str(db['configSrc'])
-    # Реестр пишут и на Windows: относительный путь может прийти с обратными слешами.
+
     if os.sep == '/':
         p = p.replace('\\', '/')
     if not os.path.isabs(p):
@@ -633,9 +633,9 @@ def resolve_config_src(args):
     return p
 
 
-# «Переменная не определена (X)» при обращении X.… — чаще всего общий модуль конфигурации, которого
-# проверке не показали. Платформа печатает строку кода следующей строкой лога с меткой <<?>> перед X.
-# Подсказка одна на имя; сама ошибка остаётся ошибкой.
+
+
+
 def get_undefined_module_hint(line, code_line, hinted, config_src):
     m = re.search(r'\u041f\u0435\u0440\u0435\u043c\u0435\u043d\u043d\u0430\u044f \u043d\u0435 \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0435\u043d\u0430 \(([^)]+)\)', line)
     if not m:
@@ -658,7 +658,7 @@ def get_undefined_module_hint(line, code_line, hinted, config_src):
     return '\u043e\u0431\u0449\u0435\u0433\u043e \u043c\u043e\u0434\u0443\u043b\u044f %s \u043d\u0435\u0442 \u0432 configSrc (%s)' % (name, config_src)
 
 
-# Проверять ли исходники: -Checks off сильнее настройки проекта externalCheck.
+
 def get_source_check_list(checks):
     known = ['modules', 'handlers', 'unreferenced', 'empty-handlers', 'config']
     if checks:
@@ -697,13 +697,13 @@ def main():
     parser.add_argument("-Password", default="", help="1C user password")
     parser.add_argument("-SourceFile", required=True, help="Path to root XML source file")
     parser.add_argument("-OutputFile", required=True, help="Path to output EPF/ERF file")
-    # Что проверить в исходниках перед сборкой: modules (синтаксис в контекстах), handlers,
-    # unreferenced, empty-handlers, config; off — не проверять. По умолчанию modules,handlers.
+
+
     parser.add_argument("-Checks", default="")
-    # Контексты синтаксической проверки. По умолчанию ThinClient,Server.
+
     parser.add_argument("-Context", default="")
-    # Выгрузка конфигурации, в которой будет работать обработка: её общие модули видны проверке.
-    # Без параметра берётся configSrc базы из .v8-project.json.
+
+
     parser.add_argument("-ConfigSrc", default="")
     parser.add_argument("-AdditionalV8Arguments", nargs="*", default=[],
                         help="Extra 1cv8 arguments, e.g. /UseHwLicenses+")
@@ -721,11 +721,11 @@ def main():
     args.OutputFile = clean_path(args.OutputFile, "-OutputFile")
     args.ConfigSrc = clean_path(args.ConfigSrc, "-ConfigSrc")
 
-    # --- Resolve V8Path ---
+
     v8path = resolve_v8path(args.V8Path, args)
     engine = "ibcmd" if os.path.basename(v8path).lower().startswith("ibcmd") else "1cv8"
 
-    # --- Resolve additional arguments for the selected engine ---
+
     arg_hints = {
         "/F": "-InfoBasePath",
         "/S": "-InfoBaseServer + -InfoBaseRef",
@@ -740,7 +740,7 @@ def main():
         print("Error: ibcmd supports file infobases only (use -InfoBasePath or omit for stub)")
         sys.exit(1)
 
-    # --- Что проверяем в исходниках перед сборкой ---
+
     check_list = get_source_check_list(args.Checks)
     context_list = [c.strip() for c in args.Context.split(',') if c.strip()] if args.Context else []
     if not context_list:
@@ -752,9 +752,9 @@ def main():
     check_config_src = resolve_config_src(args) if check_list else None
 
     def new_stub_base(base_path, embed):
-        # The stub runs its own platform processes (CREATEINFOBASE, LoadConfigFromFiles,
-        # UpdateDBCfg) — they need the same extra arguments as the final build. Only the
-        # explicit ones are forwarded: the stub reads .v8-project.json itself.
+
+
+
         stub_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stub-db-create.py")
         stub_cmd = [sys.executable, stub_script, "-SourceDir", source_dir, "-V8Path", v8path,
                     "-TempBasePath", base_path]
@@ -768,7 +768,7 @@ def main():
             stub_cmd += ["-AdditionalIbcmdArguments"] + list(ibcmd_extra)
         return subprocess.run(stub_cmd, capture_output=False).returncode
 
-    # --- Auto-create stub database if no connection specified ---
+
     auto_created_base = None
     check_base = None
     check_base_path = None
@@ -776,8 +776,8 @@ def main():
         auto_base_path = os.path.join(tempfile.gettempdir(), f"epf_stub_db_{random.randint(0, 999999)}")
         print("No database specified. Creating temporary stub database...")
         if new_stub_base(auto_base_path, bool(check_list)) != 0:
-            # С внедрённой обработкой база падает прежде всего из-за самих исходников
-            # (пример: DefaultForm на несуществующую форму) — говорить про базу значит увести не туда.
+
+
             if check_list:
                 print('Error: платформа не приняла исходники при подготовке проверки — сборка отменена')
                 print('  сообщение платформы выше; имя объекта в нём конфигурационное: DataProcessor/Report = проверяемая внешняя обработка/отчёт')
@@ -789,8 +789,8 @@ def main():
         if check_list:
             check_base_path = auto_base_path
     elif check_list:
-        # Базу указали снаружи: класть проверяемую обработку в чужую конфигурацию нельзя, поэтому под
-        # проверку поднимается своя временная база, а сборка идёт на указанной.
+
+
         check_base = os.path.join(tempfile.gettempdir(), f"epf_check_db_{random.randint(0, 999999)}")
         print("Creating temporary database for the source check...")
         if new_stub_base(check_base, True) != 0:
@@ -799,14 +799,14 @@ def main():
             sys.exit(1)
         check_base_path = check_base
 
-    # --- Validate source file ---
+
     if not os.path.isfile(args.SourceFile):
         print(f"Error: source file not found: {args.SourceFile}")
         sys.exit(1)
 
-    # --- Проверка исходников платформой: сломанный .epf до пользователя доезжать не должен ---
+
     if check_list and check_base_path:
-        # Проверку ведёт 1cv8, поэтому ibcmd-шные дополнительные аргументы ей не отдаём.
+
         check_extra = [] if engine == "ibcmd" else extra_args
         found = invoke_source_check(v8path, check_base_path,
                                     get_check_flags(check_list, context_list), source_dir, check_extra,
@@ -818,18 +818,18 @@ def main():
                 shutil.rmtree(check_base, ignore_errors=True)
             sys.exit(1)
 
-    # --- Ensure output directory exists ---
+
     out_dir = os.path.dirname(args.OutputFile)
     if out_dir and not os.path.exists(out_dir):
         os.makedirs(out_dir, exist_ok=True)
 
-    # --- Temp dir ---
+
     temp_dir = os.path.join(tempfile.gettempdir(), f"epf_build_{random.randint(0, 999999)}")
     os.makedirs(temp_dir, exist_ok=True)
 
     try:
         if engine == "ibcmd":
-            # --- ibcmd branch: build EPF/ERF via config import --out ---
+
             src_dir = os.path.dirname(os.path.abspath(args.SourceFile))
             arguments = ["infobase", "config", "import", src_dir, f"--out={args.OutputFile}", f"--db-path={args.InfoBasePath}"]
             ib_data = tempfile.mkdtemp(prefix="ibcmd_data_")
@@ -854,7 +854,7 @@ def main():
                 print(f"Error building external data processor/report (code: {exit_code})")
             sys.exit(exit_code)
 
-        # --- Build arguments ---
+
         arguments = ["DESIGNER"]
 
         if args.InfoBaseServer and args.InfoBaseRef:
@@ -869,19 +869,19 @@ def main():
 
         arguments += ["/LoadExternalDataProcessorOrReportFromFiles", f'"{args.SourceFile}"', f'"{args.OutputFile}"']
 
-        # --- Output ---
+
         out_file = os.path.join(temp_dir, "build_log.txt")
         arguments += ["/Out", f'"{out_file}"']
         arguments.append("/DisableStartupDialogs")
         arguments.extend(quote_if_needed(a) for a in extra_args)
 
-        # --- Execute ---
+
         print(f"Running: 1cv8.exe {_redact(' '.join(format_args_for_display(arguments, engine)), args.Password, args.UserName)}")
         result = run_v8(v8path, arguments)
         exit_code = result.returncode
 
-        # --- Result ---
-        # Postcondition: exit 0 without a non-empty output file is a false success.
+
+
         out_missing = exit_code == 0 and not output_nonempty(args.OutputFile)
         if out_missing:
             exit_code = 1

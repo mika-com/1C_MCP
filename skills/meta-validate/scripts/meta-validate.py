@@ -1,5 +1,3 @@
-# meta-validate v1.36 — Validate 1C metadata object structure (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
 import re
@@ -7,16 +5,16 @@ import sys
 
 from lxml import etree
 
-# В batch скрипт выполняется повторно в том же процессе, и поток может оказаться подменённым
-# (у StringIO нет reconfigure) — кодировка к этому моменту уже выставлена первым прогоном.
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 except AttributeError:
     pass
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -24,7 +22,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -37,7 +35,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# ── arg parsing ──────────────────────────────────────────────
+
 
 parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument("-ObjectPath", "-Path", required=True)
@@ -50,14 +48,14 @@ detailed = args.Detailed
 max_errors = args.MaxErrors
 out_file = args.OutFile
 
-# ── batch mode: pipe-separated paths ─────────────────────────
+
 
 path_list = [p.strip() for p in args.ObjectPath.split('|') if p.strip()]
 if len(path_list) > 1:
-    # Каждый объект проверяется этим же скриптом в СВЕЖЕМ globals() — так же, как PS-порт вызывает
-    # себя через & (тот же процесс, новая область видимости). Отдельный процесс на объект стоил бы
-    # старта интерпретатора с импортом lxml (~146 мс) при разборе в единицы миллисекунд; здесь и
-    # старт, и компиляция файла платятся один раз на весь батч.
+
+
+
+
     batch_ok = 0
     batch_fail = 0
     with open(__file__, encoding="utf-8") as _f:
@@ -78,8 +76,8 @@ if len(path_list) > 1:
         except SystemExit as e:
             rc = e.code if isinstance(e.code, int) else 0
         except Exception as e:
-            # Падение одного объекта не должно рвать батч — в варианте с отдельным процессом
-            # это обеспечивалось изоляцией процессов.
+
+
             print(f"[ERROR] {single_path}: {type(e).__name__}: {e}")
             rc = 1
         finally:
@@ -94,7 +92,7 @@ if len(path_list) > 1:
 
 object_path = path_list[0]
 
-# ── resolve path ─────────────────────────────────────────────
+
 
 if not os.path.isabs(object_path):
     object_path = os.path.join(os.getcwd(), object_path)
@@ -115,13 +113,13 @@ if os.path.isdir(object_path):
             print(f"[ERROR] No XML file found in directory: {object_path}")
             sys.exit(1)
 
-# File not found -- прощающий ввод для плоских объектов (SessionParameter, CommonAttribute,
-# DefinedType, WSReference, ... -- один .xml без папки): дописать .xml к голому имени
+
+
 if not os.path.exists(object_path) and not os.path.splitext(object_path)[1]:
     if os.path.exists(object_path + ".xml"):
         object_path = object_path + ".xml"
 
-# File not found -- check Dir/Name/Name.xml -> Dir/Name.xml
+
 if not os.path.exists(object_path):
     file_name = os.path.splitext(os.path.basename(object_path))[0]
     parent_dir = os.path.dirname(object_path)
@@ -137,7 +135,7 @@ if not os.path.exists(object_path):
 
 resolved_path = os.path.abspath(object_path)
 
-# ── detect config directory (for cross-object checks) ────────
+
 
 config_dir = None
 probe = os.path.dirname(resolved_path)
@@ -149,7 +147,7 @@ for _ in range(4):
         break
     probe = os.path.dirname(probe)
 
-# ── output infrastructure ────────────────────────────────────
+
 
 errors = 0
 warnings = 0
@@ -198,11 +196,11 @@ def finalize():
         print(f"Written to: {out_file}")
 
 
-# ── Format version ───────────────────────────────────────────
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 FORMAT_VERIFIED_MIN = "2.17"
 FORMAT_VERIFIED_MAX = "2.21"
 
@@ -213,8 +211,8 @@ def format_rank(ver):
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Именно корневого: в Form.xml
-# расширения ниже стоит <BaseForm version=…>. Читается только заголовок, без разбора файла.
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -229,8 +227,8 @@ def root_version(xml_path):
     return None
 
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -244,9 +242,9 @@ def _sg_is_external_root(xml_path):
     return False
 
 
-# Якорь выгрузки, в чьём дереве лежит файл: корень автономной EPF/ERF либо Configuration.xml,
-# ближайший вверх. Корень обработки проверяется первым — иначе обработка, лежащая в дереве
-# конфигурации, сверялась бы с конфигурацией. Нет якоря — сверять не с чем.
+
+
+
 def find_dump_anchor(start_dir):
     d = start_dir
     for _ in range(15):
@@ -264,7 +262,7 @@ def find_dump_anchor(start_dir):
     return None
 
 
-# ── Reference tables ─────────────────────────────────────────
+
 
 guid_pattern = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 ident_pattern = re.compile(r'^[A-Za-z\u0410-\u042F\u0401\u0430-\u044F\u0451_][A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$')
@@ -277,12 +275,12 @@ valid_types = (
     "Report", "DataProcessor",
     "CommonModule", "ScheduledJob", "EventSubscription",
     "HTTPService", "WebService", "DefinedType",
-    # Внешний источник данных и его таблица (корень файла таблицы — <Table>).
+
     "ExternalDataSource", "Table",
 )
 
-# Валидные типы метаданных без глубоких правил валидации — раньше падали как "Unrecognized"
-# (ложная ошибка на валидном объекте). Для них выполняется базовая структурная проверка (root/uuid/Name).
+
+
 structural_only_types = (
     "Subsystem", "Role", "CommonForm", "CommonCommand", "CommandGroup", "CommonAttribute",
     "CommonTemplate", "CommonPicture", "SessionParameter", "SettingsStorage", "FilterCriterion",
@@ -291,21 +289,21 @@ structural_only_types = (
     "WSReference", "XDTOPackage", "DocumentNumerator", "Sequence",
 )
 
-# Вложенные дескрипторы объекта: Forms/<Имя>.xml и Templates/<Имя>.xml. Корень тот же MetaDataObject,
-# но в ChildObjects конфигурации они не регистрируются и первым сегментом MDObjectRef не бывают —
-# в known_roots проверки 17 их не добавлять. Принимаются, чтобы пакетный прогон по списку изменённых
-# файлов не падал на них «Unrecognized».
+
+
+
+
 nested_descriptor_types = ("Form", "Template")
-# Вид формы/макета — по нему платформа выбирает читателя тела. Значения — docs/1c-configuration-spec.md,
-# свойства FormType и TemplateType. Список отдельный от valid_property_values: у авторитета meta-compile
-# этих ключей нет (формы и макеты создают form-add и template-add).
+
+
+
 descriptor_kind_values = {
     "FormType": ("Managed", "Ordinary"),
     "TemplateType": ("SpreadsheetDocument", "BinaryData", "HTMLDocument", "TextDocument", "ActiveDocument",
                      "DataCompositionSchema", "DataCompositionAppearanceTemplate", "GraphicalSchema", "GeographicalSchema", "AddIn"),
 }
 
-# GeneratedType categories by type
+
 generated_type_categories = {
     "Catalog":                    ["Object", "Ref", "Selection", "List", "Manager"],
     "Document":                   ["Object", "Ref", "Selection", "List", "Manager"],
@@ -326,15 +324,15 @@ generated_type_categories = {
     "DataProcessor":              ["Object", "Manager"],
     "DefinedType":                ["DefinedType"],
     "ExternalDataSource":         ["Manager", "TablesManager", "CubesManager"],
-    # Таблица внешнего источника: имя элемента трёхчастное (Префикс.Источник.Таблица),
-    # но проверка «имя оканчивается на .ИмяОбъекта» на нём работает как есть.
+
+
     "Table":                      ["Manager", "Object", "Ref", "List", "Record", "RecordSet", "RecordKey", "RecordManager"],
 }
 
-# Types that have NO InternalInfo / GeneratedType
+
 types_without_internal_info = ("CommonModule", "ScheduledJob", "EventSubscription")
 
-# StandardAttributes by type
+
 standard_attributes_by_type = {
     "Catalog":                    ["PredefinedDataName", "Predefined", "Ref", "DeletionMark", "IsFolder", "Owner", "Parent", "Description", "Code"],
     "Document":                   ["Posted", "Ref", "DeletionMark", "Date", "Number"],
@@ -352,17 +350,17 @@ standard_attributes_by_type = {
     "DocumentJournal":            ["Type", "Ref", "Date", "Posted", "DeletionMark", "Number"],
 }
 
-# Стандартные реквизиты, присутствие которых зависит от свойств объекта: у бухрегистра
-# PeriodAdjustment — от длины периода корректировки, RecordType — от корреспонденции; у регистра
-# накопления RecordType — от вида регистра. Их отсутствие законно, в «Missing» не попадают.
+
+
+
 std_attr_conditional_names = {
     "AccountingRegister":   ("PeriodAdjustment", "RecordType"),
     "AccumulationRegister": ("RecordType",),
-    # ExchangeDate — легаси-реквизит, объявлен лишь у части планов обмена: допустим, но не обязателен.
+
     "ExchangePlan":         ("ExchangeDate",),
 }
 
-# Types that have StandardAttributes block
+
 types_with_std_attrs = (
     "Catalog", "Document", "Enum",
     "InformationRegister", "AccumulationRegister", "AccountingRegister", "CalculationRegister",
@@ -370,7 +368,7 @@ types_with_std_attrs = (
     "BusinessProcess", "Task", "ExchangePlan", "DocumentJournal",
 )
 
-# ChildObjects rules
+
 child_object_rules = {
     "Catalog":                    ["Attribute", "TabularSection", "Form", "Template", "Command"],
     "Document":                   ["Attribute", "TabularSection", "Form", "Template", "Command"],
@@ -390,7 +388,7 @@ child_object_rules = {
     "DocumentJournal":            ["Column", "Form", "Template", "Command"],
     "HTTPService":                ["URLTemplate"],
     "WebService":                 ["Operation"],
-    # Внешний источник: таблицы перечислены именами, функции лежат полными узлами.
+
     "ExternalDataSource":         ["Table", "Function", "Cube"],
     "Table":                      ["Field", "Form", "Template", "Command"],
     "Constant":                   ["Form"],
@@ -400,14 +398,14 @@ child_object_rules = {
     "EventSubscription":          [],
 }
 
-# Группы командного интерфейса (зеркало meta-compile): раздела — без commandParameterType; формы — с параметром.
+
 SECTION_COMMAND_GROUPS = ["NavigationPanelImportant", "NavigationPanelOrdinary", "NavigationPanelSeeAlso",
                           "ActionsPanelCreate", "ActionsPanelReports", "ActionsPanelTools"]
 FORM_COMMAND_GROUPS = ["FormCommandBarImportant", "FormCommandBarCreateBasedOn",
                        "FormNavigationPanelImportant", "FormNavigationPanelGoTo", "FormNavigationPanelSeeAlso"]
 VALID_COMMAND_GROUPS = SECTION_COMMAND_GROUPS + FORM_COMMAND_GROUPS
 
-# Valid enum property values
+
 valid_property_values = {
     "CodeType":                     ["String", "Number"],
     "CodeAllowedLength":            ["Variable", "Fixed"],
@@ -417,12 +415,12 @@ valid_property_values = {
     "RealTimePosting":              ["Allow", "Deny"],
     "RegisterRecordsDeletion":      ["AutoDelete", "AutoDeleteOnUnpost", "AutoDeleteOff"],
     "RegisterRecordsWritingOnPost": ["WriteModified", "WriteSelected"],
-    # AutomaticAndManaged — только у внешнего источника данных и его таблиц.
+
     "DataLockControlMode":          ["Automatic", "Managed", "AutomaticAndManaged"],
     "FullTextSearch":               ["Use", "DontUse"],
     "DefaultPresentation":          ["AsDescription", "AsCode"],
-    # Уточнение по виду объекта («Вид.Свойство») — раньше общего списка. AsNumber («в виде номера»)
-    # есть только у задачи: у справочника и прочих платформа его отвергает (8.3.24 и 8.5.1).
+
+
     "Task.DefaultPresentation":     ["AsDescription", "AsNumber"],
     "HierarchyType":                ["HierarchyFoldersAndItems", "HierarchyOfItems"],
     "EditType":                     ["InDialog", "InList", "BothWays"],
@@ -437,8 +435,8 @@ valid_property_values = {
     "CreateOnInput":                ["Auto", "Use", "DontUse"],
     "ChoiceHistoryOnInput":         ["Auto", "DontUse"],
     "DependenceOnCalculationTypes": ["DontUse", "OnActionPeriod", "OnRegistrationPeriod"],
-    # Значения — по XSD платформы; не встреченные в выгрузках БП/УНФ/ERP подтверждены загрузкой и
-    # выгрузкой на 8.3.24 и 8.5.1. Имя с разным смыслом у разных владельцев — только ключом «Контекст.Свойство».
+
+
     "ChoiceFoldersAndItems": ["Items", "Folders", "FoldersAndItems"],
     "NumberPeriodicity": ["Nonperiodical", "Year", "Quarter", "Month", "Day"],
     "ParameterUseMode": ["Single", "Multiple"],
@@ -464,18 +462,18 @@ valid_property_values = {
     "HTTPMethod": ["GET", "HEAD", "PUT", "POST", "DELETE", "PATCH", "MERGE", "OPTIONS", "TRACE", "CONNECT", "PROPFIND", "PROPPATCH", "MOVE", "COPY", "LOCK", "UNLOCK", "MKCOL", "Any"],
     "TransferDirection": ["In", "Out", "InOut"],
     "ValueChange": ["Clear", "DontChange"],
-    # QuickChoice у справочника и других ссылочных — булево; перечислением он бывает здесь:
+
     "Constant.QuickChoice": ["Auto", "Use", "DontUse"],
     "CommonAttribute.QuickChoice": ["Auto", "Use", "DontUse"],
     "Attribute.QuickChoice": ["Auto", "Use", "DontUse"],
-    # Use: у реквизита и ТЧ — для групп/элементов; у состава общего реквизита — Auto/Use/DontUse;
-    # у регламентного задания — булево, у параметра функциональных опций — список (общего ключа нет).
+
+
     "Attribute.Use": ["ForItem", "ForFolder", "ForFolderAndItem"],
     "TabularSection.Use": ["ForItem", "ForFolder", "ForFolderAndItem"],
     "CommonAttributeContent.Use": ["Auto", "Use", "DontUse"],
 }
 
-# Properties forbidden per type (would cause LoadConfigFromFiles error)
+
 forbidden_properties = {
     "ChartOfCharacteristicTypes": ["CodeType"],
     "ChartOfAccounts":            ["Autonumbering", "Hierarchical"],
@@ -483,7 +481,7 @@ forbidden_properties = {
     "ExchangePlan":               ["CodeType", "CheckUnique", "Autonumbering"],
 }
 
-# ── Namespaces ───────────────────────────────────────────────
+
 
 NS = {
     "md":  "http://v8.1c.ru/8.3/MDClasses",
@@ -522,7 +520,7 @@ def text_of(node):
     return (node.text or "").strip()
 
 
-# ── 1. Parse XML ─────────────────────────────────────────────
+
 
 out_line("")
 
@@ -539,7 +537,7 @@ except Exception as e:
 
 root = tree.getroot()
 
-# ── Check 1: Root structure ──────────────────────────────────
+
 
 check1_ok = True
 
@@ -554,7 +552,7 @@ if root_ns != expected_ns:
     report_error(f"1. Root namespace is '{root_ns}', expected '{expected_ns}'")
     check1_ok = False
 
-# Version attribute
+
 version = root.get("version", "")
 version_rank = format_rank(version)
 if not version:
@@ -568,7 +566,7 @@ elif version_rank > format_rank(FORMAT_VERIFIED_MAX):
     report_warn(f"1. Format version '{version}' is above the tested range "
                 f"{FORMAT_VERIFIED_MIN}-{FORMAT_VERIFIED_MAX} — skills were not verified on it")
 
-# Detect type element -- exactly one child element in md namespace
+
 type_node = None
 md_type = ""
 child_elements = []
@@ -593,7 +591,7 @@ if md_type not in valid_types and md_type not in structural_only_types and md_ty
     finalize()
     sys.exit(1)
 
-# UUID on type element
+
 type_uuid = type_node.get("uuid", "")
 if not type_uuid:
     report_error(f"1. Missing uuid on <{md_type}> element")
@@ -602,24 +600,24 @@ elif not guid_pattern.match(type_uuid):
     report_error(f"1. Invalid uuid '{type_uuid}' on <{md_type}>")
     check1_ok = False
 
-# Get object name early for header
+
 props_node = find(type_node, "md:Properties")
 name_node = find(props_node, "md:Name") if props_node is not None else None
 obj_name = inner_text(name_node) if name_node is not None and inner_text(name_node) else "(unknown)"
 
-# Now emit header — insert at beginning
+
 output_lines.insert(0, f"=== Validation: {md_type}.{obj_name} ===")
 
 if check1_ok:
     report_ok(f"1. Root structure: MetaDataObject/{md_type}, version {version}")
 
-# ── Check 24: версия формата согласована внутри объекта; сверка с выгрузкой ──
-# Части объекта — дескриптор X.xml и штампованные тела X/Ext/*.xml — платформа загружает только в одной
-# версии: «Версия формата загружаемого файла … отличается от версии формата ранее загруженных файлов».
-# Формы и макеты объекта (Forms/F.xml + F/Ext/Form.xml, Templates/T.xml + T/Ext/Template.xml) — такие же
-# пары, проверяются вместе с объектом. Объекты разных версий между собой платформа грузит, это лишь неоднородность выгрузки (типично после
-# мержа веток, выгруженных разными платформами) — поэтому сверка с выгрузкой только предупреждает.
-# Стоит до ранних выходов: нужна каждому корню, включая structural-only и вложенные дескрипторы.
+
+
+
+
+
+
+
 obj_base_dir = os.path.dirname(resolved_path)
 obj_dir = os.path.join(obj_base_dir, os.path.splitext(os.path.basename(resolved_path))[0])
 ver_descriptors = [resolved_path]
@@ -655,8 +653,8 @@ for desc in ver_descriptors:
         body_ver = root_version(body)
         if not body_ver:
             continue
-        # У заимствованной формы расширения второй штамп — <BaseForm version=…>; платформа сверяет с
-        # дескриптором и его.
+
+
         if bn == "Form.xml":
             with open(body, "r", encoding="utf-8-sig") as f:
                 body_text = f.read()
@@ -694,15 +692,15 @@ if dump_ver:
     else:
         report_ok(f"24. Format version: matches the dump ({dump_ver})")
 
-# Проверка 4 — значения свойств-перечислений. Блоком: её зовут и для видов без глубоких правил
-# (общая форма, команда, общий реквизит, макет…) — иначе их перечисления не проверялись вовсе.
+
+
 def check4():
     if props_node is not None:
         enum_checked = 0
         check4_ok = True
 
-        # Общие свойства плюс свойства, заданные только для своего вида («Constant.QuickChoice»):
-        # остальные ключи с точкой — уточнения чужих видов и контекстов (реквизит, состав), не корня
+
+
         root_props = [k for k in valid_property_values if "." not in k]
         root_props += [k[len(md_type) + 1:] for k in valid_property_values if k.startswith(f"{md_type}.")]
         for prop_name in dict.fromkeys(root_props):
@@ -716,9 +714,9 @@ def check4():
                     check4_ok = False
                 enum_checked += 1
 
-        # Значения у реквизитов, измерений, ресурсов и табличных частей: QuickChoice здесь — перечисление
-        # (в корне справочника — булево), Use у реквизита и ТЧ — для групп/элементов. Ключи «Attribute.*»,
-        # «TabularSection.*»; иначе — общий ключ свойства.
+
+
+
         child_common4 = ["CreateOnInput", "FullTextSearch", "DataHistory", "ChoiceHistoryOnInput"]
         co_node4 = find(type_node, "md:ChildObjects")
         items4 = []
@@ -752,7 +750,7 @@ def check4():
                     report_error(f"4. {local_name(it)} '{inner_text(it_name) if it_name is not None else ''}': property '{pn}' has invalid value '{inner_text(pnode)}' (allowed: {', '.join(allowed)})")
                     check4_ok = False
                 enum_checked += 1
-        # Состав общего реквизита: Use элемента состава — Auto/Use/DontUse
+
         for cu in find_all(props_node, "md:Content/xr:Item/xr:Use"):
             allowed = valid_property_values.get("CommonAttributeContent.Use")
             if inner_text(cu) and inner_text(cu) not in allowed:
@@ -760,10 +758,10 @@ def check4():
                 check4_ok = False
             enum_checked += 1
 
-        # Корневой <Type> (дескриптор типа значения — Константа, ПВХ) должен быть структурным:
-        # <v8:Type>/<v8:TypeSet>, а не скалярный текст. Скаляр = повреждённый тип (напр. после
-        # старого meta-edit modify-property Type). См. issue #42. У элемента стиля <Type> — вид элемента
-        # (Color/Font/Border), скаляр там штатный.
+
+
+
+
         root_type_el = find(props_node, "md:Type") if md_type != "StyleItem" else None
         if root_type_el is not None:
             scalar_text = inner_text(root_type_el).strip()
@@ -779,7 +777,7 @@ def check4():
         report_warn("4. No Properties block to check")
 
 
-# ── Structural-only types: базовая проверка (Name) и значения перечислений, без type-specific правил ──
+
 if md_type in structural_only_types:
     if obj_name == "(unknown)":
         report_error("3. Properties: missing or empty Name")
@@ -791,7 +789,7 @@ if md_type in structural_only_types:
     finalize()
     sys.exit(1 if errors > 0 else 0)
 
-# ── Вложенные дескрипторы Form/Template: Name и вид формы/макета ──
+
 if md_type in nested_descriptor_types:
     if obj_name == "(unknown)":
         report_error("3. Properties: missing or empty Name")
@@ -816,7 +814,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 2: InternalInfo ────────────────────────────────────
+
 
 internal_info = find(type_node, "md:InternalInfo")
 
@@ -843,17 +841,17 @@ elif md_type in generated_type_categories:
             gt_category = gt.get("category", "")
             found_categories.append(gt_category)
 
-            # Validate name format
+
             if gt_name and obj_name != "(unknown)":
                 if not gt_name.endswith(f".{obj_name}"):
                     report_error(f"2. GeneratedType name '{gt_name}' does not end with '.{obj_name}'")
                     check2_ok = False
 
-            # Validate category
+
             if gt_category not in expected_categories:
                 report_warn(f"2. Unexpected GeneratedType category '{gt_category}' for {md_type}")
 
-            # Validate TypeId and ValueId UUIDs
+
             type_id = find(gt, "xr:TypeId")
             value_id = find(gt, "xr:ValueId")
             if type_id is not None and not guid_pattern.match(inner_text(type_id)):
@@ -863,7 +861,7 @@ elif md_type in generated_type_categories:
                 report_error(f"2. Invalid ValueId UUID in GeneratedType '{gt_category}'")
                 check2_ok = False
 
-        # ExchangePlan: check for ThisNode
+
         if md_type == "ExchangePlan":
             this_node = find(internal_info, "xr:ThisNode")
             if this_node is None:
@@ -872,7 +870,7 @@ elif md_type in generated_type_categories:
                 report_error("2. ExchangePlan xr:ThisNode has invalid UUID")
                 check2_ok = False
 
-        # Check count mismatch
+
         missing_cats = [c for c in expected_categories if c not in found_categories]
         if missing_cats:
             report_warn(f"2. Missing GeneratedType categories: {', '.join(missing_cats)}")
@@ -885,14 +883,14 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 3: Properties -- Name, Synonym ─────────────────────
+
 
 if props_node is None:
     report_error("3. Properties block missing")
 else:
     check3_ok = True
 
-    # Name
+
     if name_node is None or not inner_text(name_node):
         report_error("3. Properties: Name is missing or empty")
         check3_ok = False
@@ -904,7 +902,7 @@ else:
         if len(name_val) > 80:
             report_warn(f"3. Properties: Name '{name_val}' is longer than 80 characters ({len(name_val)})")
 
-    # Synonym
+
     syn_node = find(props_node, "md:Synonym")
     syn_present = False
     if syn_node is not None:
@@ -922,7 +920,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 4: Property values -- enum properties ──────────────
+
 
 check4()
 
@@ -930,7 +928,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 5: StandardAttributes ──────────────────────────────
+
 
 if md_type in types_with_std_attrs:
     std_attr_node = find(props_node, "md:StandardAttributes")
@@ -947,7 +945,7 @@ if md_type in types_with_std_attrs:
             if sa_name:
                 found_names.append(sa_name)
                 if sa_name not in expected_std_attrs:
-                    # AccountingRegister: пары субконто, число которых задаётся планом счетов
+
                     is_dynamic = (md_type == "AccountingRegister" and
                                   (re.match(r'^ExtDimension\d+$', sa_name) or
                                    re.match(r'^ExtDimensionType\d+$', sa_name)))
@@ -970,7 +968,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 6: ChildObjects -- allowed element types ───────────
+
 
 child_obj_node = find(type_node, "md:ChildObjects")
 allowed_children = child_object_rules.get(md_type, [])
@@ -1005,7 +1003,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 7: Child elements -- UUID, Name, Type ──────────────
+
 
 
 def check_child_element(node, kind, require_type):
@@ -1034,12 +1032,12 @@ def check_child_element(node, kind, require_type):
 
     if require_type:
         type_el = find(el_props, "md:Type")
-        # Пустой <Type/> — это тип «Произвольный», штатная конструкция: в типовых так описаны
-        # служебные реквизиты обработок, платформа принимает и сохраняет её без изменений
-        # (проверено round-trip). Ошибкой здесь был бы отказ там, где платформа не отказывает.
+
+
+
         if type_el is None:
-            # Блока Type нет вовсе: загрузка проходит, но платформа молча подставляет тип нового
-            # реквизита — Строка(10). Загрузку это не рвёт, а замысел теряет, отсюда WARN.
+
+
             report_warn(f"7. {kind} '{name_val}' — блок Type не задан; при загрузке платформа подставит Строка(10)")
 
     return True
@@ -1070,8 +1068,8 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 7b: Reserved attribute names (типозависимо: стандартные ДАННОГО типа, EN+RU) ───────
-# Совпадение имени собственного реквизита со стандартным (англ. или рус.) платформа не примет → ошибка.
+
+
 
 RESERVED_EN_RU = {
     'Ref': 'Ссылка', 'DeletionMark': 'ПометкаУдаления', 'Code': 'Код', 'Description': 'Наименование',
@@ -1113,7 +1111,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 8: Name uniqueness ─────────────────────────────────
+
 
 
 def check_uniqueness(nodes, kind):
@@ -1138,49 +1136,49 @@ def check_uniqueness(nodes, kind):
 if child_obj_node is not None:
     check8_ok = True
 
-    # Attributes
+
     attrs = find_all(child_obj_node, "md:Attribute")
     if len(attrs) > 0:
         if not check_uniqueness(attrs, "Attribute"):
             check8_ok = False
 
-    # TabularSections
+
     tss = find_all(child_obj_node, "md:TabularSection")
     if len(tss) > 0:
         if not check_uniqueness(tss, "TabularSection"):
             check8_ok = False
 
-    # Dimensions
+
     dims = find_all(child_obj_node, "md:Dimension")
     if len(dims) > 0:
         if not check_uniqueness(dims, "Dimension"):
             check8_ok = False
 
-    # Resources
+
     ress = find_all(child_obj_node, "md:Resource")
     if len(ress) > 0:
         if not check_uniqueness(ress, "Resource"):
             check8_ok = False
 
-    # EnumValues
+
     evs = find_all(child_obj_node, "md:EnumValue")
     if len(evs) > 0:
         if not check_uniqueness(evs, "EnumValue"):
             check8_ok = False
 
-    # Columns (DocumentJournal)
+
     cols = find_all(child_obj_node, "md:Column")
     if len(cols) > 0:
         if not check_uniqueness(cols, "Column"):
             check8_ok = False
 
-    # URLTemplates (HTTPService)
+
     url_ts = find_all(child_obj_node, "md:URLTemplate")
     if len(url_ts) > 0:
         if not check_uniqueness(url_ts, "URLTemplate"):
             check8_ok = False
 
-    # Operations (WebService)
+
     ops = find_all(child_obj_node, "md:Operation")
     if len(ops) > 0:
         if not check_uniqueness(ops, "Operation"):
@@ -1193,7 +1191,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 9: TabularSections -- internal structure ───────────
+
 
 if child_obj_node is not None:
     ts_sections = find_all(child_obj_node, "md:TabularSection")
@@ -1206,13 +1204,13 @@ if child_obj_node is not None:
                 break
             ts_count += 1
 
-            # UUID
+
             ts_uuid = ts.get("uuid", "")
             if not ts_uuid or not guid_pattern.match(ts_uuid):
                 report_error(f"9. TabularSection #{ts_count}: invalid or missing uuid")
                 check9_ok = False
 
-            # Name
+
             ts_props = find(ts, "md:Properties")
             ts_name_node = find(ts_props, "md:Name") if ts_props is not None else None
             ts_name = inner_text(ts_name_node) if ts_name_node is not None else "(unnamed)"
@@ -1221,14 +1219,14 @@ if child_obj_node is not None:
                 report_error(f"9. TabularSection #{ts_count}: missing or empty Name")
                 check9_ok = False
 
-            # InternalInfo with 2 GeneratedType
+
             ts_int_info = find(ts, "md:InternalInfo")
             if ts_int_info is not None:
                 ts_gens = find_all(ts_int_info, "xr:GeneratedType")
                 if len(ts_gens) < 2:
                     report_warn(f"9. TabularSection '{ts_name}': expected 2 GeneratedType, found {len(ts_gens)}")
 
-            # Attributes inside TS
+
             ts_child_obj = find(ts, "md:ChildObjects")
             if ts_child_obj is not None:
                 ts_attrs = find_all(ts_child_obj, "md:Attribute")
@@ -1238,7 +1236,7 @@ if child_obj_node is not None:
                     if not ta_ok:
                         check9_ok = False
 
-                    # Check name uniqueness within TS
+
                     ta_props = find(ta, "md:Properties")
                     ta_name = find(ta_props, "md:Name") if ta_props is not None else None
                     if ta_name is not None and inner_text(ta_name):
@@ -1248,7 +1246,7 @@ if child_obj_node is not None:
                         else:
                             ts_attr_names[inner_text(ta_name)] = True
 
-                # StandardAttributes of TS: expect LineNumber
+
                 if ts_props is not None:
                     ts_std_attr = find(ts_props, "md:StandardAttributes")
                     if ts_std_attr is not None:
@@ -1269,28 +1267,28 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 10: Cross-property consistency ─────────────────────
+
 
 check10_ok = True
 check10_issues = 0
 
 if props_node is not None:
-    # HierarchyType set but Hierarchical = false
+
     hierarchical = find(props_node, "md:Hierarchical")
     hierarchy_type = find(props_node, "md:HierarchyType")
-    # HierarchyType платформа пишет всегда, независимо от Hierarchical, и при выключенной иерархии
-    # просто его игнорирует (проверено: значение переживает round-trip). Дефолтное значение поэтому
-    # ни о чём не говорит — предупреждаем только о явно заданном другом типе иерархии: это похоже
-    # на "тип иерархии выбрали, а саму иерархию включить забыли".
+
+
+
+
     if (hierarchical is not None and hierarchy_type is not None and
             inner_text(hierarchical) == "false" and inner_text(hierarchy_type)
             and inner_text(hierarchy_type) != "HierarchyFoldersAndItems"):
         report_warn(f"10. HierarchyType='{inner_text(hierarchy_type)}' but Hierarchical=false")
         check10_issues += 1
 
-    # Код/номер нулевой длины во вводе по строке: платформа отвергает загрузку — «Указано неверное
-    # поле для ввода по строке: Код/Номер» (8.3.24, 8.5.1). Бывает после правки длины в 0 без чистки
-    # InputByString (meta-edit так больше не делает, но ручную правку это не страхует).
+
+
+
     ibs_fields = [inner_text(f).strip() for f in find_all(props_node, "md:InputByString/xr:Field")]
     for len_prop, std_attr in (("CodeLength", "Code"), ("NumberLength", "Number")):
         len_node = find(props_node, f"md:{len_prop}")
@@ -1302,7 +1300,7 @@ if props_node is not None:
             check10_ok = False
             check10_issues += 1
 
-    # CommonModule: no context enabled
+
     if md_type == "CommonModule":
         contexts = ("Server", "ClientManagedApplication", "ClientOrdinaryApplication",
                      "ExternalConnection", "ServerCall", "Global")
@@ -1316,7 +1314,7 @@ if props_node is not None:
             report_warn("10. CommonModule: no execution context enabled")
             check10_issues += 1
 
-    # EventSubscription: empty Handler
+
     if md_type == "EventSubscription":
         handler = find(props_node, "md:Handler")
         if handler is None or not text_of(handler):
@@ -1324,11 +1322,11 @@ if props_node is not None:
             check10_ok = False
             check10_issues += 1
 
-        # Empty Source
+
         source = find(props_node, "md:Source")
-        # Источник задают и наборами типов (<v8:TypeSet>cfg:CatalogObject</v8:TypeSet>) — в типовых
-        # так описана каждая четвёртая подписка. Реально пустой источник платформа отвергает:
-        # «ПодпискаНаСобытие.X - Источник событий должен быть задан», поэтому это ошибка.
+
+
+
         has_source = False
         if source is not None:
             source_types = find_all(source, "v8:Type")
@@ -1339,7 +1337,7 @@ if props_node is not None:
             report_error("10. EventSubscription: источник событий не задан — платформа отвергнет загрузку")
             check10_issues += 1
 
-    # ScheduledJob: empty MethodName
+
     if md_type == "ScheduledJob":
         method = find(props_node, "md:MethodName")
         if method is None or not text_of(method):
@@ -1347,7 +1345,7 @@ if props_node is not None:
             check10_ok = False
             check10_issues += 1
 
-    # AccountingRegister: ChartOfAccounts must not be empty
+
     if md_type == 'AccountingRegister':
         coa = find(props_node, 'md:ChartOfAccounts')
         if coa is None or not text_of(coa):
@@ -1356,7 +1354,7 @@ if props_node is not None:
             check10_issues += 1
             print('[HINT] /meta-edit -Operation modify-property -Value "ChartOfAccounts=ChartOfAccounts.XXX"')
 
-    # CalculationRegister: ChartOfCalculationTypes must not be empty
+
     if md_type == 'CalculationRegister':
         coct = find(props_node, 'md:ChartOfCalculationTypes')
         if coct is None or not text_of(coct):
@@ -1365,7 +1363,7 @@ if props_node is not None:
             check10_issues += 1
             print('[HINT] /meta-edit -Operation modify-property -Value "ChartOfCalculationTypes=ChartOfCalculationTypes.XXX"')
 
-    # BusinessProcess: Task should not be empty
+
     if md_type == 'BusinessProcess':
         task_prop = find(props_node, 'md:Task')
         if task_prop is None or not text_of(task_prop):
@@ -1373,7 +1371,7 @@ if props_node is not None:
             check10_issues += 1
             print('[HINT] /meta-edit -Operation modify-property -Value "Task=Task.XXX"')
 
-    # CalculationRegister: ActionPeriod=true requires non-empty Schedule
+
     if md_type == 'CalculationRegister':
         action_period = find(props_node, 'md:ActionPeriod')
         if action_period is not None and text_of(action_period) == 'true':
@@ -1382,12 +1380,12 @@ if props_node is not None:
                 report_warn('10. CalculationRegister: ActionPeriod=true but Schedule is empty — platform requires a schedule register')
                 check10_issues += 1
 
-    # DocumentJournal: RegisteredDocuments should not be empty
+
     if md_type == 'DocumentJournal':
         reg_docs = find(props_node, 'md:RegisteredDocuments')
-        # Регистрируемые документы платформа перечисляет как <xr:Item xsi:type="xr:MDObjectRef">,
-        # так же их пишет meta-compile; форма с <v8:Type> сохранена на случай иных выгрузок.
-        # Пустой состав платформа отвергает: «Для журнала не заданы регистрируемые документы».
+
+
+
         has_reg_docs = False
         if reg_docs is not None:
             items = find_all(reg_docs, 'v8:Type')
@@ -1398,7 +1396,7 @@ if props_node is not None:
             report_error('10. DocumentJournal: регистрируемые документы не заданы — платформа отвергнет загрузку')
             check10_issues += 1
 
-    # ChartOfAccounts: ExtDimensionTypes should be set if MaxExtDimensionCount > 0
+
     if md_type == 'ChartOfAccounts':
         max_ext_dim = find(props_node, 'md:MaxExtDimensionCount')
         if max_ext_dim is not None:
@@ -1413,7 +1411,7 @@ if props_node is not None:
                     check10_issues += 1
                     print('[HINT] /meta-edit -Operation modify-property -Value "ExtDimensionTypes=ChartOfCharacteristicTypes.XXX"')
 
-    # Register: must have at least one Dimension or Resource (platform rejects empty registers)
+
     reg_types_all = ('AccumulationRegister', 'AccountingRegister', 'CalculationRegister', 'InformationRegister')
     if md_type in reg_types_all and child_obj_node is not None:
         dims = len(find_all(child_obj_node, 'md:Dimension'))
@@ -1423,7 +1421,7 @@ if props_node is not None:
             report_warn(f"10. {md_type}: no Dimensions, Resources, or Attributes \u2014 platform will reject")
             check10_issues += 1
 
-    # Document: RegisterRecords references should point to existing objects in config
+
     if md_type == 'Document' and config_dir:
         reg_records = find(props_node, 'md:RegisterRecords')
         if reg_records is not None:
@@ -1432,7 +1430,7 @@ if props_node is not None:
                 ref_val = (inner_text(item) or '').strip()
                 if not ref_val:
                     continue
-                # Parse "AccumulationRegister.Name" -> dir AccumulationRegisters/Name
+
                 parts = ref_val.split('.', 1)
                 if len(parts) == 2:
                     ref_type, ref_name = parts
@@ -1450,11 +1448,11 @@ if props_node is not None:
                             report_warn(f"10. Document.RegisterRecords references '{ref_val}' but object not found in config")
                             check10_issues += 1
 
-    # Register: must have at least one registrar document
+
     register_types = ('AccumulationRegister', 'AccountingRegister', 'CalculationRegister', 'InformationRegister')
     if md_type in register_types and config_dir and obj_name != '(unknown)':
         needs_registrar = True
-        # InformationRegister with WriteMode=Independent does not need a registrar
+
         if md_type == 'InformationRegister':
             write_mode = find(props_node, 'md:WriteMode')
             if write_mode is None or inner_text(write_mode) != 'RecorderSubordinate':
@@ -1486,7 +1484,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 11: HTTPService/WebService nested structure ────────
+
 
 if md_type == "HTTPService" and child_obj_node is not None:
     url_templates = find_all(child_obj_node, "md:URLTemplate")
@@ -1503,13 +1501,13 @@ if md_type == "HTTPService" and child_obj_node is not None:
         ut_name_node = find(ut_props, "md:Name") if ut_props is not None else None
         ut_name = inner_text(ut_name_node) if ut_name_node is not None else "(unnamed)"
 
-        # Template property
+
         tpl = find(ut_props, "md:Template") if ut_props is not None else None
         if tpl is None or not text_of(tpl):
             report_error(f"11. HTTPService URLTemplate '{ut_name}': empty Template")
             check11_ok = False
 
-        # Methods inside URLTemplate
+
         ut_child_obj = find(ut, "md:ChildObjects")
         if ut_child_obj is not None:
             methods = find_all(ut_child_obj, "md:Method")
@@ -1544,12 +1542,12 @@ elif md_type == "WebService" and child_obj_node is not None:
         op_name_node = find(op_props, "md:Name") if op_props is not None else None
         op_name = inner_text(op_name_node) if op_name_node is not None else "(unnamed)"
 
-        # ReturnType
+
         ret_type = find(op_props, "md:XDTOReturningValueType") if op_props is not None else None
         if ret_type is None or not text_of(ret_type):
             report_warn(f"11. WebService Operation '{op_name}': no XDTOReturningValueType")
 
-        # Parameters inside Operation
+
         op_child_obj = find(op, "md:ChildObjects")
         if op_child_obj is not None:
             params = find_all(op_child_obj, "md:Parameter")
@@ -1569,7 +1567,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 12: Forbidden properties per type ──────────────────
+
 
 if props_node is not None and md_type in forbidden_properties:
     forbidden = forbidden_properties[md_type]
@@ -1586,7 +1584,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 13: Method reference validation ─────────────────────
+
 
 if props_node is not None and md_type in ("EventSubscription", "ScheduledJob") and config_dir:
     check13_ok = True
@@ -1606,7 +1604,7 @@ if props_node is not None and md_type in ("EventSubscription", "ScheduledJob") a
 
     if method_ref:
         parts = method_ref.split(".")
-        # Format: CommonModule.ModuleName.ProcedureName (3 parts) or ModuleName.ProcedureName (2 parts, legacy)
+
         if len(parts) == 3 and parts[0] == "CommonModule":
             cm_name = parts[1]
             proc_name = parts[2]
@@ -1624,21 +1622,21 @@ if props_node is not None and md_type in ("EventSubscription", "ScheduledJob") a
                 report_error(f"13. {md_type}.{prop_label}: CommonModule '{cm_name}' not found (expected {cm_xml})")
                 check13_ok = False
             else:
-                # Check BSL file for exported procedure
+
                 bsl_path = os.path.join(config_dir, "CommonModules", cm_name, "Ext", "Module.bsl")
                 if os.path.exists(bsl_path):
                     with open(bsl_path, "r", encoding="utf-8-sig") as f:
                         bsl_content = f.read()
-                    # Список параметров переносится на следующие строки, и Экспорт оказывается не на
-                    # строке с именем — в типовых так объявлена каждая обработчик-процедура с длинной
-                    # сигнатурой. Отсюда (?s) для содержимого скобок и \s (а не пробел) перед Экспорт.
+
+
+
                     export_pattern = rf"(?smi)^[ 	]*(Procedure|Function|Процедура|Функция)[ 	]+{re.escape(proc_name)}[ 	]*\([^)]*\)\s+(Export|Экспорт)"
                     if not re.search(export_pattern, bsl_content):
                         report_warn(f"13. {md_type}.{prop_label}: procedure '{proc_name}' not found as exported in CommonModule '{cm_name}'")
                         check13_ok = False
                 elif os.path.exists(os.path.splitext(bsl_path)[0] + ".bin"):
-                    # Модуль поставщика выгружен в двоичном виде (Module.bin) — текста нет by design,
-                    # проверять нечего. Предупреждать здесь значило бы шуметь о норме.
+
+
                     pass
                 else:
                     report_warn(f"13. {md_type}.{prop_label}: BSL file not found ({bsl_path}), cannot verify procedure")
@@ -1650,7 +1648,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 14: DocumentJournal Column content ──────────────────
+
 
 if md_type == "DocumentJournal" and child_obj_node is not None:
     columns = find_all(child_obj_node, "md:Column")
@@ -1684,7 +1682,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Check 15: Commands — Group обязателен/валиден; секц.группа несовместима с CommandParameterType ──
+
 
 if child_obj_node is not None:
     commands = find_all(child_obj_node, "md:Command")
@@ -1723,16 +1721,16 @@ if child_obj_node is not None:
     if check15_ok and cmd_count > 0:
         report_ok(f"15. Commands: {cmd_count} command(s), groups valid")
 
-# ── Состав конфигурации (ChildObjects из Configuration.xml) ──
-# Платформа судит о существовании объекта по СОСТАВУ, а не по наличию файла. Файла может не быть
-# в частичной выгрузке: такой фрагмент грузится через /LoadConfigFromFiles -listFile слиянием с базой,
-# и ссылка на невыгруженный объект остаётся рабочей. Отсюда два разных исхода:
-#   нет в составе        -> платформа отвергнет загрузку всегда -> ERROR
-#   в составе, файла нет -> полная загрузка упадёт, частичная пройдёт -> WARN
-# ChildObjects конфигурации — плоский список <Вид>Имя</Вид>, поэтому ищем подстроку в границах секции
-# без копирования и без разбора XML. Кэш живёт только в пределах одного объекта: в batch-режиме
-# каждый следующий разбирается заново (в py — новый процесс, в PS — новая область видимости скрипта),
-# так что полная карта (~100 мс) оплачивалась бы каждым объектом.
+
+
+
+
+
+
+
+
+
+
 
 _cfg_text = None
 _cfg_child_lower = None
@@ -1779,19 +1777,19 @@ def in_config_composition(kind, name):
     needle = "<{0}>{1}</{0}>".format(kind, name)
     if _cfg_text.find(needle, _cfg_child_start, _cfg_child_end) >= 0:
         return True
-    # Промах по точному совпадению — сверяем без учёта регистра, как это делает платформа.
-    # Порядок именно такой: точный поиск на порядок дешевле, а промахи редки. Нижний регистр
-    # берём от СРЕЗА и проверяем факт вхождения: смещения в lower() совпадать с оригиналом не обязаны.
+
+
+
     if _cfg_child_lower is None:
         _cfg_child_lower = _cfg_text[_cfg_child_start:_cfg_child_end].lower()
     return needle.lower() in _cfg_child_lower
 
 
-# ── Check 16: Reference type existence — типы вида CatalogRef.X должны разрешаться в объекты конфигурации ──
-# Уровень выбирается по составу конфигурации: типа нет в ChildObjects — «Неизвестное имя типа» при
-# загрузке (ERROR); объект в составе есть, а файла в выгрузке нет — частичная выгрузка (WARN).
-# Расширения (CFE) пропускаем — их типы ссылаются на объекты базовой конфигурации, которых в выгрузке
-# расширения нет.
+
+
+
+
+
 
 if config_dir:
     is_extension = config_is_extension()
@@ -1802,10 +1800,10 @@ if config_dir:
             "ChartOfCalculationTypesRef": "ChartsOfCalculationTypes", "BusinessProcessRef": "BusinessProcesses",
             "ExchangePlanRef": "ExchangePlans", "TaskRef": "Tasks", "DefinedType": "DefinedTypes",
         }
-        checked_refs = {}   # ref_key -> найден ли; для условия OK
-        missing_refs = {}   # ref_key -> ref_dir; объект есть в составе, файла в выгрузке нет
-        absent_refs = {}    # ref_key -> ref_dir; объекта нет в составе конфигурации
-        unknown_refs = {}   # ref_key -> ref_dir; состав неизвестен (Configuration.xml без ChildObjects)
+        checked_refs = {}
+        missing_refs = {}
+        absent_refs = {}
+        unknown_refs = {}
         for tn in find_all(root, ".//v8:Type"):
             tv = inner_text(tn).strip()
             if not tv:
@@ -1830,8 +1828,8 @@ if config_dir:
                 checked_refs[ref_key] = True
             else:
                 checked_refs[ref_key] = False
-                # Вид метаданных в ChildObjects — это тип без суффикса Ref (CatalogRef -> Catalog);
-                # DefinedType суффикса не имеет и пишется в состав как есть.
+
+
                 ref_kind_tag = ref_cat[:-3] if ref_cat.endswith("Ref") else ref_cat
                 in_composition = in_config_composition(ref_kind_tag, ref_name)
                 if in_composition is False:
@@ -1849,28 +1847,28 @@ if config_dir:
         if not absent_refs and not missing_refs and not unknown_refs and checked_refs:
             report_ok(f"16. Reference types: {len(checked_refs)} resolved")
 
-# ── Check 22: имя типа — грамматика (уровень 1) и словарь по контексту владельца (уровень 2) ──
-# УРОВЕНЬ 1 не зависит ни от версии платформы, ни от состава конфигурации: содержимое <v8:Type>
-# всегда несёт префикс пространства имён (xs:/v8:/cfg:/dNpM:/ent:/…). Голое имя платформа не примет
-# никогда — так выглядит и тип СУБД («varchar(150)»), и опечатка («Srting(20)»).
-# УРОВЕНЬ 2 — словарь: у хранимого объекта набор типов у́же, чем у обработки или отчёта, где
-# доступны ТаблицаЗначений, ОписаниеТипов, Картинка и прочие рантайм-типы. Здесь только
-# предупреждение: список конечен, но пополняется с версиями платформы.
+
+
+
+
+
+
+
 KNOWN_XS_TYPES = {"xs:string", "xs:decimal", "xs:boolean", "xs:dateTime", "xs:base64Binary"}
 KNOWN_V8_TYPES = {
     "ValueStorage", "UUID", "Null", "Type", "ValueTable", "ValueTree", "ValueList",
     "ValueListType", "StandardPeriod", "StandardBeginningDate", "PointInTime", "TypeDescription",
     "FixedArray", "FixedMap", "FixedStructure", "FillChecking", "Universal",
 }
-# Ссылочные метатипы: с именем объекта (<Метатип>.<Имя>) — конкретный тип, без имени — множество.
+
 REF_META_TYPES = {
     "CatalogRef", "DocumentRef", "EnumRef", "ChartOfAccountsRef",
     "ChartOfCharacteristicTypesRef", "ChartOfCalculationTypesRef", "ExchangePlanRef",
     "BusinessProcessRef", "BusinessProcessRoutePointRef", "TaskRef", "AnyRef", "AnyIBRef",
 }
-# Прочие имена пространства current-config без точки — платформенные, состав конфигурации их не меняет.
+
 CFG_BARE_NAMES = {"ConstantsSet", "ReportBuilder", "FilterCriterion", "DynamicList"}
-# Виды, чьи реквизиты ХРАНЯТСЯ в базе: там рантайм-типы недопустимы. У обработки и отчёта — наоборот.
+
 STORED_OWNER_TYPES = {
     "Catalog", "Document", "DocumentJournal", "InformationRegister", "AccumulationRegister",
     "AccountingRegister", "CalculationRegister", "ChartOfAccounts", "ChartOfCharacteristicTypes",
@@ -1918,19 +1916,19 @@ for tn in type_nodes_22:
         if local not in KNOWN_V8_TYPES:
             unknown_vocab[t] = True
     elif prefix == "cfg" or re.match(r"^d\d+p\d+$", prefix):
-        # Имя объекта конфигурации проверяет Check 16; здесь — только форма и платформенная часть.
+
         if "." not in local:
             if (local not in REF_META_TYPES and local not in CFG_BARE_NAMES
                     and not re.match(r"^[A-Za-z][A-Za-z0-9]*(Object|Manager|List|Selection|RecordSet|RecordKey|RecordManager)$", local)):
                 unknown_vocab[t] = True
         elif not re.match(r"^[A-Za-z][A-Za-z0-9]*\.[^.]+(\.[^.]+)?$", local):
             bad_grammar[t] = True
-    # Прочие пространства (ent:, v8ui:, dcs*:, mxl: …) — форму имени не навязываем: там свои словари.
+
 
     if md_type in STORED_OWNER_TYPES:
-        owner = tn.getparent()                                  # <Type>
-        props = owner.getparent() if owner is not None else None   # <Properties>
-        child = props.getparent() if props is not None else None   # <Attribute>/<Field>/…
+        owner = tn.getparent()
+        props = owner.getparent() if owner is not None else None
+        child = props.getparent() if props is not None else None
         if child is not None and etree.QName(child).localname in ATTR_TYPE_HOLDERS and not _is_storable_type(t):
             not_storable[t] = etree.QName(child).localname
 
@@ -1946,17 +1944,17 @@ for uk in sorted(unknown_vocab):
 if not bad_grammar and not not_storable and not unknown_vocab and types_seen:
     report_ok(f"22. Type names: {types_seen} checked")
 
-# ── Check 23: тип-множество там, где его не принимают ──
-# Три уровня строгости, все замерены загрузкой в базу на 8.3.24.1691:
-#  ERROR — множество в составе определяемого типа: платформа отвергает файл целиком
-#          («ОпределяемыйТип.<Имя> - Недопустимый тип»), проверено на ОпределяемыйТип,
-#          Характеристика, ЛюбаяСсылка и голых ссылках;
-#  WARN  — голый метатип в типе значения ПВХ: загрузка проходит, но Конфигуратор такой тип не
-#          предлагает (в дереве выбора это папка без флажка), а ЛюбаяСсылка на выгрузке
-#          возвращается как ЛюбаяСсылкаИБ;
-#  WARN  — определяемый тип или характеристика одним из составного: Конфигуратор даёт
-#          выбрать их только единственными (характеристику — даже с другой характеристикой). В корпусе erp+acc 6500 единственных против 1 составного — и этот один
-#          лежит в типовой ERP (Документ.НачислениеИСписаниеБонусныхБаллов.Баллы), поэтому не ошибка.
+
+
+
+
+
+
+
+
+
+
+
 dt_sets_seen = 0
 dt_sets_bad = False
 for tb in root.xpath("//md:Type | //md:ValueType", namespaces=NS):
@@ -1982,18 +1980,18 @@ for tb in root.xpath("//md:Type | //md:ValueType", namespaces=NS):
 if dt_sets_seen and not dt_sets_bad:
     report_ok(f"23. Type sets: {dt_sets_seen} block(s) checked")
 
-# ── Check 18: свойства, появившиеся в новых версиях формата ──
-# Реестр «тег → минимальная версия формата». Служит двум целям: (1) поймать свойство в файле со
-# слишком старым штампом — при сборке на старой платформе оно будет молча отброшено (платформа
-# рапортует успех, а свойство теряется); (2) подсказать, что конструкция требует более нового
-# формата. Расширяется одной строкой на свойство — задел под 2.21 (8.5) и последующие.
+
+
+
+
+
 versioned_props = {
-    "TypeReductionMode": "2.18",   # режим приведения типов (стандартные реквизиты, измерения РС)
-    "LineNumberLength": "2.20",    # длина номера строки ТЧ (5..9)
-    # 2.21 (8.5): подтверждено синтетикой — одни исходники, выгрузка с 8.3.27 и с 8.5.1.
-    "Color": "2.21",                            # цвет значения перечисления
-    "AuxiliaryVariantForm": "2.21",             # вспомогательная форма варианта отчёта
-    "UseInInterfaceCompatibilityMode": "2.21",  # использование общей формы в режиме совместимости интерфейса
+    "TypeReductionMode": "2.18",
+    "LineNumberLength": "2.20",
+
+    "Color": "2.21",
+    "AuxiliaryVariantForm": "2.21",
+    "UseInInterfaceCompatibilityMode": "2.21",
 }
 
 file_rank = version_rank
@@ -2003,8 +2001,8 @@ if file_rank > 0:
         if nodes and file_rank < format_rank(versioned_props[vp]):
             report_error(f"18. <{vp}> появился в формате {versioned_props[vp]}, а файл объявлен как {version} — на платформе этой версии свойство будет отброшено при загрузке")
 
-# ── Check 19: LineNumberLength — допустимый диапазон 5..9 ──
-# Длина номера строки ТЧ: 5 (до 99 999 строк) … 9 (до 999 999 999). Границы — из документации 1С.
+
+
 for lnl in find_all(root, "//md:LineNumberLength"):
     raw = inner_text(lnl).strip()
     if not re.match(r'^\d+$', raw):
@@ -2012,17 +2010,17 @@ for lnl in find_all(root, "//md:LineNumberLength"):
     elif int(raw) < 5 or int(raw) > 9:
         report_error(f"19. LineNumberLength={raw} вне допустимого диапазона 5..9")
 
-# ── Check 17: MDObjectRef form — ссылка на ОБЪЕКТ метаданных, а не на тип ссылки ──
-# Owners/BasedOn/RegisterRecords/RegisteredDocuments/References содержат путь вида "Catalog.Валюты".
-# "CatalogRef.Валюты" — частая ошибка (тип ссылки вместо объекта): платформа отвечает
-# «Неизвестный объект метаданных». Вида метаданных, оканчивающегося на Ref, не существует → ERROR.
-# Неизвестный первый сегмент без Ref — только WARN (список видов может быть неполон).
+
+
+
+
+
 
 md_ref_nodes = find_all(root, "//*[@xsi:type='xr:MDObjectRef']")
 if md_ref_nodes:
     known_roots = tuple(valid_types) + tuple(structural_only_types)
-    bad_ref_form = {}    # значение -> True (ссылочная форма, гарантированно нерабочая)
-    unknown_root = {}    # значение -> корень
+    bad_ref_form = {}
+    unknown_root = {}
     for rn in md_ref_nodes:
         rv = inner_text(rn).strip()
         if not rv:
@@ -2042,18 +2040,18 @@ if md_ref_nodes:
     if not bad_ref_form and not unknown_root:
         report_ok(f"17. MDObjectRef form: {len(md_ref_nodes)} checked")
 
-# ── Check 20: Default*Form / Auxiliary*Form / ChoiceForm — ссылка на существующую форму ──
-# Платформа отвергает загрузку: «Неизвестный объект метаданных - Catalog.Товары.Form.НетТакойФормы».
-# Две формы записи: "CommonForm.Имя" и "<Вид>.<Объект>.Form.<Форма>", причём объект может быть чужим
-# (DefaultChoiceForm документа указывает на форму журнала документов). Для СВОЕГО объекта проверяем
-# регистрацию формы в ChildObjects — работает и на одиночном файле; для чужого и общей формы нужна
-# конфигурация. Заимствованные объекты расширения (ObjectBelonging=Adopted) пропускаем: их формы
-# живут в основной конфигурации, в выгрузке расширения их нет.
-#
-# Уровень везде выбирается по составу, а не по наличию файла (см. in_config_composition):
-# нет в ChildObjects — платформа откажет и при полной, и при частичной загрузке (ERROR);
-# в составе есть, а файла в выгрузке нет — это фрагмент частичной выгрузки, и загрузится он или нет,
-# зависит от состояния конфигурации БД, которого валидатору не видно (WARN).
+
+
+
+
+
+
+
+
+
+
+
+
 
 form_owner_dir_map = {
     "Catalog": "Catalogs", "Document": "Documents", "DocumentJournal": "DocumentJournals",
@@ -2083,7 +2081,7 @@ def _form_file_exists_20(base_dir, form_name):
 if not is_adopted:
     is_extension_20 = config_is_extension()
 
-    # формы своего объекта: имена из ChildObjects (сравнение регистронезависимое — как у платформы)
+
     own_forms = {}
     if child_obj_node is not None:
         for child in child_obj_node:
@@ -2099,14 +2097,14 @@ if not is_adopted:
         if not isinstance(frn.tag, str):
             continue
         tag = local_name(frn)
-        # ChoiceForm — «форма выбора» реквизита, ссылка того же вида, что и Default*Form.
+
         if not TAG_RE_20.match(tag) and tag != "ChoiceForm":
             continue
         ref = inner_text(frn).strip()
         if not ref:
             continue
-        # Значением бывает GUID (erp: Report.СверкаДанныхОУиБУ, DefaultVariantForm) — проверить
-        # его без обхода всех форм нельзя; cf-validate (Check 9) такие тоже пропускает.
+
+
         if GUID_RE_20.match(ref):
             continue
         parts = ref.split(".")
@@ -2129,9 +2127,9 @@ if not is_adopted:
                     form_ref_bad = True
             continue
 
-        # Ссылка на форму таблицы внешнего источника — шестичастная:
-        # ExternalDataSource.<Источник>.Table.<Таблица>.Form.<Форма>. Сводим её к четырём частям
-        # (вид = Table, объект = имя таблицы), дальше проверка общая.
+
+
+
         if (len(parts) == 6 and parts[0] == "ExternalDataSource"
                 and parts[2] == "Table" and parts[4] == "Form"):
             parts = ["Table", parts[3], "Form", parts[5]]
@@ -2150,10 +2148,10 @@ if not is_adopted:
                              f"ChildObjects объекта (есть: {known}) — «Неизвестный объект метаданных» при загрузке")
                 form_ref_bad = True
             elif os.path.isdir(own_dir) and not _form_file_exists_20(own_dir, ref_form):
-                # Форма в составе объекта есть, файла нет. Для дерева, претендующего на полноту
-                # (рядом лежит Configuration.xml), это ошибка целостности — полная загрузка упадёт
-                # на «Файл объекта не существует». Для фрагмента частичной выгрузки — норма:
-                # такой файл грузится через -listFile слиянием с конфигурацией БД.
+
+
+
+
                 if config_dir:
                     report_error(f"20. {tag} '{ref}' — форма зарегистрирована в ChildObjects, но файл "
                                  f"формы отсутствует ({obj_name}/Forms/{ref_form})")
@@ -2163,7 +2161,7 @@ if not is_adopted:
                                 f"в выгрузке нет ({obj_name}/Forms/{ref_form})")
             continue
 
-        # чужой объект (например журнал документов) — нужна конфигурация
+
         if is_extension_20 or not config_dir:
             continue
         ref_dir_20 = form_owner_dir_map.get(ref_kind)
@@ -2191,9 +2189,9 @@ if not is_adopted:
     if form_refs_checked > 0 and not form_ref_bad:
         report_ok(f"20. Form refs: {form_refs_checked} resolved")
 
-# ── Check 21: таблица внешнего источника — ссылки на поля и наличие ключа ──
-# Свойства таблицы ссылаются на её же поля полным путём. Опечатка в имени поля даёт
-# «Неизвестный объект метаданных» при загрузке, а найти её глазами в шестичастном пути трудно.
+
+
+
 if md_type == "Table":
     field_names = set()
     if child_obj_node is not None:
@@ -2211,7 +2209,7 @@ if md_type == "Table":
         for ref in refs:
             eds_refs_checked += 1
             parts = ref.split(".")
-            # Ожидается ExternalDataSource.<Источник>.Table.<Таблица>.Field.<Поле>
+
             if len(parts) != 6 or parts[0] != "ExternalDataSource" or parts[2] != "Table" or parts[4] != "Field":
                 report_error(f"21. {tag} '{ref}' — ожидается ExternalDataSource.<Источник>.Table.<Таблица>.Field.<Поле>")
                 eds_refs_bad = True
@@ -2227,13 +2225,13 @@ if md_type == "Table":
     if eds_refs_checked > 0 and not eds_refs_bad:
         report_ok(f"21. Field refs: {eds_refs_checked} resolved")
 
-    # Ключ: загрузка XML таблицу без ключа принимает (проверено на платформе), а Конфигуратор
-    # интерактивно требует. Отсюда предупреждение, а не ошибка: рабочие конфигурации без ключа есть.
+
+
     if not find_all(props_node, "md:KeyFields/xr:Field"):
         report_warn("21. KeyFields пуст — платформа такую таблицу загрузит, но форма записи и набор записей будут недоступны")
 
 
-# ── Final output ──────────────────────────────────────────────
+
 
 finalize()
 

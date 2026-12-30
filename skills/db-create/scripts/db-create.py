@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# db-create v1.16 — Create 1C information base
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import atexit
@@ -14,8 +14,8 @@ import subprocess
 import sys
 import tempfile
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -23,7 +23,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -37,10 +37,10 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.py (сопоставление по configSrc).
+
+
+
+
 def _sg_find_v8project(start_dir):
     d = start_dir
     for _ in range(20):
@@ -112,7 +112,7 @@ def _find_project_v8path(args):
         d = parent
 
 
-# --- Additional platform arguments ---
+
 V8_OWNED_KEYS = [
     "DESIGNER", "ENTERPRISE", "CREATEINFOBASE", "CONFIG",
     "/F", "/S", "/N", "/P", "/Out", "/DisableStartupDialogs",
@@ -121,11 +121,11 @@ V8_OWNED_KEYS = [
     "/DumpConfigToFiles", "/LoadConfigFromFiles", "/UpdateDBCfg",
     "/DumpExternalDataProcessorOrReportToFiles", "/LoadExternalDataProcessorOrReportFromFiles",
 ]
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 V8_BATCH_KEYS = [
     "/CheckConfig", "/CheckModules", "/CheckCanApplyConfigurationExtensions",
     "/DumpDBCfgList", "/DeleteCfg", "/UpdateCfg", "/CompareCfg", "/MergeCfg",
@@ -308,7 +308,7 @@ def resolve_v8path(v8path, args):
                 + glob.glob(r"C:\Program Files (x86)\1cv8\*\bin\1cv8.exe")
             )
         else:
-            # PY-only: PS-порт на *nix не исполняется, поэтому *nix-раскладки нет в .ps1.
+
             candidates = glob.glob("/opt/1cv8/*/1cv8")
         if candidates:
             v8path = max(candidates, key=_version_key)
@@ -317,7 +317,7 @@ def resolve_v8path(v8path, args):
             print("Error: 1C executable not found. Specify -V8Path")
             sys.exit(1)
     if os.path.isdir(v8path):
-        # PY-only: на *nix исполняемый называется "1cv8" (без .exe); ibcmd — только явным путём.
+
         exe = "1cv8.exe" if os.name == "nt" else "1cv8"
         v8path = os.path.join(v8path, exe)
     if not os.path.isfile(v8path):
@@ -412,19 +412,19 @@ def run_v8(v8path, arguments):
         cmd = '"' + v8path + '" ' + " ".join(arguments)
     else:
         def strip_framing_quotes(a):
-            # Кавычки, которыми мы обрамляем значения ради склейки на Windows, на POSIX
-            # становятся ЧАСТЬЮ значения. Проверено на darwin: путь с пробелом отдельным
-            # токеном даёт «Неопределена информационная база», а склеенный
-            # /ConfigurationRepositoryF"путь с пробелом" — «завершилось с ошибкой»;
-            # без кавычек обе формы работают.
+
+
+
+
+
             if len(a) > 1 and a[0] == '"' and a[-1] == '"':
-                return a[1:-1]                       # "значение" отдельным токеном
+                return a[1:-1]
             if a[0:1] == "/" and a[-1:] == '"' and '"' in a[:-1]:
                 i = a.index('"')
-                return a[:i] + a[i + 1:-1]           # /N"имя" -> /Nимя
-            return a                                 # File="…" не трогаем: там кавычки —
-                                                     # часть синтаксиса строки соединения,
-                                                     # и с ними на POSIX всё работает
+                return a[:i] + a[i + 1:-1]
+            return a
+
+
         cmd = [v8path] + [strip_framing_quotes(a) for a in arguments]
     r = subprocess.run(cmd, input=b"", capture_output=True)
     r.stdout = decode_platform_bytes(r.stdout)
@@ -475,7 +475,7 @@ def main():
     v8path = resolve_v8path(args.V8Path, args)
     engine = "ibcmd" if os.path.basename(v8path).lower().startswith("ibcmd") else "1cv8"
 
-    # --- Resolve additional arguments for the selected engine ---
+
     arg_hints = {
         "/F": "-InfoBasePath",
         "/S": "-InfoBaseServer + -InfoBaseRef",
@@ -487,7 +487,7 @@ def main():
     }
     extra_args = resolve_extra_args(engine, v8_extra, ibcmd_extra, arg_hints)
 
-    # --- Validate connection ---
+
     if engine == "ibcmd":
         if not args.InfoBasePath:
             print("Error: ibcmd supports file infobases only (use -InfoBasePath)")
@@ -496,12 +496,12 @@ def main():
         print("Error: specify -InfoBasePath or -InfoBaseServer + -InfoBaseRef")
         sys.exit(1)
 
-    # --- Validate template ---
+
     if args.UseTemplate and not os.path.exists(args.UseTemplate):
         print(f"Error: template file not found: {args.UseTemplate}")
         sys.exit(1)
 
-    # --- ibcmd branch (file infobase only) ---
+
     if engine == "ibcmd":
         arguments = ["infobase", "create", f"--db-path={args.InfoBasePath}", "--create-database"]
         if args.UseTemplate:
@@ -531,45 +531,45 @@ def main():
         print_platform_output(result)
         sys.exit(exit_code)
 
-    # --- Temp dir ---
+
     temp_dir = os.path.join(tempfile.gettempdir(), f"db_create_{random.randint(0, 999999)}")
     os.makedirs(temp_dir, exist_ok=True)
 
     try:
-        # --- Build arguments ---
+
         arguments = ["CREATEINFOBASE"]
 
-        # Quotes go INSIDE the token (File="path"): that is where 1C's parser expects them.
-        # Quoting the whole token instead breaks a path with spaces — on both OSes.
+
+
         if args.InfoBaseServer and args.InfoBaseRef:
             arguments.append(f'Srvr="{args.InfoBaseServer}";Ref="{args.InfoBaseRef}"')
         else:
             arguments.append(f'File="{args.InfoBasePath}"')
 
-        # --- Template ---
+
         if args.UseTemplate:
             arguments.extend(["/UseTemplate", f'"{args.UseTemplate}"'])
 
-        # --- Add to list ---
+
         if args.AddToList:
             if args.ListName:
                 arguments.extend(["/AddToList", f'"{args.ListName}"'])
             else:
                 arguments.append("/AddToList")
 
-        # --- Output ---
+
         out_file = os.path.join(temp_dir, "create_log.txt")
         arguments.extend(["/Out", f'"{out_file}"'])
         arguments.append("/DisableStartupDialogs")
         arguments.extend(quote_if_needed(a) for a in extra_args)
 
-        # --- Execute ---
+
         print(f"Running: 1cv8.exe {' '.join(format_args_for_display(arguments, engine))}")
         result = run_v8(v8path, arguments)
         exit_code = result.returncode
 
-        # --- Result ---
-        # Postcondition (file infobase only): exit 0 without a non-empty 1Cv8.1CD is a false success.
+
+
         is_server = bool(args.InfoBaseServer and args.InfoBaseRef)
         ib_missing = exit_code == 0 and not is_server and not file_ib_created(args.InfoBasePath)
         if ib_missing:

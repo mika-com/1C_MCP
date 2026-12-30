@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// render-png.mjs — скриншот HTML-предпросмотра макета в PNG через Playwright (Chromium, headless).
-//   node render-png.mjs <in.html> <out.png>
-// Playwright ищется там же, куда его ставит web-test: <проект>/.opencode, ~/.config/opencode.
+
+
+
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -15,7 +15,7 @@ const prefixes = [join(process.cwd(), '.opencode'), join(homedir(), '.config', '
   resolve(here, '..', '..', '..'), process.cwd()];
 let pw = null;
 for (const p of prefixes) {
-  try { pw = createRequire(join(p, 'noop.js'))('playwright'); break; } catch { /* дальше */ }
+  try { pw = createRequire(join(p, 'noop.js'))('playwright'); break; } catch {   }
 }
 if (!pw) {
   console.error('Playwright не найден. Установите: npm install --prefix "$HOME/.config/opencode" --no-fund --no-audit "playwright@^1.50.0" && npx --prefix "$HOME/.config/opencode" playwright install chromium');

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# subsystem-edit v1.25 — Edit existing 1C subsystem XML (+тип Bot; cfe-diff/cfe-borrow: недостающие типы)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -11,8 +11,8 @@ import sys
 import uuid
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -76,9 +76,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -101,7 +101,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -119,7 +119,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -133,12 +133,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -204,7 +204,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -314,7 +314,7 @@ def new_uuid():
 
 
 def esc_xml(s):
-    # Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 
@@ -325,15 +325,15 @@ def esc_xml_text(s):
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
 
 
-# Объявления пространств имён — одной переменной: место эмиссии её только подставляет.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются в одном месте, в main.
+
+
 XMLNS_DECL = (
     'xmlns="http://v8.1c.ru/8.3/MDClasses"'
     ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -432,7 +432,7 @@ CONTENT_TYPE_MAP = {
     'Sequences': 'Sequence', 'Subsystems': 'Subsystem',
     'StyleItems': 'StyleItem', 'IntegrationServices': 'IntegrationService',
     'Bots': 'Bot', 'Bot': 'Bot',
-    # Russian singular
+
     'Справочник': 'Catalog', 'Каталог': 'Catalog', 'Документ': 'Document',
     'Перечисление': 'Enum', 'Константа': 'Constant',
     'Отчёт': 'Report', 'Отчет': 'Report', 'Обработка': 'DataProcessor',
@@ -455,7 +455,7 @@ CONTENT_TYPE_MAP = {
     'ПараметрФункциональныхОпций': 'FunctionalOptionsParameter',
     'ОпределяемыйТип': 'DefinedType', 'Подсистема': 'Subsystem',
     'ЭлементСтиля': 'StyleItem', 'СервисИнтеграции': 'IntegrationService',
-    # Russian plural
+
     'Справочники': 'Catalog', 'Документы': 'Document', 'Перечисления': 'Enum',
     'Константы': 'Constant', 'Отчёты': 'Report', 'Отчеты': 'Report',
     'Обработки': 'DataProcessor', 'РегистрыСведений': 'InformationRegister',
@@ -513,7 +513,7 @@ def get_child_indent(container):
             after_nl = child.tail.rsplit("\n", 1)[-1]
             if after_nl and not after_nl.strip():
                 return after_nl
-    # Fallback: count depth
+
     depth = 0
     current = container
     while current is not None:
@@ -526,7 +526,7 @@ def insert_before_closing(container, new_el, child_indent):
     """Insert new_el before the closing tag of container, with proper indentation."""
     children = list(container)
     if len(children) == 0:
-        # Empty element: set text to newline+indent, tail of new_el to newline+parent_indent
+
         parent_indent = child_indent[:-1] if len(child_indent) > 0 else ""
         container.text = "\r\n" + child_indent
         new_el.tail = "\r\n" + parent_indent
@@ -543,16 +543,16 @@ def remove_with_indent(el):
     parent = el.getparent()
     prev = el.getprevious()
     if prev is not None:
-        # Transfer el.tail to prev.tail
+
         if el.tail and el.tail.strip() == "":
-            pass  # just drop extra whitespace
+            pass
         prev.tail = el.tail if el.tail and el.tail.strip() else (prev.tail or "")
-        # Actually try to keep the prev's tail as the closing indent
-        # Better approach: set prev.tail to what el.tail was (newline+indent of next or closing)
+
+
         if el.tail:
             prev.tail = el.tail
     else:
-        # First child: adjust parent.text
+
         if el.tail:
             parent.text = el.tail
     parent.remove(el)
@@ -609,15 +609,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -644,7 +644,7 @@ def main():
     parser.add_argument("-NoValidate", action="store_true")
     args = ci_parse_args(parser)
 
-    # --- Mode validation ---
+
     if args.DefinitionFile and args.Operation:
         print("Cannot use both -DefinitionFile and -Operation", file=sys.stderr)
         sys.exit(1)
@@ -652,7 +652,7 @@ def main():
         print("Either -DefinitionFile or -Operation is required", file=sys.stderr)
         sys.exit(1)
 
-    # --- Resolve path ---
+
     subsystem_path = args.SubsystemPath
     if not os.path.isabs(subsystem_path):
         subsystem_path = os.path.join(os.getcwd(), subsystem_path)
@@ -685,7 +685,7 @@ def main():
 
     assert_edit_allowed(resolved_path, "editable")
 
-    # --- Load XML ---
+
     xml_parser = etree.XMLParser(remove_blank_text=False)
     tree = etree.parse(resolved_path, xml_parser)
     xml_root = tree.getroot()
@@ -696,7 +696,7 @@ def main():
     remove_count = 0
     modify_count = 0
 
-    # --- Detect structure ---
+
     sub = None
     for child in xml_root:
         if isinstance(child.tag, str) and localname(child) == "Subsystem":
@@ -724,7 +724,7 @@ def main():
                 break
     info(f"Subsystem: {obj_name}")
 
-    # --- Operations ---
+
     def do_add_content(items):
         nonlocal add_count
         content_el = None
@@ -800,7 +800,7 @@ def main():
         ci = get_child_indent(child_objs_el)
 
         new_el = etree.SubElement(child_objs_el, f"{{{MD_NS}}}Subsystem")
-        # Actually we need to use insert_before_closing pattern
+
         child_objs_el.remove(new_el)
         new_el = etree.Element(f"{{{MD_NS}}}Subsystem")
         new_el.text = child_name
@@ -808,7 +808,7 @@ def main():
         add_count += 1
         info(f"Added child subsystem: {child_name}")
 
-        # Write stub XML for the new child if it doesn't exist yet
+
         parent_dir = os.path.dirname(resolved_path)
         parent_base_name = os.path.splitext(os.path.basename(resolved_path))[0]
         child_subs_dir = os.path.join(parent_dir, parent_base_name, 'Subsystems')
@@ -856,7 +856,7 @@ def main():
         bool_props = ["IncludeInCommandInterface", "UseOneCommand", "IncludeHelpInContents"]
         if prop_name in bool_props:
             prop_el.text = prop_value.lower()
-            # Clear children
+
             for ch in list(prop_el):
                 prop_el.remove(ch)
             modify_count += 1
@@ -866,7 +866,7 @@ def main():
         ml_props = ["Synonym", "Explanation"]
         if prop_name in ml_props:
             if not prop_value:
-                # Clear - make self-closing
+
                 for ch in list(prop_el):
                     prop_el.remove(ch)
                 prop_el.text = None
@@ -883,7 +883,7 @@ def main():
                 content_el = etree.SubElement(item_el, f"{{{V8_NS}}}content")
                 content_el.text = prop_value
 
-                # Set whitespace
+
                 prop_el.text = "\r\n" + indent + "\t"
                 item_el.text = "\r\n" + indent + "\t\t"
                 lang_el.tail = "\r\n" + indent + "\t\t"
@@ -923,14 +923,14 @@ def main():
             info(f'Set Picture = "{prop_value}"')
             return
 
-        # Generic text property
+
         for ch in list(prop_el):
             prop_el.remove(ch)
         prop_el.text = prop_value
         modify_count += 1
         info(f'Set {prop_name} = "{prop_value}"')
 
-    # --- Execute operations ---
+
     operations = []
     if args.DefinitionFile:
         def_file = args.DefinitionFile
@@ -946,7 +946,7 @@ def main():
 
     for op in operations:
         op_name = op.get("operation", args.Operation or "")
-        # PS сравнивает имя операции через switch, а он регистронезависим.
+
         op_key = str(op_name).lower()
         op_value = op.get("value", args.Value or "")
 
@@ -964,11 +964,11 @@ def main():
             print(f"Unknown operation: {op_name}", file=sys.stderr)
             sys.exit(1)
 
-    # --- Save ---
+
     save_xml_bom(tree, resolved_path)
     info(f"Saved: {resolved_path}")
 
-    # --- Auto-validate ---
+
     if not args.NoValidate:
         validate_script = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "subsystem-validate", "scripts", "subsystem-validate.py"))
         if os.path.isfile(validate_script):
@@ -976,7 +976,7 @@ def main():
             print("--- Running subsystem-validate ---")
             subprocess.run([sys.executable, validate_script, "-SubsystemPath", resolved_path])
 
-    # --- Summary ---
+
     print()
     print("=== subsystem-edit summary ===")
     print(f"  Subsystem: {obj_name}")

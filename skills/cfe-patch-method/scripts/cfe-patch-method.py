@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# cfe-patch-method v2.13 — Source-aware method interceptor for 1C extension (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -10,8 +10,8 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -42,8 +42,8 @@ TYPE_DIR_MAP = {
     "InformationRegister": "InformationRegisters", "AccumulationRegister": "AccumulationRegisters",
     "AccountingRegister": "AccountingRegisters", "CalculationRegister": "CalculationRegisters",
     "CommonForm": "CommonForms",
-    # Прощающий ввод: имя каталога принимается наравне с именем типа (Catalogs.X ≡ Catalog.X) —
-    # PS1-порт так умел с самого начала, PY отставал.
+
+
     "Catalogs": "Catalogs",
     "Documents": "Documents",
     "Enums": "Enums",
@@ -61,27 +61,27 @@ TYPE_DIR_MAP = {
     "AccountingRegisters": "AccountingRegisters",
     "CalculationRegisters": "CalculationRegisters",
 }
-# accept plural forms too
+
 for _v in list(TYPE_DIR_MAP.values()):
     TYPE_DIR_MAP[_v] = _v
 
-# InterceptorType -> Russian decorator keyword
+
 DECORATOR_MAP = {
     "Before": "Перед", "After": "После", "Instead": "Вместо",
     "ModificationAndControl": "ИзменениеИКонтроль",
 }
 
-# InterceptorType -> keyword table key (emission goes through the table, the map above stays
-# the normalized value the logic compares against)
+
+
 DECORATOR_KEY = {
     "Before": "Before", "After": "After", "Instead": "Around",
     "ModificationAndControl": "Control",
 }
 
 
-# Built-in language keywords in both spellings. The platform accepts either one in any module
-# (pairs taken from the platform string tables), so a module written in English is ordinary
-# source, not a broken one: we must read both and emit the spelling we read.
+
+
+
 def bsl_keywords():
     return {
         "ru": {
@@ -89,14 +89,14 @@ def bsl_keywords():
             "Func": "Функция", "EndFunc": "КонецФункции", "Val": "Знач",
             "Region": "Область", "EndRegion": "КонецОбласти",
             "If": "Если", "Then": "Тогда", "ElsIf": "ИначеЕсли", "Else": "Иначе", "EndIf": "КонецЕсли",
-            # Platform spells the negation "Не"; we emit "НЕ" as this skill always has —
-            # the language is case-insensitive, and the lower case would churn every snapshot.
+
+
             "And": "И", "Or": "Или", "Not": "НЕ",
             "Insert": "Вставка", "EndInsert": "КонецВставки", "Delete": "Удаление", "EndDelete": "КонецУдаления",
             "Before": "Перед", "After": "После", "Around": "Вместо", "Control": "ИзменениеИКонтроль",
             "Proceed": "ПродолжитьВызов", "Return": "Возврат",
-            # Not a keyword: name of the local the generated Instead-stub declares. Lives here so
-            # that the language of emitted text is decided in exactly one place.
+
+
             "ResultVar": "Результат",
             "Directives": ["НаКлиенте", "НаСервере", "НаСервереБезКонтекста", "НаКлиентеНаСервереБезКонтекста", "НаКлиентеНаСервере"],
         },
@@ -118,13 +118,13 @@ def bsl_keywords():
 BSL_KW = bsl_keywords()
 
 
-# Regex alternation for a keyword in both spellings
+
 def kw_alt(key):
     return '(?:' + BSL_KW["ru"][key] + '|' + BSL_KW["en"][key] + ')'
 
 
-# Spelling language of a recognized keyword. English is the discriminator: a Russian keyword
-# never equals an English one, so anything else is 'ru'.
+
+
 def bsl_lang(word):
     w = word.strip().lower()
     for k in ("Async", "Proc", "EndProc", "Func", "EndFunc", "Region", "If", "Insert", "Delete",
@@ -134,9 +134,9 @@ def bsl_lang(word):
     return "ru"
 
 
-# Edit marker kind at the start of a line: Insert/Delete/EndInsert/EndDelete, None if none.
-# The marker owns the start of the line only — a trailing comment does not bother the platform
-# and must not bother us either.
+
+
+
 def bsl_marker_kind(line):
     kw = BSL_KW
     for k in ("EndInsert", "EndDelete", "Insert", "Delete"):
@@ -151,15 +151,15 @@ CONTEXT_RE = re.compile(
 )
 
 
-# --- Пометка расширенного свойства (<xr:PropertyState>) ---
-# Свойство появилось в формате 2.19 (8.3.26): на 2.18 и ниже платформа молча выбрасывает элемент
-# при загрузке. С 2.19 Конфигуратор ставит его сам при выгрузке. Правило: флаг ставит тот, кто
-# создал файл модуля, — здесь это мы. Имя свойства = базовое имя файла модуля.
-# Копии этих функций есть в cfe-borrow (навыки автономны); держать их одинаковыми — сознательно.
+
+
+
+
+
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -207,8 +207,8 @@ def set_property_state_flag(obj_file, property_name, format_version):
         text = fh.read()
     nl = "\r\n" if "\r\n" in text else "\n"
 
-    # ПЕРВЫЙ <InternalInfo> в файле — собственный у объекта: у реквизитов и подобъектов свои,
-    # но они лежат ниже, внутри <ChildObjects>.
+
+
     empty = re.search(r"([ \t]*)<InternalInfo\s*/>", text)
     opened = re.search(r"([ \t]*)<InternalInfo>(.*?)</InternalInfo>", text, re.S)
 
@@ -222,7 +222,7 @@ def set_property_state_flag(obj_file, property_name, format_version):
             return
         ind = opened.group(1)
         block = build_property_state_xml(property_name, ind + "\t")
-        # Дописываем в КОНЕЦ InternalInfo: у Конфигуратора PropertyState идёт после GeneratedType.
+
         close_at = opened.end() - len("</InternalInfo>") - len(ind)
         text = text[:close_at] + block + nl + text[close_at:]
     else:
@@ -232,8 +232,8 @@ def set_property_state_flag(obj_file, property_name, format_version):
         fh.write(text)
 
 
-# Модуль формы сюда не попадает: у формы флаг называется Form и ставится при заимствовании,
-# а не при появлении модуля (замер на 8.3.26 — пустой модуль формы платформа не выгружает).
+
+
 def get_module_flag_target(rel_parts, ext_root):
     if len(rel_parts) != 4 or rel_parts[2] != "Ext":
         return None
@@ -260,7 +260,7 @@ def get_module_rel_path(module_path):
     if obj_type == "CommonModule":
         return [dir_name, obj_name, "Ext", "Module.bsl"]
     if dir_name == "CommonForms":
-        # Общая форма — сама форма: модуль лежит прямо у неё, без Forms/<Имя>
+
         return [dir_name, obj_name, "Ext", "Form", "Module.bsl"]
     if len(parts) >= 4 and parts[2] == "Form":
         form_name = parts[3]
@@ -512,8 +512,8 @@ def extract_method(lines, method_name):
     return None
 
 
-# Parse interceptor annotations present in a module. Type is normalized to the Russian spelling
-# so everything downstream stays single-language; raw keeps what the file actually says.
+
+
 def get_interceptors(lines):
     kw = BSL_KW
     keys = ("Before", "After", "Control", "Around")
@@ -597,15 +597,15 @@ def normalize(line):
     return re.sub(r'\s+', ' ', line).strip()
 
 
-# Control comparison key, as the platform compares a &ИзменениеИКонтроль copy with the original:
-# each line trimmed, blank lines dropped, everything else byte-for-byte and case-sensitive
-# (inner spaces, comments and letter case are significant). Measured on 8.3.24 and 8.3.27.
+
+
+
 def control_key(lines):
     return "\n".join([k for k in (x.strip() for x in lines) if k != ""])
 
 
-# Parameter count of a signature params text. The platform compares only the number of
-# parameters of a &ИзменениеИКонтроль copy (names and default values it ignores).
+
+
 def param_count(params_text):
     if not params_text or not params_text.strip():
         return 0
@@ -620,9 +620,9 @@ def parse_marked_body(body_lines):
     while i < n:
         kind = bsl_marker_kind(body_lines[i])
         if kind == "Insert":
-            # Marker lines are kept verbatim: they carry the author's spelling, indent and — since
-            # a tail comment is legal — the note explaining the edit. Re-emitting a bare keyword
-            # would silently drop that note on -Actualize.
+
+
+
             open_line = body_lines[i]
             ins = []
             i += 1
@@ -719,7 +719,7 @@ def resolve_insertion_point_exact(v2norm, before_lines, after_lines):
     nb = len(before_lines)
     na = len(after_lines)
 
-    # Tier A: adjacent pair (before[-1] then after[0] in v2), widening symmetrically
+
     if nb >= 1 and na >= 1:
         cands = [k for k in range(len(v2norm) - 1)
                  if v2norm[k] == before_lines[-1] and v2norm[k + 1] == after_lines[0]]
@@ -747,7 +747,7 @@ def resolve_insertion_point_exact(v2norm, before_lines, after_lines):
                 return cands[0]
             return None
 
-    # Tier B: one side changed -> single-side uniqueness
+
     if nb >= 1:
         bk = find_unique_index(v2norm, before_lines[-1])
         if bk >= 0:
@@ -812,7 +812,7 @@ def main():
     check_mode = args.Check
     actualize_mode = args.Actualize
 
-    # --- Resolve extension path ---
+
     if not os.path.isabs(extension_path):
         extension_path = os.path.join(os.getcwd(), extension_path)
     if os.path.isfile(extension_path):
@@ -821,7 +821,7 @@ def main():
     if not os.path.isfile(cfg_file):
         die("Configuration.xml не найден в расширении: %s" % extension_path)
 
-    # --- Read NamePrefix ---
+
     ns = {"md": "http://v8.1c.ru/8.3/MDClasses"}
     name_prefix = "Расш_"
     try:
@@ -839,7 +839,7 @@ def main():
     if 'ext_name' not in dir():
         ext_name = "Расширение"
 
-    # --- Batch modes: -Check / -Actualize over &ИзменениеИКонтроль ---
+
     if check_mode or actualize_mode:
         if check_mode and actualize_mode:
             die("Укажите либо -Check, либо -Actualize, не оба.")
@@ -938,12 +938,12 @@ def main():
                 print("Merge-воркспейс конфликтов (см. index.md): %s" % idx)
             sys.exit(0)
 
-    # --- Generation mode: require ModulePath + MethodName + InterceptorType ---
+
     if not (module_path and method_name and interceptor_type):
         die("Нужны -ModulePath, -MethodName, -InterceptorType (генерация перехватчика). "
             "Для проверки/актуализации контролируемых методов используйте -Check или -Actualize.")
 
-    # --- Resolve module file paths (ModulePath = logical name OR path to a .bsl) ---
+
     has_config = bool(config_path)
     if has_config:
         if not os.path.isabs(config_path):
@@ -982,22 +982,22 @@ def main():
     if not os.path.isfile(src_bsl):
         die("Модуль-источник не найден: %s\n(проверьте ModulePath и ConfigPath)" % src_bsl)
 
-    # --- Extract original method ---
+
     src_lines = read_lines(src_bsl)
     method = extract_method(src_lines, method_name)
     if not method:
         die("Метод '%s' не найден в модуле-источнике: %s" % (method_name, src_bsl))
 
-    # --- Guard: functions cannot use Before/After ---
+
     if method["is_function"] and interceptor_type in ("Before", "After"):
         die("Метод '%s' — функция. Для функций доступны только Instead и ModificationAndControl "
             "(перехват &Перед/&После к функциям неприменим)." % method_name)
 
     decorator_ru = DECORATOR_MAP[interceptor_type]
-    # What the annotation will actually look like in the module: the source's spelling
+
     decorator_out = BSL_KW[method["lang"]][DECORATOR_KEY[interceptor_type]]
 
-    # --- Read existing extension module (if any) ---
+
     ext_exists = os.path.isfile(ext_bsl)
     ext_lines = read_lines(ext_bsl) if ext_exists else []
 
@@ -1052,7 +1052,7 @@ def main():
         print("     Файл: %s" % ext_bsl)
         sys.exit(0)
 
-    # --- New interceptor ---
+
     candidate = name_prefix + method["canonical"]
     taken = [n.lower() for n in existing_proc_names]
     interceptor_name = candidate
@@ -1063,13 +1063,13 @@ def main():
 
     place_new(ext_bsl, ext_lines, ext_exists, method["chain"], core, method["lang"])
 
-    # Модуль в расширении есть — отражаем это в метаданных объекта (формат ≥ 2.19).
+
     flag_target = get_module_flag_target(rel_parts, extension_path)
     if flag_target:
         set_property_state_flag(flag_target["file"], flag_target["property"],
                                 detect_format_version(extension_path))
 
-    # emit summary
+
     placement = place_new.placement
     print('[OK] Перехватчик &%s("%s") — %s' % (decorator_out, method_name, placement))
     print("     Файл:       %s" % ext_bsl)
@@ -1085,9 +1085,9 @@ def main():
 
 
 def place_new(ext_bsl, ext_lines, ext_exists, chain, core, lang):
-    enc_bom = True  # noqa
+    enc_bom = True
 
-    # find innermost region in chain that already exists in the extension module
+
     reuse_region_idx = -1
     reuse_line_idx = -1
     if ext_exists:
@@ -1121,7 +1121,7 @@ def place_new(ext_bsl, ext_lines, ext_exists, chain, core, lang):
         if close_idx < 0:
             die("Не найден #КонецОбласти для региона (переиспользование)")
 
-        # strip trailing blank lines of the region content, then insert with air
+
         last_content = close_idx - 1
         while last_content >= 0 and ext_lines[last_content].strip() == "":
             last_content -= 1
@@ -1134,7 +1134,7 @@ def place_new(ext_bsl, ext_lines, ext_exists, chain, core, lang):
         place_new.placement = "в существующий регион '%s'" % chain[reuse_region_idx]["name"]
         return
 
-    # full wrapper chain, append (or create)
+
     block = build_wrapped_block(chain, core, lang)
     block_text = "\r\n".join(block) + "\r\n"
 
@@ -1259,8 +1259,8 @@ def resync_one(ext_bsl, ext_lines, dup, method, logical_module, conflict_folder,
     m0 = name_re.match(ext_lines[sig_line_idx]) if sig_line_idx < len(ext_lines) else None
     if not m0:
         return {"id": method_id, "status": "ОШИБКА", "ext_bsl": ext_bsl, "reason": "не разобрать сигнатуру перехватчика"}
-    # The block we are about to rewrite is the interceptor already in the extension, so it is
-    # its spelling — not the source module's — that the rewritten block must keep.
+
+
     lang = bsl_lang(m0.group(1))
     kw = BSL_KW[lang]
     existing_name = m0.group(2)
@@ -1285,8 +1285,8 @@ def resync_one(ext_bsl, ext_lines, dup, method, logical_module, conflict_folder,
     v1norm = [normalize(x) for x in v1]
     v2norm = [normalize(x) for x in v2]
 
-    # Signature: the platform rejects the interceptor when the parameter COUNT differs, so a
-    # body-only comparison would miss a vendor-added parameter. Names/defaults it ignores.
+
+
     ext_param_count = param_count(ext_params_text)
     src_param_count = param_count(method["params_text"])
     params_drift = ext_param_count != src_param_count
@@ -1304,8 +1304,8 @@ def resync_one(ext_bsl, ext_lines, dup, method, logical_module, conflict_folder,
             before_lines = v1norm[max(0, after - 2):after + 1] if after >= 0 else []
             after_lines = v1norm[after + 1:after + 4]
             k = resolve_insertion_point(v2norm, before_lines, after_lines)
-            # Payload already in the new original -> change carried into the main config.
-            # Match on significant lines only, so vendor-added blanks/comments don't hide it.
+
+
             payload_sig = [x for x in (normalize(y) for y in op["lines"]) if test_significant(x)]
             is_absorbed = False
             if payload_sig:
@@ -1334,8 +1334,8 @@ def resync_one(ext_bsl, ext_lines, dup, method, logical_module, conflict_folder,
             if p >= 0:
                 del_start[p] = op.get("open"); del_end[p + len(keys) - 1] = op.get("close"); transferred += 1
             else:
-                # Nearest significant neighbours; adjacency in the significant projection means the
-                # block is already cut (blanks/comments left behind don't matter).
+
+
                 before_ctx = None
                 for z in range(op["start"] - 1, -1, -1):
                     if test_significant(v1norm[z]):
@@ -1364,8 +1364,8 @@ def resync_one(ext_bsl, ext_lines, dup, method, logical_module, conflict_folder,
         return {"id": method_id, "status": st, "ext_bsl": ext_bsl, "transferred": transferred,
                 "absorbed": absorbed, "disputed": len(disputed), "reason": rsn, "absorbed_notes": absorbed_notes}
 
-    # Marker lines come back as they were read (open/close); the keyword form is only a fallback
-    # for a block whose closing marker the module never had.
+
+
     def mk(orig, key):
         return ("#" + kw[key]) if not orig else orig
 

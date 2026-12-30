@@ -1,6 +1,4 @@
-﻿# skd-validate v1.7 — Validate 1C DCS structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -12,7 +10,7 @@ param(
 
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -23,16 +21,16 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve path ---
+
 
 if (-not [System.IO.Path]::IsPathRooted($TemplatePath)) {
 	$TemplatePath = Join-Path (Get-Location).Path $TemplatePath
 }
-# A: Directory → Ext/Template.xml
+
 if (Test-Path $TemplatePath -PathType Container) {
 	$TemplatePath = Join-Path (Join-Path $TemplatePath "Ext") "Template.xml"
 }
-# B1: Missing Ext/ (e.g. Templates/СКД/Template.xml → Templates/СКД/Ext/Template.xml)
+
 if (-not (Test-Path $TemplatePath)) {
 	$fn = [System.IO.Path]::GetFileName($TemplatePath)
 	if ($fn -eq "Template.xml") {
@@ -40,7 +38,7 @@ if (-not (Test-Path $TemplatePath)) {
 		if (Test-Path $c) { $TemplatePath = $c }
 	}
 }
-# B2: Descriptor (Templates/СКД.xml → Templates/СКД/Ext/Template.xml)
+
 if (-not (Test-Path $TemplatePath) -and $TemplatePath.EndsWith(".xml")) {
 	$stem = [System.IO.Path]::GetFileNameWithoutExtension($TemplatePath)
 	$dir = Split-Path $TemplatePath
@@ -56,14 +54,14 @@ if (-not (Test-Path $TemplatePath)) {
 $resolvedPath = (Resolve-Path $TemplatePath).Path
 $fileName = [System.IO.Path]::GetFileName($resolvedPath)
 
-# --- Output infrastructure ---
+
 
 $script:errors = 0
 $script:warnings = 0
 $script:okCount = 0
 $script:stopped = $false
-# Проверка, которая не выполнялась, — в итоговую строку: без этого «Validation OK» читается как
-# «проверено всё» (модель так и докладывала пользователю при нарушенном порядке)
+
+
 $script:xsdNote = $null
 $script:output = New-Object System.Text.StringBuilder 4096
 
@@ -116,7 +114,7 @@ $finalize = {
 Out-Line "=== Validation: $fileName ==="
 Out-Line ""
 
-# --- 1. Parse XML ---
+
 
 $xmlDoc = $null
 try {
@@ -126,7 +124,7 @@ try {
 	Report-OK "XML parsed successfully"
 } catch {
 	Report-Error "XML parse failed: $($_.Exception.Message)"
-	# Cannot continue
+
 	$result = $script:output.ToString()
 	Write-Host $result
 	if ($OutFile) {
@@ -136,7 +134,7 @@ try {
 	exit 1
 }
 
-# --- 2. Register namespaces ---
+
 
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("s", "http://v8.1c.ru/8.1/data-composition-system/schema")
@@ -151,11 +149,11 @@ $ns.AddNamespace("dcsat", "http://v8.1c.ru/8.1/data-composition-system/area-temp
 
 $root = $xmlDoc.DocumentElement
 
-# --- 3. Root element checks ---
 
-# Регистр значим: -ne его не различает, и корень со строчной пропускался молча. Строчную
-# (dataCompositionSchema — имя из XSD, так пишет сериализатор XDTO) платформа загружает, но
-# конфигуратор всегда пишет DataCompositionSchema — это предупреждение, не ошибка.
+
+
+
+
 if ($root.LocalName -ceq "DataCompositionSchema") {
 	Report-OK "Root element: DataCompositionSchema"
 } elseif ($root.LocalName -eq "DataCompositionSchema") {
@@ -173,9 +171,9 @@ if ($root.NamespaceURI -ne $expectedNs) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 4. Collect inventories ---
 
-# DataSources
+
+
 $dataSourceNodes = $root.SelectNodes("s:dataSource", $ns)
 $dataSourceNames = @{}
 foreach ($dsn in $dataSourceNodes) {
@@ -183,10 +181,10 @@ foreach ($dsn in $dataSourceNodes) {
 	if ($name) { $dataSourceNames[$name.InnerText] = $true }
 }
 
-# DataSets (recursive for unions)
+
 $dataSetNodes = $root.SelectNodes("s:dataSet", $ns)
 $dataSetNames = @{}
-$allFieldPaths = @{}  # Global: dataPath → dataSet name
+$allFieldPaths = @{}
 
 function Collect-DataSetFields {
 	param($dsNode, [string]$dsName)
@@ -202,7 +200,7 @@ function Collect-DataSetFields {
 		}
 	}
 
-	# Union items
+
 	$items = $dsNode.SelectNodes("s:item", $ns)
 	foreach ($item in $items) {
 		$itemName = $item.SelectSingleNode("s:name", $ns)
@@ -214,7 +212,7 @@ function Collect-DataSetFields {
 	return $localPaths
 }
 
-$dataSetFieldMap = @{}  # dsName → hashtable of dataPath
+$dataSetFieldMap = @{}
 foreach ($ds in $dataSetNodes) {
 	$nameNode = $ds.SelectSingleNode("s:name", $ns)
 	if ($nameNode) {
@@ -224,7 +222,7 @@ foreach ($ds in $dataSetNodes) {
 	}
 }
 
-# CalculatedFields
+
 $calcFieldNodes = $root.SelectNodes("s:calculatedField", $ns)
 $calcFieldPaths = @{}
 foreach ($cf in $calcFieldNodes) {
@@ -232,10 +230,10 @@ foreach ($cf in $calcFieldNodes) {
 	if ($dp) { $calcFieldPaths[$dp.InnerText] = $true }
 }
 
-# TotalFields
+
 $totalFieldNodes = $root.SelectNodes("s:totalField", $ns)
 
-# Parameters
+
 $paramNodes = $root.SelectNodes("s:parameter", $ns)
 $paramNames = @{}
 foreach ($p in $paramNodes) {
@@ -243,7 +241,7 @@ foreach ($p in $paramNodes) {
 	if ($nameNode) { $paramNames[$nameNode.InnerText] = $true }
 }
 
-# Templates
+
 $templateNodes = $root.SelectNodes("s:template", $ns)
 $templateNames = @{}
 foreach ($t in $templateNodes) {
@@ -251,18 +249,18 @@ foreach ($t in $templateNodes) {
 	if ($nameNode) { $templateNames[$nameNode.InnerText] = $true }
 }
 
-# GroupTemplates
+
 $groupTemplateNodes = $root.SelectNodes("s:groupTemplate", $ns)
 
-# SettingsVariants
+
 $variantNodes = $root.SelectNodes("s:settingsVariant", $ns)
 
-# Known fields = dataset fields + calculated fields
+
 $knownFields = @{}
 foreach ($key in $allFieldPaths.Keys) { $knownFields[$key] = $true }
 foreach ($key in $calcFieldPaths.Keys) { $knownFields[$key] = $true }
 
-# --- 5. DataSource checks ---
+
 
 if ($dataSourceNodes.Count -eq 0) {
 	Report-Warn "No dataSource elements found (settings-only DCS?)"
@@ -295,7 +293,7 @@ if ($dataSourceNodes.Count -eq 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 6. DataSet checks ---
+
 
 $validDsTypes = @("DataSetQuery", "DataSetObject", "DataSetUnion")
 
@@ -326,7 +324,7 @@ if ($dataSetNodes.Count -eq 0) {
 			Report-Warn "DataSet '$dsName' has unusual xsi:type: $xsiType"
 		}
 
-		# Check dataSource reference
+
 		if ($xsiType -ne "DataSetUnion") {
 			$srcNode = $ds.SelectSingleNode("s:dataSource", $ns)
 			if ($srcNode -and $srcNode.InnerText) {
@@ -337,7 +335,7 @@ if ($dataSetNodes.Count -eq 0) {
 			}
 		}
 
-		# Check query not empty for Query type
+
 		if ($xsiType -eq "DataSetQuery") {
 			$queryNode = $ds.SelectSingleNode("s:query", $ns)
 			if (-not $queryNode -or -not $queryNode.InnerText.Trim()) {
@@ -345,7 +343,7 @@ if ($dataSetNodes.Count -eq 0) {
 			}
 		}
 
-		# Check objectName for Object type
+
 		if ($xsiType -eq "DataSetObject") {
 			$objNode = $ds.SelectSingleNode("s:objectName", $ns)
 			if (-not $objNode -or -not $objNode.InnerText.Trim()) {
@@ -362,7 +360,7 @@ if ($dataSetNodes.Count -eq 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 7. Field checks ---
+
 
 function Check-DataSetFields {
 	param($dsNode, [string]$dsName)
@@ -399,7 +397,7 @@ function Check-DataSetFields {
 		Report-OK "DataSet `"$dsName`": $($fields.Count) fields, dataPath unique"
 	}
 
-	# Check union items recursively
+
 	$items = $dsNode.SelectNodes("s:item", $ns)
 	foreach ($item in $items) {
 		$itemName = $item.SelectSingleNode("s:name", $ns)
@@ -416,7 +414,7 @@ foreach ($ds in $dataSetNodes) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 8. DataSetLink checks ---
+
 
 $linkNodes = $root.SelectNodes("s:dataSetLink", $ns)
 if ($linkNodes.Count -gt 0) {
@@ -451,14 +449,14 @@ if ($linkNodes.Count -gt 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 9. CalculatedField checks ---
+
 
 if ($calcFieldNodes.Count -gt 0) {
 	$cfOk = $true
 	$cfSeen = @{}
-	# Collect totalField dataPaths — an empty calculatedField is legitimate if a
-	# totalField with the same dataPath provides the expression (real-world
-	# pattern in vendor ERP/БП reports for fields visible only in totals).
+
+
+
 	$tfPaths = @{}
 	foreach ($tf in $totalFieldNodes) {
 		$tfDp = $tf.SelectSingleNode("s:dataPath", $ns)
@@ -486,18 +484,18 @@ if ($calcFieldNodes.Count -gt 0) {
 		}
 
 		if (-not $expr -or -not $expr.InnerText.Trim()) {
-			# Empty expression is legitimate in several vendor patterns:
-			#   - totalField with same dataPath provides the calculation
-			#   - groupTemplate uses the field as group name (declarative only)
-			#   - field is referenced only by settingsVariants for grouping
-			# Surface as warning, not error, to avoid false positives on real
-			# ERP/БП reports while still flagging the unusual shape.
+
+
+
+
+
+
 			if (-not $tfPaths.ContainsKey($path)) {
 				Report-Warn "CalculatedField '$path' has empty expression (declarative-only?)"
 			}
 		}
 
-		# Warn if collides with a dataset field
+
 		if ($allFieldPaths.ContainsKey($path)) {
 			Report-Warn "CalculatedField '$path' shadows dataSet field in '$($allFieldPaths[$path])'"
 		}
@@ -510,7 +508,7 @@ if ($calcFieldNodes.Count -gt 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 10. TotalField checks ---
+
 
 if ($totalFieldNodes.Count -gt 0) {
 	$tfOk = $true
@@ -537,7 +535,7 @@ if ($totalFieldNodes.Count -gt 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 11. Parameter checks ---
+
 
 if ($paramNodes.Count -gt 0) {
 	$paramOk = $true
@@ -564,7 +562,7 @@ if ($paramNodes.Count -gt 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 12. Template checks ---
+
 
 if ($templateNodes.Count -gt 0) {
 	$tplOk = $true
@@ -578,9 +576,9 @@ if ($templateNodes.Count -gt 0) {
 		}
 		$tName = $nameNode.InnerText
 		if ($tplSeen.ContainsKey($tName)) {
-			# Vendor configs (ERP/БП) ship templates with repeating names — the
-			# platform identifies them by position/context, not by <name>. Demote
-			# to warning so the check still surfaces the collision without failing.
+
+
+
 			Report-Warn "Duplicate template name: $tName (allowed by platform but ambiguous)"
 		} else {
 			$tplSeen[$tName] = $true
@@ -591,7 +589,7 @@ if ($templateNodes.Count -gt 0) {
 	}
 }
 
-# --- 13. GroupTemplate checks ---
+
 
 if ($groupTemplateNodes.Count -gt 0) {
 	$gtOk = $true
@@ -615,7 +613,7 @@ if ($groupTemplateNodes.Count -gt 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 14. Settings helper functions ---
+
 
 $validComparisonTypes = @(
 	"Equal","NotEqual","Greater","GreaterOrEqual","Less","LessOrEqual",
@@ -652,7 +650,7 @@ function Check-FilterItems {
 					Report-Warn "Variant '$variantName' filter group: unusual groupType '$($groupType.InnerText)'"
 				}
 			}
-			# Recurse into nested items
+
 			$nestedItems = $fi.SelectNodes("dcsset:item", $ns)
 			foreach ($ni in $nestedItems) {
 				$niType = $ni.GetAttribute("type", "http://www.w3.org/2001/XMLSchema-instance")
@@ -681,13 +679,13 @@ function Check-StructureItem {
 		Report-Warn "Variant '$variantName': unusual structure item type '$xsiType'"
 	}
 
-	# Recurse into nested items (groups can contain groups)
+
 	$nestedItems = $itemNode.SelectNodes("dcsset:item", $ns)
 	foreach ($ni in $nestedItems) {
 		Check-StructureItem -itemNode $ni -variantName $variantName
 	}
 
-	# Check column/row in tables
+
 	if ($xsiType -eq "dcsset:StructureItemTable") {
 		$columns = $itemNode.SelectNodes("dcsset:column", $ns)
 		$rows = $itemNode.SelectNodes("dcsset:row", $ns)
@@ -705,7 +703,7 @@ function Check-Settings {
 
 	if ($script:stopped) { return }
 
-	# Selection
+
 	$selItems = $settingsNode.SelectNodes("dcsset:selection/dcsset:item", $ns)
 	foreach ($si in $selItems) {
 		$xsiType = $si.GetAttribute("type", "http://www.w3.org/2001/XMLSchema-instance")
@@ -714,16 +712,16 @@ function Check-Settings {
 			if ($field -and $field.InnerText -and $field.InnerText -ne "SystemFields.Number") {
 				$basePath = ($field.InnerText -split '\.')[0]
 				if (-not $knownFields.ContainsKey($field.InnerText) -and -not $knownFields.ContainsKey($basePath)) {
-					# Soft check — autoFillFields may add fields not listed explicitly
+
 				}
 			}
 		}
 	}
 
-	# Filter
+
 	Check-FilterItems -parentNode $settingsNode -variantName $variantName
 
-	# Order
+
 	$orderItems = $settingsNode.SelectNodes("dcsset:order/dcsset:item", $ns)
 	foreach ($oi in $orderItems) {
 		$xsiType = $oi.GetAttribute("type", "http://www.w3.org/2001/XMLSchema-instance")
@@ -735,14 +733,14 @@ function Check-Settings {
 		}
 	}
 
-	# Structure items
+
 	$structItems = $settingsNode.SelectNodes("dcsset:item", $ns)
 	foreach ($si in $structItems) {
 		Check-StructureItem -itemNode $si -variantName $variantName
 	}
 }
 
-# --- 15. SettingsVariant checks ---
+
 
 if ($variantNodes.Count -eq 0) {
 	Report-Warn "No settingsVariant elements found"
@@ -764,7 +762,7 @@ if ($variantNodes.Count -eq 0) {
 			continue
 		}
 
-		# Check settings internals
+
 		Check-Settings -settingsNode $settings -variantName "$($vName.InnerText)"
 	}
 
@@ -773,9 +771,9 @@ if ($variantNodes.Count -eq 0) {
 	}
 }
 
-# --- 16. valueType structural checks ---
-# Catches broken XDTO that XML/structural checks miss (decimal without xs:,
-# missing qualifiers, mismatched qualifier blocks, unknown sign/length tokens).
+
+
+
 
 $validTypeQualifier = @{
 	'xs:decimal'        = 'v8:NumberQualifiers'
@@ -792,9 +790,9 @@ $validSign       = @('Any', 'Nonnegative', 'Negative')
 $validLength     = @('Variable', 'Fixed')
 $validFractions  = @('Date', 'DateTime', 'Time')
 
-# DCS supports composite types: multiple <v8:Type> blocks may share a single
-# trailing qualifier block (e.g. xs:string + CatalogRef.X + StringQualifiers).
-# So we collect all types and qualifiers per valueType, then check consistency.
+
+
+
 $qualifierProducers = @{
 	'v8:NumberQualifiers' = 'xs:decimal'
 	'v8:StringQualifiers' = 'xs:string'
@@ -806,8 +804,8 @@ $vtChecked = 0
 $vtOk = $true
 foreach ($vt in $valueTypeNodes) {
 	$vtChecked++
-	$types = @()       # list of short type strings; '' marks a ref type
-	$qualifiers = @()  # list of @{ name = 'v8:XQualifiers'; node = $child }
+	$types = @()
+	$qualifiers = @()
 
 	foreach ($child in $vt.ChildNodes) {
 		if ($child.NodeType -ne 'Element') { continue }
@@ -838,10 +836,10 @@ foreach ($vt in $valueTypeNodes) {
 							Report-Error "valueType: ref type '$t' must look like '<prefix>:<Kind>.<Name>' (e.g. d5p1:CatalogRef.X)"
 							$vtOk = $false
 						} else {
-							$types += ''   # ref — no qualifier needed
+							$types += ''
 						}
 					} elseif ($prefixNs -eq 'http://v8.1c.ru/8.1/data/enterprise') {
-						# System types: AccumulationRecordType etc. — no qualifiers
+
 						if (-not ($localT -match '^[A-Za-z][A-Za-z0-9]*$')) {
 							Report-Error "valueType: system type '$t' has unexpected local-name shape"
 							$vtOk = $false
@@ -860,7 +858,7 @@ foreach ($vt in $valueTypeNodes) {
 		} elseif ($localName -match 'Qualifiers$') {
 			$qName = "v8:$localName"
 			$qualifiers += @{ name = $qName; node = $child }
-			# Validate qualifier internals
+
 			if ($qName -eq 'v8:NumberQualifiers') {
 				$digits = $child.SelectSingleNode("v8:Digits", $ns)
 				$frac   = $child.SelectSingleNode("v8:FractionDigits", $ns)
@@ -898,7 +896,7 @@ foreach ($vt in $valueTypeNodes) {
 		}
 	}
 
-	# Cross-check: every qualifier must have a matching scalar type in this valueType
+
 	foreach ($q in $qualifiers) {
 		$producer = $qualifierProducers[$q.name]
 		if (-not $producer) { continue }
@@ -914,9 +912,9 @@ if ($vtChecked -gt 0 -and $vtOk) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 17. value content checks ---
-# Catches literal placeholders ("_") and empty strings in DesignTimeValue refs
-# that XDTO would reject at db-load-xml.
+
+
+
 
 $valueNodes = @()
 $valueNodes += @($root.SelectNodes("//s:value[@xsi:type]", $ns))
@@ -936,7 +934,7 @@ foreach ($vn in $valueNodes) {
 			Report-Warn "<value xsi:type=`"dcscor:DesignTimeValue`">$text</value> — doesn't look like a typical ref path"
 		}
 	} elseif ($xsiType -ceq 'xs:boolean' -and @('true', 'false', '1', '0') -cnotcontains $text.Trim()) {
-		# Платформа прощает True/False, чтение по схеме (XDTO) — нет
+
 		Report-Error "<value xsi:type=`"xs:boolean`">$text</value> — boolean must be true or false (lowercase)"
 		$vOk = $false
 	}
@@ -947,12 +945,12 @@ if ($vChecked -gt 0 -and $vOk) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- 18. XSD (schemas of the platform, /v8-xsd-fetch) ---
-# Порядок элементов, типы и значения — по XSD платформы, если они есть в проекте. Нет схем —
-# нет проверки. Схемы XDTO совпадают с выгрузкой конфигуратора только в СКД, и то кроме
-# нескольких мест, которые платформа пишет иначе, — они отсекаются ниже (Test-XsdPlatformNoise).
 
-# Копия общего эталона (семья find_v8project, авторитет — cf-edit).
+
+
+
+
+
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 20 -and $d; $i++) {
@@ -965,8 +963,8 @@ function Find-V8Project([string]$startDir) {
 	return $null
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Именно корневого: в Form.xml
-# расширения ниже стоит <BaseForm version=…>. Читается только заголовок, без разбора файла.
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -980,8 +978,8 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -993,9 +991,9 @@ function Test-ExternalObjectRoot([string]$xmlPath) {
 	return $false
 }
 
-# Якорь выгрузки, в чьём дереве лежит файл: корень автономной EPF/ERF либо Configuration.xml,
-# ближайший вверх. Корень обработки проверяется первым — иначе обработка, лежащая в дереве
-# конфигурации, сверялась бы с конфигурацией. Нет якоря — сверять не с чем.
+
+
+
 function Find-DumpAnchor([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 15 -and $d; $i++) {
@@ -1016,7 +1014,7 @@ function Get-FormatRank([string]$ver) {
 
 $xsdDcsNs = "http://v8.1c.ru/8.1/data-composition-system/schema"
 
-# targetNamespace схемы — из заголовка файла, без разбора
+
 function Get-XsdTargetNs([string]$path) {
 	$buf = New-Object byte[] 4096
 	$fs = [System.IO.File]::OpenRead($path)
@@ -1026,7 +1024,7 @@ function Get-XsdTargetNs([string]$path) {
 	return $null
 }
 
-# Каталог версии годится, если в нём есть схема СКД (в 2.10–2.11 её нет)
+
 function Test-XsdVersionDir([string]$dir) {
 	foreach ($f in Get-ChildItem -LiteralPath $dir -Filter *.xsd -File -ErrorAction SilentlyContinue) {
 		if ((Get-XsdTargetNs $f.FullName) -ceq $xsdDcsNs) { return $true }
@@ -1034,8 +1032,8 @@ function Test-XsdVersionDir([string]$dir) {
 	return $false
 }
 
-# Каталог схем: .v8-project.json — сначала от шаблона (проект, которому он принадлежит), потом
-# от текущего каталога; xsdPath из него, иначе .v8-xsd рядом с ним. Нет проекта — нет схем.
+
+
 function Resolve-XsdRoot([string]$templateDir) {
 	$pj = Find-V8Project $templateDir
 	if (-not $pj) { $pj = Find-V8Project (Get-Location).Path }
@@ -1051,25 +1049,25 @@ function Resolve-XsdRoot([string]$templateDir) {
 	return $null
 }
 
-# Места, которые платформа пишет не так, как описывает XSD, — сверено на всех схемах компоновки
-# выгрузок БП и УНФ. Правило — по месту (элемент, родитель, xsi:type), не по тексту: текст
-# зависит от движка и языка.
+
+
+
 function Test-XsdPlatformNoise($info) {
 	$e = $info.elem; $p = $info.parent
 	if (($p -ceq 'groupTemplate' -or $p -ceq 'groupHeaderTemplate') -and ($e -ceq 'templateType' -or $e -ceq 'groupName')) { return $true }
 	if ($p -ceq 'right' -and $e -ceq 'lastId') { return $true }
 	if ($p -ceq 'nestedSchema' -and $e -ceq 'schema') { return $true }
 	if ($info.xsiNs -ceq 'http://v8.1c.ru/8.2/data/chart') { return $true }
-	# Пустое выражение параметра макета платформа не пишет, схема требует
+
 	if ($e -ceq 'parameter' -and $info.xsiLocal -ceq 'ExpressionAreaTemplateParameter') { return $true }
 	return $false
 }
 
-# --- Подсказка по схеме: что именно исправить ---
-# Текст валидатора про порядок («недопустимый дочерний X, ожидается A, B») читается как «добавь A»,
-# а означает «X стоит слишком поздно». Поэтому для нарушений порядка строим свою подсказку: тип
-# родителя и порядок его детей берём из XSD, сравниваем с соседями нарушителя в документе. Обход
-# схемы — свой, по XSD-документам (не PSVI .NET): так подсказки портов совпадают.
+
+
+
+
+
 
 function Get-XsdModel([string]$dir) {
 	$m = @{
@@ -1092,7 +1090,7 @@ function Get-XsdModel([string]$dir) {
 	return $m
 }
 
-# QName из атрибута схемы → "ns|имя" по пространствам имён узла XSD
+
 function Resolve-XsdQName($node, [string]$qn) {
 	if (-not $qn) { return $null }
 	$pp = $qn.Split(':')
@@ -1100,13 +1098,13 @@ function Resolve-XsdQName($node, [string]$qn) {
 	return "$($node.GetNamespaceOfPrefix($prefix))|$($pp[-1])"
 }
 
-# Дети типа по порядку: @{ name; type; maxOne }. База расширения — первой. Порядок не определён
-# (choice, all, any, group) или тип неизвестен — $null.
+
+
 function Get-XsdChildOrder($model, [string]$typeKey) {
 	if (-not $typeKey) { return $null }
-	# Список отдаём через «,»: иначе PS развернёт его — пустой станет $null, одиночный — самим элементом
+
 	if ($model.orders.ContainsKey($typeKey)) { $v = $model.orders[$typeKey]; if ($null -eq $v) { return $null }; return ,$v }
-	$model.orders[$typeKey] = $null   # защита от циклов
+	$model.orders[$typeKey] = $null
 	$ct = if ($model.types.ContainsKey($typeKey)) { $model.types[$typeKey] } else { $null }
 	if (-not $ct) { return $null }
 	$list = New-Object System.Collections.ArrayList
@@ -1120,7 +1118,7 @@ function Get-XsdChildOrder($model, [string]$typeKey) {
 			if (-not $ext) { return $null }
 			$baseKey = Resolve-XsdQName $ext $ext.GetAttribute("base")
 			$base = Get-XsdChildOrder $model $baseKey
-			# База известна, но порядок у неё не определён — не определён и здесь
+
 			if ($null -eq $base -and $model.types.ContainsKey($baseKey)) { return $null }
 			if ($base) { foreach ($b in $base) { [void]$list.Add($b) } }
 			$holder = $ext
@@ -1164,7 +1162,7 @@ function Add-XsdSequence($model, $seq, $list) {
 	return $true
 }
 
-# Тип родителя нарушителя: спуск от корня по цепочке предков (@{ name; ns; xsiKey })
+
 function Resolve-XsdParentType($model, $ancestors) {
 	if ($ancestors.Count -eq 0) { return $null }
 	$root = $ancestors[0]
@@ -1200,7 +1198,7 @@ function Get-XsdOrderHint($model, $ancestors, [string]$name, $preceding) {
 	return $null
 }
 
-# Текст валидатора без пространств имён: остаются имена и значения
+
 function Compress-XsdMessage([string]$m) {
 	$m = $m -replace '[\r\n]+', ' '
 	$m = $m -replace '\s(в пространстве имен|in namespace)\s"[^"]*"', ''
@@ -1217,7 +1215,7 @@ function Invoke-XsdCheck {
 	$ver = if ($anchor) { Get-RootVersion $anchor } else { $null }
 	if (-not $ver -or (Get-FormatRank $ver) -eq 0) { $script:xsdNote = "XSD not checked: template outside a dump"; return }
 
-	# Точная версия — ошибки; ближайшая более новая — предупреждения; только старше — пропуск
+
 	$cands = @(Get-ChildItem -LiteralPath $xsdRoot -Directory |
 		Where-Object { $_.Name -match '^\d+\.\d+$' -and (Get-FormatRank $_.Name) -ge (Get-FormatRank $ver) } |
 		Sort-Object { Get-FormatRank $_.Name } |
@@ -1227,12 +1225,12 @@ function Invoke-XsdCheck {
 	$useVer = $cands[0].Name
 	$exact = ($useVer -eq $ver)
 
-	# Набор схем. У import нет schemaLocation — связь по namespace, поэтому в набор кладём все.
-	# Корень DataCompositionSchema в схеме объявлен как dataCompositionSchema (строчная) —
-	# дописываем элемент в саму схему СКД: вторую схему того же namespace без SourceUri
-	# XmlSchemaSet молча отбрасывает.
+
+
+
+
 	$schemas = @()
-	# Битый .xsd (например, недокачанный) — предупреждение, а не падение навыка
+
 	try {
 		foreach ($f in Get-ChildItem -LiteralPath $useDir -Filter *.xsd -File) {
 			$fs = [System.IO.File]::OpenRead($f.FullName)
@@ -1256,11 +1254,11 @@ function Invoke-XsdCheck {
 	try { $set.Compile() } catch { Report-Warn "XSD: schemas in '$useDir' do not compile — not checked: $($_.Exception.Message)"; return }
 	$script:xsdModel = Get-XsdModel $useDir
 
-	# Своя цепочка открытых элементов: в обработчике нужен родитель нарушителя
+
 	$script:xsdStack = New-Object System.Collections.ArrayList
 	$script:xsdFound = 0
-	# Ошибку атрибута .NET сообщает, стоя на атрибуте: имени элемента-владельца в этот момент нет.
-	# Откладываем и выводим после Read(), когда читатель уже на элементе.
+
+
 	$script:xsdPending = New-Object System.Collections.ArrayList
 	$script:xsdTag = if ($exact) { "XSD $useVer" } else { "XSD $useVer (no schemas for $ver)" }
 	$script:xsdExact = $exact
@@ -1285,7 +1283,7 @@ function Invoke-XsdCheck {
 			$info = @{ elem = $top.name; parent = $(if ($st.Count -gt 1) { $st[$st.Count - 2].name } else { '' }); xsiNs = $top.xsiNs; xsiLocal = $top.xsiLocal }
 		}
 		if (Test-XsdPlatformNoise $info) { return }
-		# Недопустимое булево значение уже сообщила собственная проверка значений (раздел 17)
+
 		if ($info.elem -ceq 'value' -and $info.xsiNs -ceq 'http://www.w3.org/2001/XMLSchema' -and $info.xsiLocal -ceq 'boolean') { return }
 		$script:xsdFound++
 		$hint = $null
@@ -1306,7 +1304,7 @@ function Invoke-XsdCheck {
 	try {
 		while ($r.Read()) {
 			if ($r.NodeType -eq 'Element') {
-				# Имя — в дети родителя (и у пустого элемента: он тоже сосед для подсказки)
+
 				if ($script:xsdStack.Count -gt 0) { [void]$script:xsdStack[$script:xsdStack.Count - 1].children.Add($r.LocalName) }
 				foreach ($pa in $script:xsdPending) {
 					if ($script:stopped) { break }
@@ -1347,7 +1345,7 @@ Invoke-XsdCheck
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Final output ---
+
 
 & $finalize
 

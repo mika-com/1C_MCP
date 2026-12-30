@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# web-stop v1.3 — Stop Apache HTTP Server
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 """
 Остановка Apache HTTP Server.
@@ -14,8 +14,8 @@ import time
 
 import psutil
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -23,7 +23,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -71,21 +71,21 @@ def main():
     parser.add_argument('-ApachePath', type=str, default='', help='Apache root (default: tools\\apache24)')
     args = ci_parse_args(parser)
 
-    # --- Resolve ApachePath ---
+
     apache_path = args.ApachePath
     if not apache_path:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.getcwd()  # OpenCode: корень проекта — рабочий каталог
+        project_root = os.getcwd()
         apache_path = os.path.join(project_root, 'tools', 'apache24')
 
-    # --- Helper: normalize httpd exe path ---
+
     httpd_exe = os.path.join(apache_path, 'bin', 'httpd.exe')
     if os.path.exists(httpd_exe):
         httpd_exe_norm = os.path.normcase(os.path.normpath(os.path.realpath(httpd_exe)))
     else:
         httpd_exe_norm = os.path.normcase(os.path.normpath(httpd_exe))
 
-    # --- Check process (only our Apache) ---
+
     httpd_proc = get_our_httpd(httpd_exe_norm)
     if not httpd_proc:
         foreign = get_all_httpd()
@@ -99,14 +99,14 @@ def main():
     pids = ', '.join(str(p.pid) for p in httpd_proc)
     print(f'Останавливаю Apache (PID: {pids})...')
 
-    # --- Stop our processes ---
+
     for p in httpd_proc:
         try:
             p.kill()
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
 
-    # --- Wait for shutdown ---
+
     max_wait = 5
     elapsed = 0
     while elapsed < max_wait:
@@ -118,7 +118,7 @@ def main():
             print('Публикации сохранены. Перезапуск: /web-publish <база>  Удаление: /web-unpublish --all')
             sys.exit(0)
 
-    # --- Fallback: force kill ---
+
     remaining = get_our_httpd(httpd_exe_norm)
     if remaining:
         print('Принудительная остановка...')

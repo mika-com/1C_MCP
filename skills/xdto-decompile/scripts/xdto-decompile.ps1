@@ -1,13 +1,11 @@
-﻿# xdto-decompile v1.3 — Convert 1C XDTO package to XML Schema (XSD)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true)]
 	[Alias('Path')]
 	[string]$PackagePath,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -24,7 +22,7 @@ $XSI_NS  = "http://www.w3.org/2001/XMLSchema-instance"
 $MD_NS   = "http://v8.1c.ru/8.3/MDClasses"
 $V8_NS   = "http://v8.1c.ru/8.1/data/core"
 
-# --- Resolve paths: accept package dir, Package.bin, or metadata .xml ---
+
 
 function Resolve-PackagePaths([string]$p) {
 	$binPath = $null
@@ -33,7 +31,7 @@ function Resolve-PackagePaths([string]$p) {
 	if (Test-Path $p -PathType Leaf) {
 		if ([System.IO.Path]::GetFileName($p) -eq "Package.bin") {
 			$binPath = $p
-			# <Name>/Ext/Package.bin -> <Name>.xml
+
 			$extDir = [System.IO.Path]::GetDirectoryName($p)
 			$pkgDir = [System.IO.Path]::GetDirectoryName($extDir)
 			$cand = "$pkgDir.xml"
@@ -59,7 +57,7 @@ function Resolve-PackagePaths([string]$p) {
 
 $paths = Resolve-PackagePaths $PackagePath
 
-# --- Load package model ---
+
 
 $doc = New-Object System.Xml.XmlDocument
 $doc.PreserveWhitespace = $false
@@ -69,7 +67,7 @@ if ($pkg.get_LocalName() -ne "package") { throw "Ожидался корнево
 
 $targetNs = $pkg.GetAttribute("targetNamespace")
 
-# --- Namespace -> prefix map for the emitted schema ---
+
 
 $nsPrefix = @{}
 $nsPrefix[$XS_NS] = "xs"
@@ -83,13 +81,13 @@ foreach ($imp in $pkg.ChildNodes) {
 	if (-not $nsPrefix.ContainsKey($ns)) { $nsPrefix[$ns] = "ns" + ($nsPrefix.Count) }
 }
 
-# Any foreign namespace referenced but not imported still needs a prefix
+
 function Register-Ns([string]$ns) {
 	if (-not $ns) { return }
 	if (-not $nsPrefix.ContainsKey($ns)) { $nsPrefix[$ns] = "ns" + ($nsPrefix.Count) }
 }
 
-# --- Output buffer ---
+
 
 $sb = New-Object System.Text.StringBuilder
 function X([string]$line) { [void]$sb.Append($line); [void]$sb.Append("`r`n") }
@@ -102,11 +100,11 @@ function EscText([string]$s) {
 	return $s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
 }
 
-# --- QName conversion: bin prefix -> schema prefix ---
+
 
 function Convert-QName([System.Xml.XmlElement]$el, [string]$qname) {
 	if (-not $qname) { return $null }
-	# Нотация Кларка {ns}local — так записаны почти все memberTypes
+
 	if ($qname.StartsWith("{")) {
 		$close = $qname.IndexOf("}")
 		if ($close -gt 0) {
@@ -139,14 +137,14 @@ function Convert-QNameList([System.Xml.XmlElement]$el, [string]$list) {
 	return ($out -join " ")
 }
 
-# --- Attribute helpers ---
+
 
 function A([System.Xml.XmlElement]$el, [string]$name) {
 	if ($el.HasAttribute($name)) { return $el.GetAttribute($name) }
 	return $null
 }
 
-# Emits `key="value"` pairs, skipping nulls
+
 function Attrs([object[]]$pairs) {
 	$out = ""
 	for ($i = 0; $i -lt $pairs.Count; $i += 2) {
@@ -156,20 +154,20 @@ function Attrs([object[]]$pairs) {
 	return $out
 }
 
-# --- xdto: mirror attributes ---
-# Everything XSD cannot express literally rides as xdto:<same name as in Package.bin>.
-# Mirrors are emitted only when the literal bin form is not recoverable from the XSD.
+
+
+
 
 $usesXdtoNs = $false
 function Mirror([string]$name, $value) {
-	# $value НЕ типизируем: [string]$null коэрсится в "" и зеркало ложно появляется
+
 	if ($null -eq $value) { return "" }
 	$script:usesXdtoNs = $true
 	return " xdto:$name=`"$(Esc ([string]$value))`""
 }
 
-# Обычно префиксы генерируются схемой dNpM, но изредка узел несёт осмысленный
-# префикс (например dcsset) — его надо сохранить, иначе round-trip не сойдётся.
+
+
 function Mirror-Prefix([System.Xml.XmlElement]$el) {
 	foreach ($a in $el.Attributes) {
 		if ($a.Prefix -ne "xmlns") { continue }
@@ -179,7 +177,7 @@ function Mirror-Prefix([System.Xml.XmlElement]$el) {
 	return ""
 }
 
-# --- Facet emission (simple types) ---
+
 
 $FACET_ATTRS = @("length", "minLength", "maxLength", "totalDigits", "fractionDigits",
                  "minInclusive", "maxInclusive", "minExclusive", "maxExclusive", "whiteSpace")
@@ -194,7 +192,7 @@ function Emit-Facets([System.Xml.XmlElement]$el, [string]$indent) {
 		if ($child.get_LocalName() -eq "pattern") {
 			X "$indent<xs:pattern value=`"$(Esc $child.InnerText)`"/>"
 		} elseif ($child.get_LocalName() -eq "enumeration") {
-			# xsi:type on enumeration has no XSD counterpart — mirror it
+
 			$xsiType = $child.GetAttribute("type", $XSI_NS)
 			$m = ""
 			if ($xsiType) { $m = Mirror "type" (Convert-QName $child $xsiType) }
@@ -212,7 +210,7 @@ function Has-SimpleContent([System.Xml.XmlElement]$el) {
 	return $false
 }
 
-# --- Simple type body (valueType / typeDef xsi:type=ValueType) ---
+
 
 function Emit-SimpleTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 	$variety    = A $el "variety"
@@ -220,16 +218,16 @@ function Emit-SimpleTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 	$itemType   = Convert-QName $el (A $el "itemType")
 	$memberTypes= Convert-QNameList $el (A $el "memberTypes")
 
-	# variety is mirrored: "Atomic" is written explicitly for only part of the corpus
+
 	$mv = Mirror "variety" $variety
 
-	# memberTypes почти всегда записаны нотацией Кларка; редкую префиксную форму зеркалим
+
 	$rawMembers = A $el "memberTypes"
 	if ($null -ne $rawMembers -and -not $rawMembers.StartsWith("{")) {
 		$mv += Mirror "memberTypesForm" "prefixed"
 	}
-	# При нотации Кларка объявление xmlns:dNpM иногда присутствует, иногда нет —
-	# из значения это не выводится (зависит от состояния сериализатора), зеркалим факт
+
+
 	if ($null -ne $rawMembers -and $rawMembers.StartsWith("{")) {
 		foreach ($a in $el.Attributes) {
 			if ($a.Prefix -eq "xmlns" -and $a.get_LocalName() -match '^d\d+p\d+$') {
@@ -262,7 +260,7 @@ function Emit-SimpleTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 		return
 	}
 
-	# Базовый тип может быть задан не атрибутом base, а вложенным анонимным typeDef
+
 	$anonBase = $null
 	foreach ($c in $el.ChildNodes) {
 		if ($c.NodeType -eq [System.Xml.XmlNodeType]::Element -and $c.get_LocalName() -eq "typeDef") { $anonBase = $c; break }
@@ -282,7 +280,7 @@ function Emit-SimpleTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 	}
 }
 
-# --- Property classification ---
+
 
 function Get-PropForm([System.Xml.XmlElement]$p) {
 	$f = A $p "form"
@@ -297,7 +295,7 @@ function Get-AnonTypeDef([System.Xml.XmlElement]$p) {
 	return $null
 }
 
-# --- Property emission ---
+
 
 function Emit-Property([System.Xml.XmlElement]$p, [string]$indent, [bool]$isGlobal) {
 	$form  = Get-PropForm $p
@@ -310,24 +308,24 @@ function Emit-Property([System.Xml.XmlElement]$p, [string]$indent, [bool]$isGlob
 	$nill  = A $p "nillable"
 	$def   = A $p "default"
 	$fix   = A $p "fixed"
-	# В модели fixed — булев флаг, значение лежит в default; в XSD наоборот:
-	# fixed="V" несёт само значение. Переводим, а не копируем.
+
+
 	$defOut = $def
 	$fixOut = $null
 	$fixMirror = ""
 	if ($fix -eq "true" -and $null -ne $def) { $fixOut = $def; $defOut = $null }
 	elseif ($null -ne $fix) { $fixMirror = Mirror "fixed" $fix }
 	$anon  = Get-AnonTypeDef $p
-	# qualified записан как атрибут в пространстве имён XDTO
+
 	$qual  = $p.GetAttribute("qualified", $XDTO_NS)
 	if ($qual -eq "") { $qual = $null }
 
-	# lowerBound/upperBound map 1:1 onto minOccurs/maxOccurs, including "written explicitly"
+
 	$minOccurs = $lower
 	$maxOccurs = $null
 	if ($null -ne $upper) { $maxOccurs = if ($upper -eq "-1") { "unbounded" } else { $upper } }
 
-	# localName carries the original XML name when it is not a valid 1C identifier
+
 	$xmlName = if ($null -ne $local) { $local } else { $name }
 	$mirrorName = if ($null -ne $local) { Mirror "name" $name } else { "" }
 
@@ -335,7 +333,7 @@ function Emit-Property([System.Xml.XmlElement]$p, [string]$indent, [bool]$isGlob
 	$isAttr = ($form -eq "Attribute")
 
 	if ($isAttr) {
-		# XSD forbids nillable on attributes, and has no minOccurs/maxOccurs
+
 		if ($null -ne $qual)  { $m += Mirror "qualified" $qual }
 		if ($null -ne $nill)  { $m += Mirror "nillable" $nill }
 		if ($null -ne $lower) { $m += Mirror "lowerBound" $lower }
@@ -356,11 +354,11 @@ function Emit-Property([System.Xml.XmlElement]$p, [string]$indent, [bool]$isGlob
 	}
 
 	if ($form -eq "Text") {
-		# handled by the owning complexType (xs:simpleContent)
+
 		return
 	}
 
-	# form="Element" written explicitly is indistinguishable in XSD from the default
+
 	if ($null -ne (A $p "form")) { $m += Mirror "form" $form }
 	if ($null -ne $qual) { $m += Mirror "qualified" $qual }
 	$m += $mirrorName
@@ -399,7 +397,7 @@ function Emit-Property([System.Xml.XmlElement]$p, [string]$indent, [bool]$isGlob
 	}
 }
 
-# --- Complex type body (objectType / typeDef xsi:type=ObjectType) ---
+
 
 function Emit-ComplexTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 	$open      = A $el "open"
@@ -420,7 +418,7 @@ function Emit-ComplexTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 		}
 	}
 
-	# simpleContent: a "Text" property holds the element's own value
+
 	if ($null -ne $text) {
 		$tType = Convert-QName $text (A $text "type")
 		$tm = ""
@@ -445,14 +443,14 @@ function Emit-ComplexTypeBody([System.Xml.XmlElement]$el, [string]$indent) {
 		X "$indent<$particleTag>"
 		foreach ($e in $elems) { Emit-Property $e "$indent`t" $false }
 		if ($open -eq "true") {
-			X "$indent`t<xs:any namespace=`"##any`" processContents=`"lax`" minOccurs=`"0`" maxOccurs=`"unbounded`"/>"
+			X "$indent`t<xs:any namespace=`"
 		}
 		X "$indent</$particleTag>"
 	}
 
 	foreach ($a in $attrs) { Emit-Property $a "$indent" $false }
 	if ($open -eq "true") {
-		X "$indent<xs:anyAttribute namespace=`"##any`" processContents=`"lax`"/>"
+		X "$indent<xs:anyAttribute namespace=`"
 	}
 }
 
@@ -468,9 +466,9 @@ function ComplexTypeAttrs([System.Xml.XmlElement]$el) {
 	if ($abstract -eq "true") { $out += " abstract=`"true`"" } elseif ($null -ne $abstract) { $out += Mirror "abstract" $abstract }
 	if ($mixed -eq "true")    { $out += " mixed=`"true`"" }    elseif ($null -ne $mixed)    { $out += Mirror "mixed" $mixed }
 
-	# XSD требует объявлять атрибуты после частицы, поэтому исходный порядок свойств
-	# восстановим как «сначала form=Attribute, потом остальные» — это верно для 96.5%
-	# типов корпуса. Расхождения (768 типов) зеркалим списком имён.
+
+
+
 	$order = @(); $kinds = @()
 	foreach ($c in $el.ChildNodes) {
 		if ($c.NodeType -ne [System.Xml.XmlNodeType]::Element -or $c.get_LocalName() -ne "property") { continue }
@@ -485,17 +483,17 @@ function ComplexTypeAttrs([System.Xml.XmlElement]$el) {
 		if (-not $natural) { $out += Mirror "order" ($order -join "|") }
 	}
 
-	# open="true" is rendered as xs:any + xs:anyAttribute; anything else is mirrored
+
 	if ($null -ne $open -and $open -ne "true") { $out += Mirror "open" $open }
-	# ordered="false" is rendered as xs:choice; "true" written explicitly is mirrored
+
 	if ($null -ne $ordered -and $ordered -ne "false") { $out += Mirror "ordered" $ordered }
-	# sequenced has no XSD counterpart at all
+
 	if ($null -ne $sequenced) { $out += Mirror "sequenced" $sequenced }
 
 	return $out
 }
 
-# --- Metadata properties (Name/Synonym/Comment) from the object's .xml ---
+
 
 function Get-MetadataBlock() {
 	if (-not $paths.Md -or -not (Test-Path $paths.Md)) { return $null }
@@ -520,9 +518,9 @@ function Get-MetadataBlock() {
 
 $meta = Get-MetadataBlock
 
-# --- Emit ---
-# Body first: emitting it registers every namespace actually referenced, so the
-# schema element can declare a complete prefix map.
+
+
+
 
 $bodyBuilder = New-Object System.Text.StringBuilder
 $mainBuilder = $sb
@@ -572,7 +570,7 @@ foreach ($node in $pkg.ChildNodes) {
 
 $sb = $mainBuilder
 
-# --- Schema element ---
+
 
 $nsDecls = ""
 foreach ($kv in ($nsPrefix.GetEnumerator() | Sort-Object { $_.Value })) {
@@ -605,7 +603,7 @@ if ($meta) {
 [void]$sb.Append($bodyBuilder.ToString())
 X "</xs:schema>"
 
-# --- Output (UTF-8 with BOM, CRLF — matches the Designer's own XSD export) ---
+
 
 $text = $sb.ToString()
 if ($OutFile) {

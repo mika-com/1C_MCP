@@ -1,6 +1,4 @@
-﻿# cf-info v1.9 — Compact summary of 1C configuration root
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)][Alias('Path')][string]$ConfigPath,
 	[ValidateSet("overview","brief","full")]
@@ -12,7 +10,7 @@ param(
 	[int]$Offset = 0,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -23,16 +21,16 @@ try {
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Output helper (always collect, paginate at the end) ---
+
 $script:lines = @()
 function Out([string]$text) { $script:lines += $text }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($ConfigPath)) {
 	$ConfigPath = Join-Path (Get-Location).Path $ConfigPath
 }
 
-# Directory -> find Configuration.xml
+
 if (Test-Path $ConfigPath -PathType Container) {
 	$candidate = Join-Path $ConfigPath "Configuration.xml"
 	if (Test-Path $candidate) {
@@ -48,7 +46,7 @@ if (-not (Test-Path $ConfigPath)) {
 	exit 1
 }
 
-# --- Load XML ---
+
 [xml]$xmlDoc = Get-Content -Path $ConfigPath -Encoding UTF8
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
@@ -74,7 +72,7 @@ $version = $mdRoot.GetAttribute("version")
 $propsNode = $cfgNode.SelectSingleNode("md:Properties", $ns)
 $childObjNode = $cfgNode.SelectSingleNode("md:ChildObjects", $ns)
 
-# --- Helpers ---
+
 function Get-MLText($node) {
 	if (-not $node) { return "" }
 	$item = $node.SelectSingleNode("v8:item/v8:content", $ns)
@@ -93,7 +91,7 @@ function Get-PropML([string]$propName) {
 	return (Get-MLText $n)
 }
 
-# --- Type name maps (canonical order, 46 types) ---
+
 $typeOrder = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -130,7 +128,7 @@ $typeRuNames = @{
 	"Task"="Задачи"; "ExternalDataSource"="Внешние источники данных"; "IntegrationService"="Сервисы интеграции"
 }
 
-# --- Read panel layout (Ext/ClientApplicationInterface.xml) ---
+
 $script:panelNames = @{
 	"cbab57f2-a0f3-4f0a-89ea-4cb19570ab75" = "Открытых"
 	"b553047f-c9aa-4157-978d-448ecad24248" = "Разделов"
@@ -168,10 +166,10 @@ function Get-PanelsLayout {
 }
 
 function Format-LayoutSlots($slots) {
-	# slots is array of arrays (each inner array = one side-tag's panels, may be 1+)
-	# Single inner array, single panel -> just name
-	# Single inner array, multiple panels -> "Стек(a, b)"
-	# Multiple inner arrays -> separate entries joined by " | "
+
+
+
+
 	if (-not $slots -or $slots.Count -eq 0) { return "" }
 	$parts = @()
 	foreach ($slot in $slots) {
@@ -183,7 +181,7 @@ function Format-LayoutSlots($slots) {
 
 $script:panelLayout = Get-PanelsLayout
 
-# --- Read home page layout (Ext/HomePageWorkArea.xml) ---
+
 function Get-HomePageLayout {
 	$configDir = [System.IO.Path]::GetDirectoryName($ConfigPath)
 	$hpPath = Join-Path (Join-Path $configDir "Ext") "HomePageWorkArea.xml"
@@ -227,12 +225,12 @@ function Get-HomePageLayout {
 
 $script:homePage = Get-HomePageLayout
 
-# --- Support state (Ext/ParentConfigurations.bin) ---
-# Decodes the 1C support-state file. See docs/1c-support-state-spec.md.
-# Returns $null on absent/error; else hashtable: State='absent'|'removed'|'parsed',
-#   G (0=editing on, 1=off), K (vendor configs), Vendors @(@{Vendor;Name;Version}),
-#   Counts @(locked, editable, removed) by f1 — record tally (K>1 counts each
-#   vendor block separately); only computed when G=0.
+
+
+
+
+
+
 function Read-SupportState([string]$binPath) {
 	try {
 		if (-not (Test-Path $binPath)) { return @{ State = 'absent' } }
@@ -246,7 +244,7 @@ function Read-SupportState([string]$binPath) {
 		$G = [int]$h.Groups[1].Value
 		$K = [int]$h.Groups[2].Value
 		if ($K -eq 0) { return @{ State = 'removed' } }
-		# Vendor descriptors: ...,"ver","vendor","name",count,
+
 		$vendors = @()
 		$vRe = [regex]'"((?:[^"]|"")*)","((?:[^"]|"")*)","((?:[^"]|"")*)",\d+,'
 		foreach ($m in $vRe.Matches($text)) {
@@ -256,12 +254,12 @@ function Read-SupportState([string]$binPath) {
 				Name    = ($m.Groups[3].Value -replace '""','"')
 			}
 		}
-		# Per-object counts only matter when editing is enabled (G=0); when G=1 the
-		# whole config is read-only and stored f1 values are the inactive default.
+
+
 		$counts = $null
 		if ($G -eq 0) {
 			$counts = @(0, 0, 0)
-			# Object records: f1,0,uuidLocal[,uuidVendor] — flags precede the uuid.
+
 			$rRe = [regex]'([0-2]),0,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 			foreach ($m in $rRe.Matches($text)) {
 				$counts[[int]$m.Groups[1].Value]++
@@ -311,7 +309,7 @@ function Format-HomePageItem($it, [bool]$detailed) {
 	return "    $($it.form)$tail"
 }
 
-# --- Count objects in ChildObjects ---
+
 $objectCounts = [ordered]@{}
 $totalObjects = 0
 
@@ -327,7 +325,7 @@ if ($childObjNode) {
 	}
 }
 
-# --- Read key properties ---
+
 $cfgName = Get-PropText "Name"
 $cfgSynonym = Get-PropML "Synonym"
 $cfgVersion = Get-PropText "Version"
@@ -347,7 +345,7 @@ $cfgSyncCalls = Get-PropText "SynchronousPlatformExtensionAndAddInCallUseMode"
 $cfgDbSpaces = Get-PropText "DatabaseTablespacesUseMode"
 $cfgWindowMode = Get-PropText "MainClientApplicationWindowMode"
 
-# --- BRIEF mode ---
+
 if ($Mode -eq "brief" -and -not $Section) {
 	$synPart = if ($cfgSynonym) { " $dash `"$cfgSynonym`"" } else { "" }
 	$verPart = if ($cfgVersion) { " v$cfgVersion" } else { "" }
@@ -355,14 +353,14 @@ if ($Mode -eq "brief" -and -not $Section) {
 	Out "Конфигурация: ${cfgName}${synPart}${verPart} | $totalObjects объектов${compatPart}"
 }
 
-# --- OVERVIEW mode ---
+
 if ($Mode -eq "overview" -and -not $Section) {
 	$synPart = if ($cfgSynonym) { " $dash `"$cfgSynonym`"" } else { "" }
 	$verPart = if ($cfgVersion) { " v$cfgVersion" } else { "" }
 	Out "=== Конфигурация: ${cfgName}${synPart}${verPart} ==="
 	Out ""
 
-	# Key properties
+
 	Out "Формат:         $version"
 	if ($cfgVendor)     { Out "Поставщик:      $cfgVendor" }
 	if ($cfgVersion)    { Out "Версия:         $cfgVersion" }
@@ -376,7 +374,7 @@ if ($Mode -eq "overview" -and -not $Section) {
 	Out "Интерфейс:      $cfgIntfCompat"
 	Out ""
 
-	# Panel layout (if file exists)
+
 	if ($script:panelLayout) {
 		$hasPlaced = $false
 		foreach ($s in @("top","left","right","bottom")) {
@@ -393,7 +391,7 @@ if ($Mode -eq "overview" -and -not $Section) {
 		}
 	}
 
-	# Home page layout (brief summary)
+
 	if ($script:homePage) {
 		$ln = $script:homePage.left.Count
 		$rn = $script:homePage.right.Count
@@ -403,7 +401,7 @@ if ($Mode -eq "overview" -and -not $Section) {
 		Out ""
 	}
 
-	# Object counts table
+
 	Out "--- Состав ($totalObjects объектов) ---"
 	Out ""
 	$maxTypeLen = 0
@@ -425,7 +423,7 @@ if ($Mode -eq "overview" -and -not $Section) {
 	}
 }
 
-# --- Drill-down: -Section home-page ---
+
 if ($Section -eq "home-page") {
 	if (-not $script:homePage) {
 		Out "Файл Ext/HomePageWorkArea.xml не найден"
@@ -451,14 +449,14 @@ if ($Section -eq "home-page") {
 	}
 }
 
-# --- FULL mode ---
+
 if ($Mode -eq "full" -and -not $Section) {
 	$synPart = if ($cfgSynonym) { " $dash `"$cfgSynonym`"" } else { "" }
 	$verPart = if ($cfgVersion) { " v$cfgVersion" } else { "" }
 	Out "=== Конфигурация: ${cfgName}${synPart}${verPart} ==="
 	Out ""
 
-	# --- Section: Identification ---
+
 	Out "--- Идентификация ---"
 	Out "UUID:           $($cfgNode.GetAttribute('uuid'))"
 	Out "Имя:            $cfgName"
@@ -474,7 +472,7 @@ if ($Mode -eq "full" -and -not $Section) {
 	if ($cfgUpdateAddr) { Out "Каталог обн.:   $cfgUpdateAddr" }
 	Out ""
 
-	# --- Section: Modes ---
+
 	Out "--- Режимы работы ---"
 	Out "Формат:              $version"
 	Out "Совместимость:       $cfgCompat"
@@ -490,11 +488,11 @@ if ($Mode -eq "full" -and -not $Section) {
 	Out "Режим окна:          $cfgWindowMode"
 	Out ""
 
-	# --- Section: Language, roles, purposes ---
+
 	Out "--- Назначение ---"
 	Out "Язык по умолч.:  $cfgDefaultLang"
 
-	# UsePurposes
+
 	$purposeNode = $propsNode.SelectSingleNode("md:UsePurposes", $ns)
 	if ($purposeNode) {
 		$purposes = @()
@@ -504,7 +502,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		if ($purposes.Count -gt 0) { Out "Назначения:      $($purposes -join ', ')" }
 	}
 
-	# DefaultRoles
+
 	$rolesNode = $propsNode.SelectSingleNode("md:DefaultRoles", $ns)
 	if ($rolesNode) {
 		$roles = @()
@@ -517,14 +515,14 @@ if ($Mode -eq "full" -and -not $Section) {
 		}
 	}
 
-	# Booleans
+
 	$useMF = Get-PropText "UseManagedFormInOrdinaryApplication"
 	$useOF = Get-PropText "UseOrdinaryFormInManagedApplication"
 	Out "Управл.формы в обычн.: $useMF"
 	Out "Обычн.формы в управл.: $useOF"
 	Out ""
 
-	# --- Section: Panel layout ---
+
 	if ($script:panelLayout) {
 		Out "--- Раскладка панелей ---"
 		foreach ($s in @("top","left","right","bottom")) {
@@ -541,7 +539,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		Out ""
 	}
 
-	# --- Section: Home page (brief summary) ---
+
 	if ($script:homePage) {
 		$ln = $script:homePage.left.Count
 		$rn = $script:homePage.right.Count
@@ -551,7 +549,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		Out ""
 	}
 
-	# --- Section: Storages & default forms ---
+
 	Out "--- Хранилища и формы по умолчанию ---"
 	$storageProps = @("CommonSettingsStorage","ReportsUserSettingsStorage","ReportsVariantsStorage","FormDataSettingsStorage","DynamicListsUserSettingsStorage","URLExternalDataStorage")
 	foreach ($sp in $storageProps) {
@@ -565,7 +563,7 @@ if ($Mode -eq "full" -and -not $Section) {
 	}
 	Out ""
 
-	# --- Section: Info ---
+
 	$cfgBrief = Get-PropML "BriefInformation"
 	$cfgDetail = Get-PropML "DetailedInformation"
 	$cfgCopyright = Get-PropML "Copyright"
@@ -581,7 +579,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		Out ""
 	}
 
-	# --- Section: Mobile functionalities ---
+
 	$mobileFunc = $propsNode.SelectSingleNode("md:UsedMobileApplicationFunctionalities", $ns)
 	if ($mobileFunc) {
 		$enabledFuncs = @()
@@ -606,7 +604,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		Out ""
 	}
 
-	# --- Section: InternalInfo ---
+
 	$internalInfo = $cfgNode.SelectSingleNode("md:InternalInfo", $ns)
 	if ($internalInfo) {
 		$contained = $internalInfo.SelectNodes("xr:ContainedObject", $ns)
@@ -619,7 +617,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		Out ""
 	}
 
-	# --- Section: ChildObjects (full list) ---
+
 	Out "--- Состав ($totalObjects объектов) ---"
 	Out ""
 
@@ -629,7 +627,7 @@ if ($Mode -eq "full" -and -not $Section) {
 		$ruName = $typeRuNames[$typeName]
 		Out "  $ruName ($typeName): $count"
 
-		# Collect names for this type
+
 		$names = @()
 		foreach ($child in $childObjNode.ChildNodes) {
 			if ($child.NodeType -eq 'Element' -and $child.LocalName -eq $typeName) {
@@ -640,7 +638,7 @@ if ($Mode -eq "full" -and -not $Section) {
 	}
 }
 
-# --- Pagination and output ---
+
 $total = $script:lines.Count
 if ($Offset -gt 0 -or $Limit -lt $total) {
 	$start = [Math]::Min($Offset, $total)

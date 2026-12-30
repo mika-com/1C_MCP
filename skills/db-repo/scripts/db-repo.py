@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# db-repo v1.18 — 1C configuration repository operations
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# NB: движок только 1cv8 — ibcmd работу с хранилищем не поддерживает (нет такого режима).
+
+
+
 """Работа с хранилищем конфигурации 1С.
 
 Захват и помещение объектов, получение изменений, подключение базы к хранилищу,
@@ -20,10 +20,10 @@ import sys
 import tempfile
 
 
-# --- Additional platform arguments ---
-# Свои ключи: доп. аргументами нельзя ни подсунуть вторую пакетную операцию, ни подменить
-# реквизиты хранилища. Список команд перечислен поимённо — arg_key_match считает совпадением
-# только точное имя или имя с не-буквой следом, поэтому общий префикс ключи не покрыл бы.
+
+
+
+
 V8_OWNED_KEYS = [
     "DESIGNER", "ENTERPRISE", "CREATEINFOBASE", "CONFIG",
     "/F", "/S", "/N", "/P", "/Out", "/DisableStartupDialogs", "/DisableStartupMessages",
@@ -37,11 +37,11 @@ V8_OWNED_KEYS = [
     "/ConfigurationRepositoryOptimizeData", "/ConfigurationRepositoryClearCache",
     "/ConfigurationRepositoryClearLocalCache", "/ConfigurationRepositoryClearGlobalCache",
 ]
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 V8_BATCH_KEYS = [
     "/CheckConfig", "/CheckModules", "/CheckCanApplyConfigurationExtensions",
     "/DumpDBCfgList", "/DeleteCfg", "/UpdateCfg", "/CompareCfg", "/MergeCfg",
@@ -52,9 +52,9 @@ IBCMD_OWNED_KEYS = []
 V8_SECRET_KEYS = ["/P", "/UC", "/WSP", "/AWSP", "/ConfigurationRepositoryP", "-Pwd"]
 IBCMD_SECRET_KEYS = []
 
-# Известные ключи хранилища — всё, что начинается с /ConfigurationRepository и не совпало с ними,
-# это опечатка или усечение. Отдельная проверка нужна потому, что усечённый ключ платформа НЕ
-# считает ошибкой: она открывает конфигуратор интерактивно и висит вечно (в /Out только BOM).
+
+
+
 REPO_KNOWN_KEYS = [k for k in V8_OWNED_KEYS if k.startswith("/ConfigurationRepository")]
 
 
@@ -65,7 +65,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -242,7 +242,7 @@ def resolve_v8path(v8path, args):
                 + glob.glob(r"C:\Program Files (x86)\1cv8\*\bin\1cv8.exe")
             )
         else:
-            # PY-only: PS-порт на *nix не исполняется, поэтому *nix-раскладки нет в .ps1.
+
             candidates = glob.glob("/opt/1cv8/*/1cv8")
         if candidates:
             v8path = max(candidates, key=_version_key)
@@ -251,7 +251,7 @@ def resolve_v8path(v8path, args):
             print("Error: 1C executable not found. Specify -V8Path")
             sys.exit(1)
     if os.path.isdir(v8path):
-        # PY-only: на *nix исполняемый называется "1cv8" (без .exe); ibcmd — только явным путём.
+
         exe = "1cv8.exe" if os.name == "nt" else "1cv8"
         v8path = os.path.join(v8path, exe)
     if not os.path.isfile(v8path):
@@ -325,19 +325,19 @@ def run_v8(v8path, arguments):
         cmd = '"' + v8path + '" ' + " ".join(arguments)
     else:
         def strip_framing_quotes(a):
-            # Кавычки, которыми мы обрамляем значения ради склейки на Windows, на POSIX
-            # становятся ЧАСТЬЮ значения. Проверено на darwin: путь с пробелом отдельным
-            # токеном даёт «Неопределена информационная база», а склеенный
-            # /ConfigurationRepositoryF"путь с пробелом" — «завершилось с ошибкой»;
-            # без кавычек обе формы работают.
+
+
+
+
+
             if len(a) > 1 and a[0] == '"' and a[-1] == '"':
-                return a[1:-1]                       # "значение" отдельным токеном
+                return a[1:-1]
             if a[0:1] == "/" and a[-1:] == '"' and '"' in a[:-1]:
                 i = a.index('"')
-                return a[:i] + a[i + 1:-1]           # /N"имя" -> /Nимя
-            return a                                 # File="…" не трогаем: там кавычки —
-                                                     # часть синтаксиса строки соединения,
-                                                     # и с ними на POSIX всё работает
+                return a[:i] + a[i + 1:-1]
+            return a
+
+
         cmd = [v8path] + [strip_framing_quotes(a) for a in arguments]
     r = subprocess.run(cmd, input=b"", capture_output=True)
     r.stdout = decode_platform_bytes(r.stdout)
@@ -412,10 +412,10 @@ def resolve_extra_args(v8_extra, hints):
     return extra
 
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.py (сопоставление по configSrc).
+
+
+
+
 def _sg_find_v8project(start_dir):
     d = start_dir
     for _ in range(20):
@@ -464,7 +464,7 @@ def apply_db_credentials(args):
     Значение пароля в вывод не попадает."""
     if not hasattr(args, 'Password') and not hasattr(args, 'UserName'):
         return args
-    # Снять окружающие кавычки до сопоставления с .v8-project.json (clean_path ещё впереди).
+
     for _attr in ('InfoBasePath', 'InfoBaseServer', 'InfoBaseRef'):
         _v = getattr(args, _attr, '') or ''
         if isinstance(_v, str):
@@ -509,8 +509,8 @@ def resolve_repository_settings(args):
     rec = None
     if db_rec:
         if args.Extension:
-            # У расширения СВОЁ хранилище со своим путём (проверено): выбирается парой
-            # /ConfigurationRepositoryF"<путь расширения>" + -Extension "<Имя>".
+
+
             for ext in db_rec.get("extensions") or []:
                 if (ext.get("name") or "").lower() == args.Extension.lower():
                     rec = ext.get("repository")
@@ -519,7 +519,7 @@ def resolve_repository_settings(args):
             rec = db_rec.get("repository")
     path = args.RepositoryPath or ((rec or {}).get("path") or None)
     user = args.RepositoryUser or ((rec or {}).get("user") or None)
-    # Пустой пароль = отсутствующий: 1С требует опускать ключ целиком, а не передавать пустое значение.
+
     pwd = args.RepositoryPassword or ((rec or {}).get("password") or None)
     return {
         "path": path.strip().strip('"') if path else None,
@@ -542,18 +542,18 @@ def repository_args(repo):
     return a
 
 
-# --- Список объектов ---
-# Наружу — один формат: плоский список имён, как у db-dump-xml -Mode Partial -Objects.
-# Платформенный XML (http://v8.1c.ru/8.3/config/objects) генерируется здесь и модели не показывается.
-#
-# Нормализовать имена не нужно: платформа принимает и русские, и английские имена типов
-# (Catalog.Склады → «Объект захвачен: Справочник.Склады») и подчинённые пути в обеих раскладках.
+
+
+
+
+
+
 CONFIG_ROOT_ALIASES = ["Конфигурация", "Configuration"]
 
-# Подчинённые сущности, которые НЕ являются объектами хранилища: в XML владельца они записаны
-# вложенным определением, своего файла и UUID у них нет — захватывать нечего. Отдельными объектами
-# регистрируются только те, кто записан ССЫЛКОЙ по имени: форма, макет, команда.
-# Платформа на такой запрос отвечает «Загруженный список объектов пуст» — без имени и без причины.
+
+
+
+
 INLINE_CHILD_KINDS = [
     "Реквизит", "Attribute",
     "СтандартныйРеквизит", "StandardAttribute",
@@ -620,15 +620,15 @@ def write_objects_list_xml(names, path, with_children):
     lines = ['<Objects xmlns="http://v8.1c.ru/8.3/config/objects" version="1.0">']
     for n in names:
         if n in CONFIG_ROOT_ALIASES:
-            # Корень конфигурации — отдельный элемент. Нужен, чтобы добавить или удалить объект:
-            # без захвата корня частичная загрузка нового объекта не проходит.
+
+
             lines.append('    <Configuration includeChildObjects="%s"/>' % child)
             continue
         esc = xml_attr(n)
         is_subsystem = bool(re.match(r"^(Подсистема|Subsystem)\.", n))
         if is_subsystem and with_children:
-            # includeChildObjects у подсистемы означает вложенные ПОДСИСТЕМЫ, а её состав
-            # подтягивает только вложенный <Subsystem> — поэтому под -WithChildren нужны оба.
+
+
             lines.append('    <Object fullName="%s" includeChildObjects="true">' % esc)
             lines.append('        <Subsystem includeObjectsFromSubordinateSubsystems="true"/>')
             lines.append('    </Object>')
@@ -640,9 +640,9 @@ def write_objects_list_xml(names, path, with_children):
     return path
 
 
-# --- Разбор лога операции ---
-# Платформа отчитывается ПОСТРОЧНО, и код возврата про фактический результат не говорит:
-# захват не атомарен (код 1 при реально захваченном объекте), а все no-op'ы дают код 0.
+
+
+
 def read_repo_log(log_text):
     r = {
         "locked": [], "locked_by_other": [], "received": [], "committed": [],
@@ -690,16 +690,16 @@ def read_repo_log(log_text):
     return r
 
 
-# --- Полученные объекты → готовая команда перевыгрузки ---
-# Захват и обновление МОЛЧА подтягивают свежие версии в локальную конфигурацию. Если после этого
-# загрузить старые исходники, чужие изменения откатятся без единой ошибки. Выгрузку не делаем сами
-# (она затрёт локальные правки) — печатаем готовую команду.
+
+
+
+
 def owner_objects(names):
     owners = []
     for n in names:
         parts = n.split(".")
         if len(parts) == 1:
-            continue  # корень конфигурации: частично по имени не выгружается
+            continue
         owner = "%s.%s" % (parts[0], parts[1]) if len(parts) > 2 else n
         if owner not in owners:
             owners.append(owner)
@@ -729,9 +729,9 @@ def print_received_warning(received):
         print("используйте /db-dump-xml -Mode Changes.")
 
 
-# --- Подкоманды ---
-# Ключ выбирается по таблице: произвольный ключ задать нельзя. Неизвестная подкоманда — ошибка,
-# а не проброс: платформа на неизвестный ключ открывает конфигуратор и висит.
+
+
+
 COMMAND_KEYS = {
     "lock": "/ConfigurationRepositoryLock",
     "unlock": "/ConfigurationRepositoryUnlock",
@@ -749,7 +749,7 @@ COMMAND_KEYS = {
     "clear-cache": "/ConfigurationRepositoryClearCache",
 }
 
-# Прощающий ввод: синонимы намеренно НЕ документируются, в SKILL.md одна каноничная форма.
+
 COMMAND_ALIASES = {
     "capture": "lock", "захватить": "lock",
     "release": "unlock", "отменить-захват": "unlock",
@@ -764,8 +764,8 @@ COMMAND_ALIASES = {
 
 def resolve_command(raw):
     c = raw.strip().lower()
-    # unbind отличается от unlock одной буквой, а последствия разные: отмена захвата против
-    # отключения базы от хранилища. Молча угадывать нельзя.
+
+
     if c == "unbind":
         print("Error: 'unbind' is ambiguous — did you mean 'unlock' (release captured objects) "
               "or 'disconnect' (detach the base from the repository)?")
@@ -777,11 +777,11 @@ def resolve_command(raw):
     return c
 
 
-# --- Вердикт ---
-# Код возврата платформы про фактический результат не говорит: захват и помещение НЕ атомарны
-# (код 1 при реально захваченном объекте), а все no-op'ы дают код 0. Меряем не «изменилось ли»,
-# а «достигнуто ли запрошенное»: достигнуто, в том числе уже было — 0; частично — 0 с поимённым
-# предупреждением; не достигнуто ничего — 1.
+
+
+
+
+
 def object_key(name):
     """Ключ для сопоставления запрошенного с тем, что назвала платформа. Имена типов в паре
     «запрос ↔ лог» бывают на разных языках: платформа ПРИНИМАЕТ Catalog.Номенклатура, а
@@ -796,8 +796,8 @@ def object_key(name):
     return ".".join(own).lower()
 
 
-# Операция над всей конфигурацией перечисляет тысячи объектов. Печатаем начало списка,
-# остальное кладём в файл: модели нужен факт и путь, а не простыня.
+
+
 LIST_LIMIT = 20
 
 
@@ -837,8 +837,8 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
         return 1
 
     if cmd == "lock":
-        # Порядок вывода: факты, затем вердикт, и только потом совет. Совет длинный, и
-        # между фактами и вердиктом он прятал бы главную строку.
+
+
         print_repo_objects("Захвачено", log["locked"], "locked")
         if log["locked_by_other"]:
             print("Не удалось захватить (%d):" % len(log["locked_by_other"]))
@@ -850,9 +850,9 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
                 print("  … и ещё %d; полный список: %s"
                       % (len(log["locked_by_other"]) - LIST_LIMIT, path))
         if not log["locked"] and log["locked_by_other"]:
-            # «Уже захвачено мной» платформа не печатает вовсе, поэтому отличить его от
-            # «не захвачено» по логу нельзя — сверяем с тем, что просили. Заняты ВСЕ
-            # запрошенные объекты только тогда, когда каждый из них назван занятым.
+
+
+
             blocked = {object_key(o["name"]) for o in log["locked_by_other"]}
             asked = [object_key(n) for n in requested]
             all_blocked = (not asked) or all(k in blocked for k in asked)
@@ -865,7 +865,7 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
             print_received_warning(log["received"])
             return 0
         if not log["locked"] and platform_exit == 0:
-            # Захват уже захваченного СОБОЙ: платформа не печатает ни блока операции, ни строк.
+
             print("Объекты уже захвачены вами — изменений не потребовалось.")
             print_received_warning(log["received"])
             return 0
@@ -882,7 +882,7 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
         return platform_exit
 
     if cmd == "unlock":
-        # Отмена захвата атомарна: при локальных изменениях платформа отменяет операцию целиком.
+
         if platform_exit != 0:
             if log["modified"]:
                 print("Отмена захвата не выполнена: у объектов есть локальные изменения (%d):" % len(log["modified"]))
@@ -905,8 +905,8 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
 
     if cmd == "commit":
         if platform_exit != 0:
-            # Платформа отдаёт голую «Ошибка помещения изменений объектов в хранилище» —
-            # ни объекта, ни причины, одинаково для всех причин. Диагностику даём свою.
+
+
             print("Помещение не выполнено (код %s)%s" % (platform_exit, describe_exit(platform_exit)))
             print("Платформа не называет причину. Проверьте:")
             print("  - захвачен ли объект вами: /db-repo lock")
@@ -924,9 +924,9 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
             print("Получение изменений не выполнено (код %s)%s" % (platform_exit, describe_exit(platform_exit)))
             return 1
         if not log["has_operation_block"]:
-            # У подключённой базы лог всегда содержит блок операции — даже когда получать нечего.
-            # Его отсутствие означает, что база к хранилищу НЕ подключена, а тогда эта команда
-            # молча заменяет всю конфигурацию содержимым хранилища и рапортует успех.
+
+
+
             print("Error: the platform reported success but printed no repository operation block.")
             print("       Похоже, база НЕ подключена к хранилищу — в этом случае команда заменяет")
             print("       всю конфигурацию базы содержимым хранилища. Проверьте состояние базы.")
@@ -941,8 +941,8 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
     if platform_exit != 0:
         print("Команда '%s' завершилась с ошибкой (код %s)%s"
               % (cmd, platform_exit, describe_exit(platform_exit)))
-        # Подключение базы, у которой конфигурация уже есть, платформа отклоняет без
-        # подсказки — а действие ровно одно, и оно необратимо.
+
+
         if "связанная с данным хранилищем" in (log.get("raw") or ""):
             print("[hint] за этим пользователем хранилища уже числится другая база.")
             print("       Подключить всё равно — -ForceBindAlreadyBindedUser.")
@@ -955,9 +955,9 @@ def write_repo_verdict(cmd, log, platform_exit, requested, report_format="", out
     if cmd == "report" and report_format == "txt" and os.path.exists(output_file):
         with open(output_file, encoding="utf-8-sig") as f:
             lines = f.read().rstrip().splitlines()
-        # Короткий отчёт печатаем целиком, длинный — не печатаем ВОВСЕ. Обрезанный отчёт
-        # по версиям опаснее длинного: он читается как полный ответ, и по куску легко
-        # заключить «объект не менялся». Список объектов при обрезке хотя бы очевидно неполон.
+
+
+
         if len(lines) <= 100:
             print("--- %s ---" % output_file)
             print(chr(10).join(lines))
@@ -989,8 +989,8 @@ def main():
     parser.add_argument("-Objects", default="")
     parser.add_argument("-ObjectsFile", default="")
     parser.add_argument("-WithChildren", action="store_true")
-    # Операция над ВСЕЙ конфигурацией. Отдельный флаг, а не умолчание при забытом -Objects:
-    # захват всей конфигурации на большой базе идёт долго и блокирует работу всей команде.
+
+
     parser.add_argument("-All", dest="All", action="store_true")
     parser.add_argument("-Comment", default="")
     parser.add_argument("-KeepLocked", action="store_true")
@@ -998,7 +998,7 @@ def main():
     parser.add_argument("-Revised", action="store_true")
     parser.add_argument("-Version", dest="Version", default="")
     parser.add_argument("-OutputFile", default="")
-    # --- report ---
+
     parser.add_argument("-NBegin", default="")
     parser.add_argument("-NEnd", default="")
     parser.add_argument("-DateBegin", default="")
@@ -1006,7 +1006,7 @@ def main():
     parser.add_argument("-GroupByObject", action="store_true")
     parser.add_argument("-GroupByComment", action="store_true")
     parser.add_argument("-ReportFormat", default="txt", choices=["txt", "mxl"])
-    # --- users ---
+
     parser.add_argument("-NewUser", default="")
     parser.add_argument("-NewUserPassword", default="")
     parser.add_argument("-Rights", default="", choices=[
@@ -1015,7 +1015,7 @@ def main():
     parser.add_argument("-SourcePath", default="")
     parser.add_argument("-SourceUser", default="")
     parser.add_argument("-SourcePassword", default="")
-    # --- create / connect ---
+
     parser.add_argument("-NoBind", action="store_true")
     parser.add_argument("-AllowConfigurationChanges", action="store_true")
     parser.add_argument("-ChangesAllowedRule", default="", choices=[
@@ -1058,10 +1058,10 @@ def main():
                   "in .v8-project.json, or pass -RepositoryPath")
         sys.exit(1)
 
-    # Подтверждение деструктивных операций спрашивает модель (см. SKILL.md) — так же, как у полной
-    # загрузки в db-load-xml. Здесь остаётся только то, что моделью не проверяется: команда update на
-    # базе, про которую реестр не знает, что она подключена к хранилищу. На НЕподключённой базе
-    # UpdateCfg молча заменяет всю конфигурацию содержимым хранилища и рапортует успех.
+
+
+
+
     if cmd == "update" and not repo["from_registry"] and not args.RepositoryPath:
         print("Error: the database record in .v8-project.json declares no repository — refusing to run update")
         print("       On a base NOT bound to a repository this command silently REPLACES the whole configuration")
@@ -1074,9 +1074,9 @@ def main():
         print("Error: -Objects/-ObjectsFile does not apply to '%s'" % cmd)
         sys.exit(1)
 
-    # Операции над всей конфигурацией требуют явного -All. Умолчанием это быть не может: захват
-    # всей конфигурации на большой базе идёт долго и блокирует работу всей команде, а получается
-    # такой вызов от одного забытого -Objects.
+
+
+
     whole_config_aware = ["lock", "unlock", "commit"]
     if args.All and requested:
         print("Error: -All (whole configuration) contradicts -Objects/-ObjectsFile — pick one")
@@ -1086,7 +1086,7 @@ def main():
         print('       Укажите объекты: -Objects "Справочник.Номенклатура"')
         print("       Это и нужно — подтвердите явно: -All")
         sys.exit(1)
-    # Корень с подчинёнными — это тоже вся конфигурация, хотя выглядит как «захвачу корень».
+
     if args.WithChildren:
         root_asked = [n for n in requested if n in CONFIG_ROOT_ALIASES]
         if root_asked:
@@ -1096,7 +1096,7 @@ def main():
             sys.exit(1)
 
     if cmd == "report" and not args.OutputFile:
-        # Отчёт печатается в вывод, поэтому путь нужен только если его хотят сохранить.
+
         args.OutputFile = os.path.join(tempfile.gettempdir(), "db-repo-report-%d.%s" % (random.randint(1, 2 ** 31), args.ReportFormat))
     if cmd == "dump-cfg" and not args.OutputFile:
         print("Error: -OutputFile (path to the .cf file) is required for dump-cfg")
@@ -1122,7 +1122,7 @@ def main():
     temp_dir = os.path.join(tempfile.gettempdir(), "db_repo_%d" % random.randint(1, 2 ** 31))
     os.makedirs(temp_dir, exist_ok=True)
     try:
-        # --- Соединение ---
+
         arguments = ["DESIGNER"]
         if args.InfoBaseServer and args.InfoBaseRef:
             arguments += ["/S", '"%s/%s"' % (args.InfoBaseServer, args.InfoBaseRef)]
@@ -1134,7 +1134,7 @@ def main():
             arguments.append('/P"%s"' % args.Password)
         arguments += repository_args(repo)
 
-        # --- Команда ---
+
         key = COMMAND_KEYS[cmd]
         if cmd == "clear-cache":
             key = {"local": "/ConfigurationRepositoryClearLocalCache",
@@ -1158,7 +1158,7 @@ def main():
                 arguments.append("-force")
         elif cmd == "commit":
             if args.Comment:
-                # Многострочный комментарий задаётся своим -comment на каждую строку.
+
                 for line in args.Comment.splitlines():
                     arguments += ["-comment", '"%s"' % line]
             if args.KeepLocked:
@@ -1245,16 +1245,16 @@ def main():
 
         log_text = ""
         if os.path.exists(log_file):
-            # /Out — всегда UTF-8 с BOM.
+
             with open(log_file, encoding="utf-8-sig") as f:
                 log_text = f.read()
         log = read_repo_log(log_text)
         verdict = write_repo_verdict(cmd, log, exit_code, requested,
                                      args.ReportFormat, args.OutputFile)
-        # Разбор мог не покрыть причину (у commit её вовсе нет в логе) — при отказе показываем сырой лог.
+
         if verdict != 0 and log_text.strip():
-            # Лог операции над всей конфигурацией — тысячи строк. Показываем хвост: итог и причина
-            # отказа платформа пишет в конце.
+
+
             log_lines = log_text.rstrip().splitlines()
             log_limit = 200
             print("--- Log ---")
@@ -1263,10 +1263,10 @@ def main():
                 log_lines = log_lines[-log_limit:]
             print("\n".join(log_lines))
             print("--- End ---")
-        # Реестр — не формальность: без repository реквизиты придётся передавать в каждом вызове,
-        # а update откажется работать вовсе. Модель об этом не вспомнит, поэтому даём готовый блок.
-        # «Соединение не установлено» у сетевого хранилища означает не отсутствие реквизитов,
-        # а недоступный сервер — трактовка «добавьте repository» увела бы не туда.
+
+
+
+
         if verdict != 0 and "Соединение с хранилищем конфигурации не установлено" in log_text:
             if re.match(r"^tcp://", repo["path"] or ""):
                 print("[hint] сервер хранилища недоступен по адресу %s." % repo["path"])
@@ -1278,7 +1278,7 @@ def main():
                 print("[hint] хранилище недоступно по пути %s — проверьте путь и реквизиты."
                       % repo["path"])
 
-        # Признак — что путь задали аргументом: значит в реестре его нет (или он другой).
+
         if verdict == 0 and cmd in ("create", "connect") and args.RepositoryPath:
             json_path = repo["path"].replace("\\", "\\\\")
             print("")

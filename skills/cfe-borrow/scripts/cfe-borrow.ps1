@@ -1,6 +1,4 @@
-﻿# cfe-borrow v1.47 — Borrow objects from configuration into extension (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)][string]$ExtensionPath,
 	[Parameter(Mandatory)][string]$ConfigPath,
@@ -8,7 +6,7 @@ param(
 	[string]$BorrowMainAttribute,
 	[string]$Module
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -22,39 +20,39 @@ $ErrorActionPreference = "Stop"
 function Info([string]$msg) { Write-Host "[INFO] $msg" }
 function Warn([string]$msg) { Write-Host "[WARN] $msg" }
 
-# Form data-binding tags (value = attribute path). A binding survives only if its root
-# attribute is borrowed into the form's <Attributes>; otherwise it must be stripped or the
-# platform rejects the form with "Неверный путь к данным" on load.
-# RowPictureDataPath тоже путь к данным («Объект.Товары.РасхождениеЗаказ», «Список.DefaultPicture»),
-# а не индекс картинки: эталон Конфигуратора сохраняет его с заимствованным основным реквизитом
-# и выбрасывает без него — то же правило, что у остальных путей.
+
+
+
+
+
+
 $script:formBindingDataTags = @('DataPath','TitleDataPath','FooterDataPath','HeaderDataPath','MultipleValueDataPath','MultipleValuePresentDataPath','RowPictureDataPath')
-# Picture-path binding tags (value = picture index path, never a data attribute) — always stripped in the skeleton.
+
 $script:formBindingPictureTags = @('MultipleValuePictureDataPath')
 
-# Пути ссылок параметров выбора, которые пришлось вырезать (для предупреждения в конце)
+
 $script:droppedLinks = @()
 
-# id основного реквизита в заимствованной форме — как у Конфигуратора
+
 $script:mainAttrId = "1000001"
 
-# Виды дочерних объектов, которые заимствуются в оболочку поимённо (табличные части — отдельно)
+
 $script:childObjectKinds = @('Attribute','Dimension','Resource','AddressingAttribute')
 
-# Прямые дети <Form>, которые в заимствованную форму не переносятся.
-# Структурные секции: AutoCommandBar и ChildItems забираются отдельно, остальные выбрасываются целиком.
+
+
 $script:formStructuralSections = @('Events','Attributes','Commands','Parameters','CommandInterface')
-# Свойства формы, значение которых — имя реквизита формы (реквизиты не заимствуются, ссылка повиснет).
+
 $script:formAttributeRefProps = @('ReportResult','DetailsData','VariantAppearance','GroupList')
 
-# Strip data-binding tags whose root attribute isn't borrowed.
-# $mainAttrName задан (BorrowMainAttribute): оставить привязки от его имени, остальные снять.
-# Пусто (скелет без основного реквизита): снять все. Картиночные пути снимаются всегда.
+
+
+
 function Strip-FormBindings {
 	param([string]$xml, [string]$mainAttrName)
 	foreach ($tag in $script:formBindingDataTags) {
 		if ($mainAttrName) {
-			# Оставить и «Список.Поле», и путь ровно на сам реквизит («Список» у таблицы формы)
+
 			$root = [regex]::Escape($mainAttrName)
 			$xml = [regex]::Replace($xml, "\s*<$tag>(?!$root(\.|<))[^<]*</$tag>", '')
 		} else {
@@ -67,11 +65,11 @@ function Strip-FormBindings {
 	return $xml
 }
 
-# Сдвиг блока на уровень вглубь для <BaseForm>; $firstIndent — отступ первой строки.
-# Таб добавляется только в пробельные промежутки между тегами: строки продолжения многострочного
-# текста (<v8:content>, текст запроса) — часть значения. Со сдвигом снимок расходился с формой,
-# и Конфигуратор показывал такой текст изменённым в расширении. Пробельный промежуток между
-# открывающим и закрывающим тегом одного элемента — тоже значение, его не сдвигаем.
+
+
+
+
+
 function Get-BaseFormIndented {
 	param([string]$xml, [string]$firstIndent)
 	$parts = [regex]::Split($xml, '(<(?:[^>"'']|"[^"]*"|''[^'']*'')*>)')
@@ -87,29 +85,29 @@ function Get-BaseFormIndented {
 	return $firstIndent + ($parts -join '')
 }
 
-# Связи формы — параметров выбора (<ChoiceParameterLinks>/<xr:Link>) и по типу (<TypeLink>) —
-# хранят путь в <xr:DataPath>, обычным стриппингом он не снимается. Путь — внутренняя ссылка
-# платформы: в выгрузке она пишет имя, а если имя в контексте формы не разрешается — код.
-# Текстовое имя в расширении разрешается, только если его корень объявлен в <Attributes> самой
-# заимствованной формы; иначе платформа отвергает загрузку — «Неверный путь к полю - X».
-# Конфигуратор поэтому пишет текст там, где он разрешается, и код — где нет.
-# Грамматика кода (оракул «код в форму конфигурации → загрузка → выгрузка → имя», 8.3.27; эталоны
-# Конфигуратора УТ и Issue66Example4-7, JR2433, JR2976, JR49904):
-#   первый сегмент  <id>                — реквизит ИСХОДНОЙ формы (в расширении реквизиты
-#                                         перенумерованы в 1000000+, ссылка остаётся в нумерации базы);
-#                   <id>:<CurrentData>  — элемент-таблица исходной формы, её текущая строка;
-#   дальше          0:<uuid>            — реквизит/ТЧ/измерение/ресурс метаданных источника;
-#                   <id>                — колонка реквизита формы;
-#                   <id>:<AddColumn>    — колонка AdditionalColumns;
-#                   -<k>                — стандартный реквизит, код по виду объекта ($script:stdFieldCodes).
-# В расширении платформа код обратно в имя не переводит, а висячий код грузит молча — ошибка
-# кодирования не упадёт, а тихо не сработает. Поэтому кодируется только измеренное; прочее
-# вырезается с предупреждением: связь — удобство подбора, без неё форма работает, с неверной
-# текстовой — не грузится вовсе.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 $script:linkCurrentData = '02023637-7868-4a5f-8576-835a76e0c9ba'
 $script:linkAddColumn = '5bdad865-f2c5-434b-8041-ba4aad3b6687'
-# Коды стандартных реквизитов — свой порядок у каждого вида (оракул 8.3.27; в XML объекта
-# полного списка нет). Незамеренное (-1, скрытые поля, колонки ExtDimensionTypes) — не кодируем.
+
+
 $script:stdFieldCodes = @{
 	'Catalog' = @{ Code=-2; Description=-3; Parent=-4; Owner=-5; IsFolder=-6; DeletionMark=-7; Ref=-8; DataVersion=-9; Predefined=-10; PredefinedDataName=-13 }
 	'Document' = @{ Number=-2; Date=-3; DeletionMark=-4; Ref=-5; DataVersion=-6; Posted=-7; RegisterRecords=-8 }
@@ -123,8 +121,8 @@ $script:stdFieldCodes = @{
 	'AccumulationRegisterRow' = @{ Period=-2; Recorder=-3; LineNumber=-4; Active=-5; RecordType=-9; SecondPeriod=-10; MinutePeriod=-11; HourPeriod=-12; DayPeriod=-13; WeekPeriod=-14; TenDaysPeriod=-15 }
 	'TabularSectionRow' = @{ LineNumber=-2 }
 }
-# Тип основного реквизита → вид для таблицы стандартных кодов (запись РС — сам реквизит,
-# набор записей РН — строка таблицы на нём)
+
+
 $script:mainAttrKinds = @{
 	'CatalogObject'='Catalog'; 'DocumentObject'='Document'; 'ChartOfCharacteristicTypesObject'='ChartOfCharacteristicTypes'
 	'ChartOfAccountsObject'='ChartOfAccounts'; 'ChartOfCalculationTypesObject'='ChartOfCalculationTypes'
@@ -133,19 +131,19 @@ $script:mainAttrKinds = @{
 	'ConstantsSet'='ConstantsSet'
 }
 
-# Путь связи → текст (разрешается в расширении), код или $null (вырезать).
-# $ctx: MainName, MainId, MainBorrowed, MainKind, BorrowedNames (реквизиты объекта в расширении;
-# $null — все), AttrUuids (имя/«ТЧ.Реквизит» → uuid),
-# FormAttrIds, FormAttrCols («Реквизит.Колонка» → id), AddCols («<путь таблицы>.Колонка» → id),
-# Tables (имя элемента-таблицы → @{ Id; Path }).
+
+
+
+
+
 function Resolve-LinkDataPath {
 	param([string]$path, $ctx)
 
-	# Уже код (форма-источник сама из расширения, или висячая ссылка в типовой) — как есть
+
 	if ($path -match '^-?\d') { return $path }
 	$main = $ctx.MainName
 
-	# Текущая строка элемента-таблицы
+
 	$cd = [regex]::Match($path, '^Items\.([^.]+)\.CurrentData\.([^.]+)$')
 	if ($cd.Success) {
 		$tbl = $ctx.Tables[$cd.Groups[1].Value]
@@ -154,10 +152,10 @@ function Resolve-LinkDataPath {
 		$tp = $tbl.Path
 		$prefix = "$($tbl.Id):$($script:linkCurrentData)"
 		if ($main -and ($tp -ceq $main -or $tp.StartsWith("$main.", [StringComparison]::Ordinal))) {
-			# Таблица на основном реквизите: с заимствованным — текст разрешается (эталоны 7_1, УТ)
+
 			if ($ctx.MainBorrowed) { return $path }
 			if ($tp -ceq $main) {
-				# Строки самого основного реквизита — набор записей регистра накопления
+
 				if ($ctx.MainKind -ne 'AccumulationRegisterRow') { return $null }
 				if ($ctx.AttrUuids.ContainsKey($field)) { return "$prefix/0:$($ctx.AttrUuids[$field])" }
 				$code = $script:stdFieldCodes['AccumulationRegisterRow'][$field]
@@ -172,28 +170,28 @@ function Resolve-LinkDataPath {
 			if ($code) { return "$prefix/$code" }
 			return $null
 		}
-		# Таблица на реквизите формы: реквизиты формы не заимствуются никогда — только код
-		# (текст платформа отвергает и с заимствованным основным реквизитом, оракул 8.3.27)
+
+
 		if ($ctx.FormAttrIds.ContainsKey($tp) -and $ctx.FormAttrCols.ContainsKey("$tp.$field")) {
 			return "$prefix/$($ctx.FormAttrCols["$tp.$field"])"
 		}
 		return $null
 	}
 
-	# Путь от основного реквизита формы
+
 	if ($main -and $path.StartsWith("$main.", [StringComparison]::Ordinal)) {
 		$rest = $path.Substring($main.Length + 1)
 		if ($ctx.MainBorrowed) {
-			# Заимствованный реквизит объекта разрешается текстом и остаётся читаемым. Стандартное
-			# поле («Объект.Owner», «Объект.Date») и реквизит, который в расширение не попал (в режиме
-			# Form заимствуется только используемое формой) — нет: платформа отвергает «Неверный путь
-			# к полю». Конфигуратор в обоих случаях ставит ссылку на сам основной реквизит (эталоны
-			# Issue66Example7_1 и УТ Претензии.ФормаЭлементаСамообслуживание).
+
+
+
+
+
 			$borrowed = $null -eq $ctx.BorrowedNames -or $ctx.BorrowedNames.ContainsKey($rest.Split('.')[0])
 			if ($borrowed -and $ctx.AttrUuids.ContainsKey($rest)) { return $path }
 			return $ctx.MainId
 		}
-		# Код пути на константу набора не измерен — такую связь вырезаем, а не кодируем наугад
+
 		if ($ctx.MainKind -eq 'ConstantsSet') { return $null }
 		$segs = $rest.Split('.')
 		if ($segs.Count -eq 1) {
@@ -208,7 +206,7 @@ function Resolve-LinkDataPath {
 		return $null
 	}
 
-	# Путь от реквизита формы — только по id исходной формы, в обоих режимах
+
 	$segs = $path.Split('.')
 	if ($ctx.FormAttrIds.ContainsKey($segs[0])) {
 		$attrId = $ctx.FormAttrIds[$segs[0]]
@@ -217,12 +215,12 @@ function Resolve-LinkDataPath {
 		return $null
 	}
 
-	# Прочее: с заимствованным основным реквизитом текст может разрешиться, без него — нет
+
 	if ($ctx.MainBorrowed) { return $path }
 	return $null
 }
 
-# Путь в <xr:DataPath> блока связи → разрешённый; неразрешимый блок вырезается целиком
+
 function Rewrite-LinkBlocks {
 	param([string]$xml, [string]$blockPattern, $ctx)
 
@@ -247,13 +245,13 @@ function Rewrite-ChoiceParameterLinks {
 
 	if ($xml -notmatch '<ChoiceParameterLinks>') { return $xml }
 	$xml = Rewrite-LinkBlocks $xml '(?s)\s*<xr:Link>.*?</xr:Link>' $ctx
-	# Опустевший контейнер платформе не нужен
+
 	$xml = [regex]::Replace($xml, '(?s)\s*<ChoiceParameterLinks>\s*</ChoiceParameterLinks>', '')
 	return $xml
 }
 
-# Связь по типу — тот же путь и то же правило (эталоны УТ ВводОстатков.ФормаРасчетыМеждуОрганизациями:
-# без основного реквизита — код, с ним — текст)
+
+
 function Rewrite-TypeLinks {
 	param([string]$xml, $ctx)
 
@@ -261,10 +259,10 @@ function Rewrite-TypeLinks {
 	return Rewrite-LinkBlocks $xml '(?s)\s*<TypeLink>.*?</TypeLink>' $ctx
 }
 
-# Имена ПРЯМЫХ детей собственного <ChildObjects> объекта — для дедупа при повторном
-# заимствовании. Текстом это не снять: regex «первый <ChildObjects> до первого </ChildObjects>»
-# у объекта с табличными частями обрывается на закрытии первой ТЧ, забирает имена её колонок и
-# теряет то, что идёт после неё.
+
+
+
+
 function Get-OwnChildObjectNames {
 	param([string]$objFile)
 
@@ -288,9 +286,9 @@ function Get-OwnChildObjectNames {
 	return $names
 }
 
-# Вставка в СОБСТВЕННЫЙ <ChildObjects> объекта. Свой контейнер закрывается в файле последним:
-# объект в файле один, а вложенные <ChildObjects> табличных частей закрываются раньше. Замена по
-# всем вхождениям раскидывала реквизиты по каждой ТЧ — ps1 рвал XML, py прятал ТЧ внутрь ТЧ.
+
+
+
 function Insert-IntoOwnChildObjects {
 	param([string]$text, [string]$content)
 
@@ -298,14 +296,14 @@ function Insert-IntoOwnChildObjects {
 	if ($closeIdx -ge 0) {
 		return $text.Substring(0, $closeIdx) + "${content}`r`n`t`t" + $text.Substring($closeIdx)
 	}
-	# Своего закрывающего тега нет — значит контейнер самозакрытый (детей у него нет, вложенных тоже)
+
 	$selfMatches = [regex]::Matches($text, '<ChildObjects\s*/>')
 	if ($selfMatches.Count -eq 0) { return $text }
 	$m = $selfMatches[$selfMatches.Count - 1]
 	return $text.Substring(0, $m.Index) + "<ChildObjects>${content}`r`n`t`t</ChildObjects>" + $text.Substring($m.Index + $m.Length)
 }
 
-# --- 1. Resolve paths ---
+
 if (-not [System.IO.Path]::IsPathRooted($ExtensionPath)) {
 	$ExtensionPath = Join-Path (Get-Location).Path $ExtensionPath
 }
@@ -330,7 +328,7 @@ if (-not (Test-Path $ConfigPath)) { Write-Error "Config file not found: $ConfigP
 $cfgResolvedPath = (Resolve-Path $ConfigPath).Path
 $cfgDir = Split-Path $cfgResolvedPath -Parent
 
-# --- 2. Load extension Configuration.xml ---
+
 $script:xmlDoc = New-Object System.Xml.XmlDocument
 $script:xmlDoc.PreserveWhitespace = $true
 $script:xmlDoc.Load($extResolvedPath)
@@ -361,7 +359,7 @@ foreach ($child in $script:cfgEl.ChildNodes) {
 if (-not $script:propsEl) { Write-Error "No <Properties> element found in extension"; exit 1 }
 if (-not $script:childObjsEl) { Write-Error "No <ChildObjects> element found in extension"; exit 1 }
 
-# --- 3. Extract NamePrefix ---
+
 $script:namePrefix = ""
 foreach ($child in $script:propsEl.ChildNodes) {
 	if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "NamePrefix") {
@@ -370,7 +368,7 @@ foreach ($child in $script:propsEl.ChildNodes) {
 }
 Info "Extension NamePrefix: $($script:namePrefix)"
 
-# --- 4. Type mappings ---
+
 $childTypeDirMap = @{
 	"Catalog"="Catalogs"; "Document"="Documents"; "Enum"="Enums"
 	"CommonModule"="CommonModules"; "CommonPicture"="CommonPictures"
@@ -395,9 +393,9 @@ $childTypeDirMap = @{
 	"CommonAttribute"="CommonAttributes"; "Style"="Styles"; "Bot"="Bots"; "PaletteColor"="PaletteColors"; "Language"="Languages"
 }
 
-# --- 4a. Модули заимствованных объектов ---
-# Порядок внутри значения — порядок выгрузки Конфигуратора: сначала «объектный» модуль
-# (ObjectModule / RecordSetModule / ValueManagerModule), затем ManagerModule.
+
+
+
 $script:moduleKindsByType = @{
 	"CommonModule"=@("Module"); "HTTPService"=@("Module"); "WebService"=@("Module")
 	"Catalog"=@("ObjectModule","ManagerModule"); "Document"=@("ObjectModule","ManagerModule")
@@ -416,12 +414,12 @@ $script:moduleKindsByType = @{
 	"Enum"=@("ManagerModule"); "DocumentJournal"=@("ManagerModule")
 	"FilterCriterion"=@("ManagerModule")
 }
-# Типы с ЕДИНСТВЕННЫМ модулем: ради него объект и заимствуют, поэтому файл создаётся молча.
-# Отказ — `-Module None`.
+
+
 $script:autoModuleTypes = @("CommonModule", "HTTPService", "WebService")
 $script:moduleKindNames = @("Module", "ObjectModule", "ManagerModule", "RecordSetModule", "ValueManagerModule")
 
-# --- 4b. Russian synonym → English type ---
+
 $synonymMap = @{
 	"Справочник"="Catalog"; "Документ"="Document"; "Перечисление"="Enum"
 	"ОбщийМодуль"="CommonModule"; "ОбщаяКартинка"="CommonPicture"
@@ -442,7 +440,7 @@ $synonymMap = @{
 	"HTTPСервис"="HTTPService"; "СервисИнтеграции"="IntegrationService"
 }
 
-# --- 5. Canonical type order (46 types) ---
+
 $script:typeOrder = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -458,7 +456,7 @@ $script:typeOrder = @(
 	"BusinessProcess","Task","ExternalDataSource","IntegrationService"
 )
 
-# --- 6. GeneratedType patterns per type ---
+
 $script:generatedTypes = @{
 	"Catalog" = @(
 		@{ prefix = "CatalogObject";    category = "Object" }
@@ -612,9 +610,9 @@ $script:generatedTypes = @{
 	)
 }
 
-# Types that need ChildObjects element — fallback when the source object cannot be probed.
-# The platform emits <ChildObjects> for every container type even when empty, and rejects
-# the file without it ("ожидаемое ChildObjects"); primary signal is the source object itself.
+
+
+
 $typesWithChildObjects = @(
 	"Catalog","Document","ExchangePlan","ChartOfAccounts",
 	"ChartOfCharacteristicTypes","ChartOfCalculationTypes",
@@ -624,26 +622,26 @@ $typesWithChildObjects = @(
 	"Sequence","HTTPService","WebService","IntegrationService","Subsystem"
 )
 
-# CommonModule properties to copy from source
+
 $commonModuleProps = @("Global","ClientManagedApplication","Server","ExternalConnection","ClientOrdinaryApplication","ServerCall")
 
-# Свойства объекта, от которых зависит существование стандартного поля: без них платформа
-# отвергает загрузку — «Неверный путь к данным». Конфигуратор переносит ровно их (эталоны
-# Issue66Example7_1 и Issue66Example2). Проверено сплошным прогоном по типам: у регистра сведений
-# без InformationRegisterPeriodicity не разрешается «Запись.Period».
-# Тем же путём переносится код языка: платформа принимает заимствованный язык и без него, но
-# конфигуратор пишет LanguageCode у любого заимствованного языка, основного и неосновного (замер 8.3.24).
+
+
+
+
+
+
 $script:typeGateProps = @{
 	"InformationRegister" = @("InformationRegisterPeriodicity","WriteMode")
 	"Language" = @("LanguageCode")
 }
-# Владельцы справочника — список <xr:Item>, а не скаляр: переносится фрагментом, как __TypeXml
+
 $script:typesWithOwners = @("Catalog","ChartOfCharacteristicTypes")
 
-# Standard system fields to skip when collecting DataPath references
+
 $script:standardFields = @("Code","Description","Ref","Parent","DeletionMark","Predefined","IsFolder","LineNumber","RowsCount","PredefinedDataName")
 
-# --- 7. XML manipulation helpers (from cf-edit) ---
+
 function Get-ChildIndent($container) {
 	foreach ($child in $container.ChildNodes) {
 		if ($child.NodeType -eq 'Whitespace' -or $child.NodeType -eq 'SignificantWhitespace') {
@@ -683,13 +681,13 @@ function Expand-SelfClosingElement($container, $parentIndent) {
 	}
 }
 
-# --- 7b. Detect format version ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -699,8 +697,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -713,24 +711,24 @@ function Detect-FormatVersion([string]$dir) {
 
 $script:formatVersion = Detect-FormatVersion $extDir
 
-# --- 8. Namespaces declaration for object XML ---
+
 $script:xmlnsDecl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-# дописать в конец нельзя.
+
+
+
 if ((Get-FormatRank $script:formatVersion) -ge 221) {
 	$script:xmlnsDecl = $script:xmlnsDecl -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style='
 }
 
-# --- 9. Parse -Object into items ---
+
 $items = @()
 foreach ($part in $Object.Split(";;")) {
 	$trimmed = $part.Trim()
@@ -742,13 +740,13 @@ if ($items.Count -eq 0) {
 	exit 1
 }
 
-# --- 9b. Validate -BorrowMainAttribute ---
+
 if ($BorrowMainAttribute) {
 	if ($BorrowMainAttribute -notin @("Form","All")) {
 		Write-Error "-BorrowMainAttribute accepts 'Form' or 'All' (default: Form)"
 		exit 1
 	}
-	# Validate: only with a form — .Form. pattern or a common form
+
 	$hasForm = $false
 	foreach ($item in $items) { if ($item -match '\.Form\.' -or $item -match '^(CommonForm|ОбщаяФорма)\.') { $hasForm = $true; break } }
 	if (-not $hasForm) {
@@ -757,15 +755,15 @@ if ($BorrowMainAttribute) {
 	}
 }
 
-# --- 9c. Validate -Module ---
+
 $script:requestedModules = @()
 $script:noModule = $false
 if ($Module) {
 	foreach ($raw in ($Module -split '[,;]')) {
 		$kind = $raw.Trim()
 		if (-not $kind) { continue }
-		# Сравнение РЕГИСТРОНЕЗАВИСИМОЕ явно (-ieq): в py-порте это отдельная ветка, и молчаливое
-		# расхождение портов на «none» ловится только глазами.
+
+
 		if ($kind -ieq "None") { $script:noModule = $true; continue }
 		$canon = @($script:moduleKindNames | Where-Object { $_ -ieq $kind })
 		if ($canon.Count -eq 0) {
@@ -780,9 +778,9 @@ if ($Module) {
 	}
 }
 
-# Какие модули создать для объекта. Тип с единственным модулем получает его всегда — уточнять
-# там нечего; -Module разбирает только неоднозначные типы. Иначе батч смешанных типов
-# (`CommonModule.X ;; Catalog.Y`) не выражался бы одним вызовом.
+
+
+
 function Resolve-ModuleKinds {
 	param([string]$typeName)
 
@@ -793,7 +791,7 @@ function Resolve-ModuleKinds {
 	if ($script:autoModuleTypes -contains $typeName) { return @($allowed[0]) }
 	if ($script:requestedModules.Count -eq 0) { return @() }
 
-	# Порядок берём из таблицы типа, а не из порядка ключей в -Module.
+
 	$selected = @($allowed | Where-Object { $script:requestedModules -contains $_ })
 	if ($selected.Count -eq 0) {
 		Warn "  Тип $typeName не имеет запрошенных модулей — пропущено. Допустимо: $($allowed -join ', ')"
@@ -801,9 +799,9 @@ function Resolve-ModuleKinds {
 	return $selected
 }
 
-# --- 10. Helper: read source object XML ---
-# Имена реквизитов исходного объекта → uuid: реквизиты, ТЧ, измерения и ресурсы регистра, реквизиты
-# ТЧ — ключом «ТЧ.Реквизит». Нужны для кода пути в связях формы (см. Resolve-LinkDataPath).
+
+
+
 function Get-SourceAttributeUuids {
 	param([string]$typeName, [string]$objName)
 
@@ -864,7 +862,7 @@ function Read-SourceObject {
 	$srcNs.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
 	$srcNs.AddNamespace("xr", "http://v8.1c.ru/8.3/xcf/readable")
 
-	# Find the type element (e.g. <Catalog uuid="...">)
+
 	$srcRoot = $srcDoc.DocumentElement
 	$srcEl = $null
 	foreach ($c in $srcRoot.ChildNodes) {
@@ -875,14 +873,14 @@ function Read-SourceObject {
 		exit 1
 	}
 
-	# Extract uuid
+
 	$srcUuid = $srcEl.GetAttribute("uuid")
 	if (-not $srcUuid) {
 		Write-Error "No uuid attribute on source element in ${dirName}/${objName}.xml"
 		exit 1
 	}
 
-	# Extract properties for CommonModule
+
 	$srcProps = @{}
 	$propsNode = $srcEl.SelectSingleNode("md:Properties", $srcNs)
 	if ($propsNode) {
@@ -892,22 +890,22 @@ function Read-SourceObject {
 				$srcProps[$propName] = $propNode.InnerText.Trim()
 			}
 		}
-		# DefinedType: carry the <Type> definition. A type alias is meaningless as a bare shell —
-		# the platform needs its underlying type (e.g. to know a column is a summable Number for totals).
+
+
 		if ($typeName -eq "DefinedType") {
 			$typeNode = $propsNode.SelectSingleNode("md:Type", $srcNs)
 			if ($typeNode) {
 				$srcProps["__TypeXml"] = [regex]::Replace($typeNode.OuterXml, '\s+xmlns(?::\w+)?="[^"]*"', '')
 			}
 		}
-		# Владельцы: стандартное поле «Owner» появляется у справочника, только если задан Owners
+
 		if ($script:typesWithOwners -ccontains $typeName) {
 			$ownersNode = $propsNode.SelectSingleNode("md:Owners", $srcNs)
 			if ($ownersNode -and $ownersNode.HasChildNodes) {
 				$srcProps["__OwnersXml"] = [regex]::Replace($ownersNode.OuterXml, '\s+xmlns(?::\w+)?="[^"]*"', '')
 			}
 		}
-		# Скалярные свойства, включающие стандартные поля своего типа
+
 		foreach ($gp in @($script:typeGateProps[$typeName])) {
 			if (-not $gp) { continue }
 			$gpNode = $propsNode.SelectSingleNode("md:${gp}", $srcNs)
@@ -915,7 +913,7 @@ function Read-SourceObject {
 		}
 	}
 
-	# Whether the platform emits <ChildObjects> for this type — the source object is the ground truth
+
 	$srcProps["__HasChildObjects"] = ($srcEl.SelectSingleNode("md:ChildObjects", $srcNs) -ne $null)
 
 	return @{
@@ -926,12 +924,12 @@ function Read-SourceObject {
 	}
 }
 
-# --- 10b. Helper: read source form UUID ---
+
 function Read-SourceFormUuid {
 	param([string]$typeName, [string]$objName, [string]$formName)
 
 	$dirName = $childTypeDirMap[$typeName]
-	# Общая форма — сама объект конфигурации: её описание лежит рядом с другими, а не в Forms владельца
+
 	$srcFile = if ($typeName -eq 'CommonForm') { Join-Path (Join-Path $cfgDir $dirName) "${objName}.xml" }
 		else { Join-Path (Join-Path (Join-Path (Join-Path $cfgDir $dirName) $objName) "Forms") "${formName}.xml" }
 	if (-not (Test-Path $srcFile)) {
@@ -961,19 +959,19 @@ function Read-SourceFormUuid {
 	return $srcUuid
 }
 
-# --- 10c. Helper: borrow a form ---
+
 function Borrow-Form {
 	param([string]$typeName, [string]$objName, [string]$formName, [switch]$BorrowMainAttr)
 
 	$dirName = $childTypeDirMap[$typeName]
 	$enc = New-Object System.Text.UTF8Encoding($true)
 
-	# Общая форма — сама объект конфигурации: описание CommonForms/<Имя>.xml с корнем <CommonForm>,
-	# тело CommonForms/<Имя>/Ext/Form.xml, регистрация в Configuration.xml. Форма объекта — в Forms
-	# владельца. Остальное (скелет, BaseForm, связи, оформление, картинки) одинаково (эталон УТ link).
+
+
+
 	$isCommonForm = $typeName -eq 'CommonForm'
-	# Уже заимствованная общая форма (в т.ч. оболочкой от прежних версий навыка) в Configuration.xml
-	# уже есть — повторно не регистрируем
+
+
 	$commonFormRegistered = $isCommonForm -and (Test-ObjectBorrowed $typeName $objName)
 	if ($isCommonForm) {
 		$srcFormDir = Join-Path (Join-Path $cfgDir $dirName) $objName
@@ -987,11 +985,11 @@ function Borrow-Form {
 		$formMetaTag = 'Form'
 	}
 
-	# 1. Read source form UUID
+
 	$formUuid = Read-SourceFormUuid $typeName $objName $formName
 	Info "  Source form UUID: $formUuid"
 
-	# 2. Read source Form.xml content
+
 	$srcFormXmlPath = Join-Path $srcFormDir "Ext/Form.xml"
 	if (-not (Test-Path $srcFormXmlPath)) {
 		Write-Error "Source Form.xml not found: $srcFormXmlPath"
@@ -999,9 +997,9 @@ function Borrow-Form {
 	}
 	$srcFormContent = [System.IO.File]::ReadAllText($srcFormXmlPath, $enc)
 
-	# 3. Generate form metadata XML (ФормаЭлемента.xml).
-	# If the wrapper was already borrowed, reuse its uuid so re-borrow is idempotent
-	# (regenerating it would churn the form's identity on every rerun).
+
+
+
 	$newFormUuid = ""
 	if (Test-Path $formMetaFile) {
 		try {
@@ -1030,33 +1028,33 @@ function Borrow-Form {
 	$formMetaSb.AppendLine("`t</$formMetaTag>") | Out-Null
 	$formMetaSb.Append("</MetaDataObject>") | Out-Null
 
-	# 4. Create directories
+
 	$formMetaDir = Split-Path $formMetaFile -Parent
 	if (-not (Test-Path $formMetaDir)) {
 		New-Item -ItemType Directory -Path $formMetaDir -Force | Out-Null
 	}
 
-	# Write form metadata
+
 	[System.IO.File]::WriteAllText($formMetaFile, $formMetaSb.ToString(), $enc)
 	Info "  Created: $formMetaFile"
 
-	# 5. Generate Form.xml with BaseForm (visual elements only)
-	# Parse source Form.xml as XmlDocument
+
+
 	$srcFormDoc = New-Object System.Xml.XmlDocument
 	$srcFormDoc.PreserveWhitespace = $true
 	$srcFormDoc.Load($srcFormXmlPath)
 	$srcFormEl = $srcFormDoc.DocumentElement
 
-	# Borrowed form must use the extension's format version (not the source form's), so the whole
-	# extension stays uniform — otherwise the platform rejects the import on a version mismatch
-	# (e.g. a 2.13 form inside a 2.17 extension). The platform itself upgrades the form to the root version.
+
+
+
 	$formVersion = $script:formatVersion
 
-	# Find direct children: form properties, AutoCommandBar, ChildItems.
-	# Секции формы отбираются по имени, а не по позиции: свойства лежат и до, и после <CommandSet>
-	# (корпусная проверка: у всех 794 форм документов ERP с CommandSet он стоит раньше AutoCommandBar,
-	# а AutoTime/UsePostingMode/RepostOnWrite — после него). Позиционная отсечка теряла весь хвост,
-	# и платформа молча подставляла дефолты вместо потерянных свойств.
+
+
+
+
+
 	$srcAutoCmd = $null
 	$srcChildItems = $null
 	$formProps = @()
@@ -1068,30 +1066,30 @@ function Borrow-Form {
 		if ($fc.LocalName -eq 'ChildItems' -and -not $srcChildItems) {
 			$srcChildItems = $fc; continue
 		}
-		# Структурные секции: в расширении их содержимое недействительно (обработчики, команды и
-		# параметры базовой формы, ссылки командного интерфейса на команды базовой конфигурации).
+
+
 		if ($script:formStructuralSections -ccontains $fc.LocalName) { continue }
-		# Свойства, значение которых — имя реквизита формы. Реквизиты в заимствованную форму не
-		# переносятся, поэтому Конфигуратор такие свойства выбрасывает (проверено на форме отчёта:
-		# ReportResult и DetailsData выброшены, CustomSettingsFolder — имя элемента — сохранён).
+
+
+
 		if ($script:formAttributeRefProps -ccontains $fc.LocalName) { continue }
 		$formProps += $fc.OuterXml
 	}
 
-	# Get OuterXml and strip redundant namespace redeclarations (they're on root <Form>)
+
 	$nsStripPattern = '\s+xmlns(?::\w+)?="[^"]*"'
 
-	# Основной реквизит исходной формы: его имя — корень путей к данным, которые нужно сохранить
-	# («Объект.» у формы объекта, «Список.» у формы списка, «Запись.» у формы записи регистра)
-	# Имя основного реквизита источника нужно в обоих режимах: по нему опознаётся корень путей
-	# в ссылках параметров выбора. А $mainAttrName управляет вырезанием привязок и потому остаётся
-	# пустым в скелетном режиме — там привязки снимаются все.
+
+
+
+
+
 	$srcMainInfo = Get-MainAttributeInfo $srcFormEl $nsStripPattern
 	$srcMainAttrName = if ($srcMainInfo) { $srcMainInfo.Name } else { "" }
 	$formAttrIds = Get-FormAttributeIds $srcFormEl
-	# Условное оформление формы Конфигуратор копирует как есть в обе части, внутрь <Attributes>
-	# после реквизитов — и без основного реквизита тоже; ссылки на незаимствованные реквизиты формы
-	# платформа принимает (эталоны УТ StdPic, StdPic_WithMain, CAStyle, УНФ Номенклатура)
+
+
+
 	$srcCondAppearance = $srcFormEl.SelectSingleNode("*[local-name()='Attributes']/*[local-name()='ConditionalAppearance']")
 	$srcCondAppearanceXml = if ($srcCondAppearance) { [regex]::Replace($srcCondAppearance.OuterXml, $nsStripPattern, '') } else { "" }
 	$mainAttrInfo = if ($BorrowMainAttr) { $srcMainInfo } else { $null }
@@ -1100,18 +1098,18 @@ function Borrow-Form {
 		Warn "  У формы нет основного реквизита — -BorrowMainAttribute проигнорирован"
 	}
 
-	# Имена реквизитов объекта нужны в обоих режимах: без заимствования — для кода пути в связях
-	# формы, с заимствованием — чтобы отличить реквизит (разрешается текстом) от стандартного поля
-	# У общей формы реквизиты берутся у владельца, выведенного из типа основного реквизита;
-	# у набора констант — ничего: код пути на константу не измерен, связь без основного реквизита
-	# вырезается с предупреждением, с ним — остаётся текстом
+
+
+
+
+
 	if ($isCommonForm) {
 		$cfOwner = Resolve-CommonFormOwner $srcFormEl
 		$srcAttrUuids = @{}
 		if ($cfOwner -and $cfOwner.Kind -eq 'Object') {
 			$srcAttrUuids = Get-SourceAttributeUuids $cfOwner.TypeName $cfOwner.ObjName
 		} elseif ($cfOwner -and $cfOwner.Kind -eq 'Constants') {
-			# Константы, на которые есть пути: с основным реквизитом путь на заимствованную — текстом
+
 			foreach ($cName in @((Collect-FormDataPaths $srcFormXmlPath $cfOwner.MainName).FirstLevel.Keys)) {
 				$cFile = Join-Path (Join-Path $cfgDir "Constants") "${cName}.xml"
 				if (-not (Test-Path $cFile)) { continue }
@@ -1122,34 +1120,34 @@ function Borrow-Form {
 	} else {
 		$srcAttrUuids = Get-SourceAttributeUuids $typeName $objName
 	}
-	# Реквизиты объекта, которые попадут в расширение: в режиме Form — только используемые формой
-	# (тот же сбор, что в Borrow-MainAttribute), в режиме All — все ($null)
+
+
 	$borrowedNames = $null
 	if ($mainAttrInfo -and $BorrowMainAttribute -eq 'Form') {
 		$borrowedNames = (Collect-FormDataPaths $srcFormXmlPath $srcMainAttrName).FirstLevel
 	}
 	$linkCtx = Get-LinkContext $srcFormEl $srcMainAttrName ([bool]$mainAttrInfo) $borrowedNames $srcAttrUuids $formAttrIds
 
-	# AutoCommandBar: keep ChildItems (buttons with CommandName→0), Autofill→false
+
 	$autoCmdXml = ""
 	if ($srcAutoCmd) {
 		$autoCmdXml = $srcAutoCmd.OuterXml
 		$autoCmdXml = [regex]::Replace($autoCmdXml, $nsStripPattern, '')
 		$autoCmdXml = [regex]::Replace($autoCmdXml, '<CommandName>[^<]*</CommandName>', '<CommandName>0</CommandName>')
 		$autoCmdXml = $autoCmdXml -replace '<Autofill>true</Autofill>', '<Autofill>false</Autofill>'
-		# Вложенный CommandSet выбрасывается целиком, а не опустошается: Конфигуратор в заимствованной
-		# форме оставляет только корневой (тот идёт свойством формы, здесь его нет).
+
+
 		$autoCmdXml = [regex]::Replace($autoCmdXml, '(?s)\s*<CommandSet>.*?</CommandSet>', '')
 		$autoCmdXml = [regex]::Replace($autoCmdXml, '\s*<CommandSet/>', '')
-		# Strip data-binding tags whose root attribute isn't borrowed
+
 		$autoCmdXml = Strip-FormBindings $autoCmdXml $mainAttrName
 		$autoCmdXml = Rewrite-ChoiceParameterLinks $autoCmdXml $linkCtx
 	}
 
-	# Картинка декорации в заимствованную форму не переносится: Конфигуратор выбрасывает <Picture>
-	# у PictureDecoration из обеих частей формы при любом виде картинки (своя, общая, стандартная)
-	# и не тянет за ней ни файл, ни общую картинку. Замер 8.3.27: 10 декораций в 5 формах УТ.
-	# Картинки кнопок, таблиц и полей картинки остаются — вместе с файлами, см. копирование ниже.
+
+
+
+
 	if ($srcChildItems) {
 		foreach ($decoPic in @($srcChildItems.SelectNodes(".//*[local-name()='PictureDecoration']/*[local-name()='Picture']"))) {
 			$prevWs = $decoPic.PreviousSibling
@@ -1160,22 +1158,22 @@ function Borrow-Form {
 		}
 	}
 
-	# ChildItems: copy full tree, clean up base-config references
+
 	$childItemsXml = ""
 	if ($srcChildItems) {
 		$childItemsXml = $srcChildItems.OuterXml
 		$childItemsXml = [regex]::Replace($childItemsXml, $nsStripPattern, '')
-		# Replace all CommandName values with 0
+
 		$childItemsXml = [regex]::Replace($childItemsXml, '<CommandName>[^<]*</CommandName>', '<CommandName>0</CommandName>')
-		# Strip data-binding tags whose root attribute isn't borrowed
-		# (DataPath/TitleDataPath/FooterDataPath/HeaderDataPath/MultipleValue*/RowPicture*)
+
+
 		$childItemsXml = Strip-FormBindings $childItemsXml $mainAttrName
 		$childItemsXml = Rewrite-ChoiceParameterLinks $childItemsXml $linkCtx
-		# Вложенные CommandSet (у таблиц, полей табличного документа и т.п.) — целиком, см. выше.
-		# Исключение — набор таблицы самого основного реквизита, когда он заимствован: его команды
-		# (Find/CancelSearch динамического списка) снова разрешимы, и Конфигуратор набор оставляет
-		# (эталоны УТ CommonMain/ФайлыВТоме, StdPic_WithMain/ЖурналСкладскихАктов; без основного
-		# реквизита и у прочих элементов — выброшен во всех эталонах).
+
+
+
+
+
 		$keptCmdSets = [ordered]@{}
 		if ($mainAttrName) {
 			$mainTablePat = '(?s)(<Table name="[^"]+" id="\d+">(?:(?!<ChildItems>|</Table>|<CommandSet>).)*?<DataPath>' +
@@ -1191,10 +1189,10 @@ function Borrow-Form {
 		$childItemsXml = [regex]::Replace($childItemsXml, '\s*<CommandSet/>', '')
 		foreach ($key in $keptCmdSets.Keys) { $childItemsXml = $childItemsXml.Replace($key, $keptCmdSets[$key]) }
 		$childItemsXml = Rewrite-TypeLinks $childItemsXml $linkCtx
-		# Strip element-level Events (base form handlers not in extension)
+
 		$childItemsXml = [regex]::Replace($childItemsXml, '(?s)\s*<Events>.*?</Events>', '')
 
-		# Collect CommonPicture references from ChildItems and AutoCommandBar
+
 		$referencedPictures = @{}
 		$picRefs = [regex]::Matches($childItemsXml, '<xr:Ref>CommonPicture\.(\w+)</xr:Ref>')
 		foreach ($m in $picRefs) { $referencedPictures[$m.Groups[1].Value] = $true }
@@ -1203,7 +1201,7 @@ function Borrow-Form {
 			foreach ($m in $picRefs2) { $referencedPictures[$m.Groups[1].Value] = $true }
 		}
 
-		# Auto-borrow referenced CommonPictures (if not already borrowed)
+
 		$autoBorrowedPics = @()
 		foreach ($picName in $referencedPictures.Keys) {
 			if (-not (Test-ObjectBorrowed "CommonPicture" $picName)) {
@@ -1228,17 +1226,17 @@ function Borrow-Form {
 			}
 		}
 
-		# Collect all borrowed CommonPictures (including previously borrowed)
+
 		$borrowedPicSet = @{}
 		$nsMgr2 = New-Object System.Xml.XmlNamespaceManager($script:xmlDoc.NameTable)
 		$nsMgr2.AddNamespace("md", $script:mdNs)
 		$picNodes = $script:xmlDoc.SelectNodes("//md:ChildObjects/md:CommonPicture", $nsMgr2)
 		foreach ($pn in $picNodes) { $borrowedPicSet[$pn.InnerText] = $true }
 
-		# Strip <Picture> blocks referencing non-borrowed CommonPictures
+
 		$picBlockPattern = '(?s)\s*<Picture>\s*<xr:Ref>CommonPicture\.(\w+)</xr:Ref>.*?</Picture>'
 		$picMatches = [regex]::Matches($childItemsXml, $picBlockPattern)
-		# Process in reverse order to preserve positions
+
 		for ($mi = $picMatches.Count - 1; $mi -ge 0; $mi--) {
 			$pm = $picMatches[$mi]
 			$cpName = $pm.Groups[1].Value
@@ -1246,10 +1244,10 @@ function Borrow-Form {
 				$childItemsXml = $childItemsXml.Remove($pm.Index, $pm.Length)
 			}
 		}
-		# Стандартные картинки (StdPicture.*) не вырезаются: Конфигуратор оставляет их у кнопок, подменю
-		# и страниц в обеих частях формы (эталоны 8.3.27, 26 элементов в 3 формах).
 
-		# Same Picture strip for AutoCommandBar
+
+
+
 		if ($autoCmdXml) {
 			$acPicMatches = [regex]::Matches($autoCmdXml, $picBlockPattern)
 			for ($mi = $acPicMatches.Count - 1; $mi -ge 0; $mi--) {
@@ -1261,8 +1259,8 @@ function Borrow-Form {
 			}
 		}
 
-		# Auto-borrow Enums + EnumValues referenced via DesignTimeRef in ChoiceParameters
-		# Collect Enum -> [EnumValue names] map
+
+
 		$dtRefs = [regex]::Matches($childItemsXml, 'xr:DesignTimeRef">Enum\.(\w+)\.EnumValue\.(\w+)')
 		$referencedEnumValues = @{}
 		foreach ($m in $dtRefs) {
@@ -1276,7 +1274,7 @@ function Borrow-Form {
 			if (-not (Test-ObjectBorrowed "Enum" $enumName)) {
 				$enumSrcFile = Join-Path (Join-Path $cfgDir "Enums") "${enumName}.xml"
 				if (Test-Path $enumSrcFile) {
-					# Read source Enum to get UUID and EnumValue UUIDs
+
 					$srcParser = New-Object System.Xml.XmlDocument
 					$srcParser.PreserveWhitespace = $true
 					$srcParser.Load($enumSrcFile)
@@ -1286,7 +1284,7 @@ function Borrow-Form {
 					}
 					$srcEnumUuid = $srcEnumEl.GetAttribute("uuid")
 
-					# Find source EnumValues by name
+
 					$enumValueXmls = @()
 					$neededValues = $referencedEnumValues[$enumName]
 					$srcNsMgr = New-Object System.Xml.XmlNamespaceManager($srcParser.NameTable)
@@ -1311,7 +1309,7 @@ function Borrow-Form {
 						}
 					}
 
-					# Build borrowed Enum with EnumValues in ChildObjects
+
 					$src = Read-SourceObject "Enum" $enumName
 					$borrowedXml = Build-BorrowedObjectXml "Enum" $enumName $src.Uuid $src.Properties
 					if ($enumValueXmls.Count -gt 0) {
@@ -1336,17 +1334,17 @@ function Borrow-Form {
 		}
 	}
 
-	# Вне блока ChildItems: стили нужны и оформлению формы без элементов
-	# Auto-borrow StyleItems referenced in ChildItems and in the form's conditional appearance
-	# (стиль только из оформления Конфигуратор тоже заимствует — эталон УТ CAStyle)
-	# Pattern 1: <Font ref="style:XXX" kind="StyleItem"/>, <TitleFont ref="style:XXX" ... kind="StyleItem"/>
-	# Pattern 2: <BackColor>style:XXX</BackColor>, <TextColor>style:XXX</TextColor>, etc.
-	# Порядок первого упоминания — как в Python-порте (от него зависит порядок в ChildObjects)
+
+
+
+
+
+
 	$styleScanXml = $childItemsXml + $srcCondAppearanceXml
 	$referencedStyles = [ordered]@{}
 	$styleRefs1 = [regex]::Matches($styleScanXml, 'ref="style:(\w+)"[^>]*kind="StyleItem"')
 	foreach ($m in $styleRefs1) { $referencedStyles[$m.Groups[1].Value] = $true }
-	# Закрывающий тег может быть с префиксом: в оформлении значение — <dcscor:value>style:X</dcscor:value>
+
 	$styleRefs2 = [regex]::Matches($styleScanXml, '>style:(\w+)</[\w:]+>')
 	foreach ($m in $styleRefs2) { $referencedStyles[$m.Groups[1].Value] = $true }
 
@@ -1367,36 +1365,36 @@ function Borrow-Form {
 				$script:borrowedFiles += $targetFile
 				Info "  Auto-borrowed: StyleItem.${styleName}"
 			}
-			# Файла нет — встроенный стиль платформы (ImportantColor, AccentColor…): заимствовать
-			# нечего, пропускаем молча. Пользовательский стиль, на который ссылается форма, в
-			# валидном источнике существует всегда — предупреждение было только шумом.
+
+
+
 		}
 	}
-	# Открывающий тег <Form ...> берём из исходной формы — ради её объявлений пространств имён,
-	# но version подставляем СВОЮ: форма обязана нести версию расширения, иначе платформа
-	# отвергает импорт (форма 2.13 внутри расширения 2.17). Раньше тег копировался целиком,
-	# и версия источника молча побеждала.
+
+
+
+
 	$xmlDecl = '<?xml version="1.0" encoding="UTF-8"?>'
 	$formTag = "<Form version=`"${formVersion}`">"
 	if ($srcFormContent -match '(?s)^(<\?xml[^?]*\?>)') { $xmlDecl = $Matches[1] }
 	if ($srcFormContent -match '(<Form[^>]*>)') {
 		$srcTag = $Matches[1]
 		$srcNs = $srcTag -replace '^<Form\s*', '' -replace '\s*/?>$', '' -replace '\s*version="[^"]*"', ''
-		# 2.21 (8.5): пространство палитры. Место строгое — после lf, перед style.
+
 		if ((Get-FormatRank $formVersion) -ge 221 -and $srcNs -notmatch 'xmlns:pal=') {
 			$srcNs = $srcNs -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style='
 		}
 		$formTag = if ($srcNs) { "<Form $srcNs version=`"${formVersion}`">" } else { "<Form version=`"${formVersion}`">" }
 	}
 
-	# Build output Form.xml
+
 	$formXmlSb = New-Object System.Text.StringBuilder
 	$formXmlSb.Append($xmlDecl) | Out-Null
 	$formXmlSb.Append("`r`n") | Out-Null
 	$formXmlSb.Append($formTag) | Out-Null
 	$formXmlSb.Append("`r`n") | Out-Null
 
-	# Part 1: form properties + AutoCommandBar + ChildItems
+
 	foreach ($propXml in $formProps) {
 		$propXml = [regex]::Replace($propXml, $nsStripPattern, '')
 		$formXmlSb.Append("`t$propXml`r`n") | Out-Null
@@ -1409,7 +1407,7 @@ function Borrow-Form {
 		$formXmlSb.Append("`t$childItemsXml") | Out-Null
 		$formXmlSb.Append("`r`n") | Out-Null
 	}
-	# Attributes: основной реквизит (с -BorrowMainAttribute) и условное оформление формы — после него
+
 	$withMainAttr = $BorrowMainAttr -and $mainAttrInfo
 	if ($withMainAttr -or $srcCondAppearanceXml) {
 		$formXmlSb.Append("`t<Attributes>`r`n") | Out-Null
@@ -1421,7 +1419,7 @@ function Borrow-Form {
 	}
 	$formXmlSb.Append("`r`n") | Out-Null
 
-	# BaseForm: same content, indented one more level (многострочный текст не сдвигается)
+
 	$formXmlSb.Append("`t<BaseForm version=`"${formVersion}`">") | Out-Null
 	$formXmlSb.Append("`r`n") | Out-Null
 
@@ -1436,10 +1434,10 @@ function Borrow-Form {
 		$formXmlSb.Append((Get-BaseFormIndented $childItemsXml "`t`t") + "`r`n") | Out-Null
 	}
 
-	# BaseForm Attributes: same as main section
+
 	if ($withMainAttr -or $srcCondAppearanceXml) {
 		$formXmlSb.Append("`t`t<Attributes>`r`n") | Out-Null
-		# В BaseForm та же секция на уровень глубже — сдвиг тот же, что у ChildItems
+
 		if ($withMainAttr) { $formXmlSb.Append((Get-BaseFormIndented $mainAttrInfo.Xml "`t`t`t") + "`r`n") | Out-Null }
 		if ($srcCondAppearanceXml) { $formXmlSb.Append((Get-BaseFormIndented $srcCondAppearanceXml "`t`t`t") + "`r`n") | Out-Null }
 		$formXmlSb.Append("`t`t</Attributes>") | Out-Null
@@ -1451,24 +1449,24 @@ function Borrow-Form {
 	$formXmlSb.Append("`r`n") | Out-Null
 	$formXmlSb.Append("</Form>") | Out-Null
 
-	# Динамический список: оболочка его основной таблицы и тильда у путей полей — в конце запуска
-	# (шаги 14a и 14c), по итоговому составу расширения — реквизиты основной таблицы заимствует
-	# Borrow-MainAttribute уже после формы, а в пакете — и соседние формы.
+
+
+
 	$formXmlText = $formXmlSb.ToString()
 	$pendingDynList = ($withMainAttr -and ($mainAttrInfo.Xml -match ':DynamicList<' -or $mainAttrInfo.Xml -match 'xsi:type="DynamicList"'))
 
-	# Write Form.xml
+
 	$formXmlDir = Join-Path $extFormDir "Ext"
 	if (-not (Test-Path $formXmlDir)) {
 		New-Item -ItemType Directory -Path $formXmlDir -Force | Out-Null
 	}
 	$formXmlFile = Join-Path $formXmlDir "Form.xml"
-	# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-	# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-	# поэтому они идут первыми ветками альтернации и возвращаются как есть.
-	# Здесь источник не XmlWriter, а OuterXml исходного документа — спацовывает так же.
+
+
+
+
 	$formXmlText = [regex]::Replace($formXmlText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-	# Файл создаём мы — канон выгрузки: CRLF в разделителях строк.
+
 	$formXmlText = ($formXmlText -replace "`r`n", "`n") -replace "`n", "`r`n"
 	[System.IO.File]::WriteAllText($formXmlFile, $formXmlText, $enc)
 	if ($pendingDynList) {
@@ -1488,8 +1486,8 @@ function Borrow-Form {
 		$script:droppedLinks = @()
 	}
 
-	# 6. Create empty Module.bsl — but NEVER overwrite an existing one (re-borrow must
-	# not clobber user code added to the form module).
+
+
 	$moduleDir = Join-Path $formXmlDir "Form"
 	if (-not (Test-Path $moduleDir)) {
 		New-Item -ItemType Directory -Path $moduleDir -Force | Out-Null
@@ -1502,10 +1500,10 @@ function Borrow-Form {
 		Info "  Created: $moduleBslFile"
 	}
 
-	# 6b. Встроенные картинки элементов. Form.xml ссылается на них как <xr:Abs>Файл</xr:Abs>, а сам файл
-	# лежит в Ext/Form/Items/<Элемент>/<Файл>; без него платформа отвергает расширение («Файл не найден»).
-	# Конфигуратор копирует их байт в байт. Берём ровно то, на что ссылается скелет (картинки декораций
-	# выброшены выше). Уже лежащий файл не перезаписываем: его могли заменить в расширении.
+
+
+
+
 	$picFiles = @()
 	$srcItemsDir = Join-Path (Join-Path (Split-Path $srcFormXmlPath -Parent) "Form") "Items"
 	$picRels = New-Object System.Collections.Generic.List[string]
@@ -1516,7 +1514,7 @@ function Borrow-Form {
 			$picElName = $picOwner.GetAttribute("name")
 			$picFileName = $absNode.InnerText.Trim()
 			if (-not $picElName -or -not $picFileName) { continue }
-			# Платформа пишет сюда голое имя файла. Иное (путь, «..») — не наша выгрузка: мимо Items не ходим.
+
 			if ($picElName -match '[\\/]' -or $picFileName -match '[\\/]' -or
 				$picElName -match '^\.\.?$' -or $picFileName -match '^\.\.?$') {
 				Warn "  Картинка элемента пропущена — не имя файла: $picElName / $picFileName"
@@ -1547,7 +1545,7 @@ function Borrow-Form {
 		Info "  Copied: $dstPic"
 	}
 
-	# 7. Register form: общая форма — в Configuration.xml, форма объекта — в ChildObjects владельца
+
 	if ($isCommonForm) {
 		if (-not $commonFormRegistered) { Add-ToChildObjects $typeName $objName }
 	} else {
@@ -1557,7 +1555,7 @@ function Borrow-Form {
 	return @($formMetaFile, $formXmlFile, $moduleBslFile) + $picFiles
 }
 
-# --- 10d. Helper: register form in parent object's ChildObjects ---
+
 function Register-FormInObject {
 	param([string]$typeName, [string]$objName, [string]$formName)
 
@@ -1576,7 +1574,7 @@ function Register-FormInObject {
 	$objNs = New-Object System.Xml.XmlNamespaceManager($objDoc.NameTable)
 	$objNs.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
 
-	# Find the type element
+
 	$objEl = $null
 	foreach ($c in $objDoc.DocumentElement.ChildNodes) {
 		if ($c.NodeType -eq 'Element') { $objEl = $c; break }
@@ -1586,17 +1584,17 @@ function Register-FormInObject {
 		return
 	}
 
-	# Find or create ChildObjects
+
 	$childObjs = $objEl.SelectSingleNode("md:ChildObjects", $objNs)
 	if (-not $childObjs) {
-		# Create ChildObjects element
+
 		$childObjs = $objDoc.CreateElement("ChildObjects", "http://v8.1c.ru/8.3/MDClasses")
 		$objEl.AppendChild($objDoc.CreateWhitespace("`r`n`t`t")) | Out-Null
 		$objEl.AppendChild($childObjs) | Out-Null
 		$objEl.AppendChild($objDoc.CreateWhitespace("`r`n`t")) | Out-Null
 	}
 
-	# Check dedup
+
 	foreach ($c in $childObjs.ChildNodes) {
 		if ($c.NodeType -eq 'Element' -and $c.LocalName -eq "Form" -and $c.InnerText -eq $formName) {
 			Warn "Form '$formName' already in ChildObjects of ${typeName}.${objName}"
@@ -1604,13 +1602,13 @@ function Register-FormInObject {
 		}
 	}
 
-	# Expand self-closing if needed
+
 	if (-not $childObjs.HasChildNodes -or $childObjs.IsEmpty) {
 		$closeWs = $objDoc.CreateWhitespace("`r`n`t`t")
 		$childObjs.AppendChild($closeWs) | Out-Null
 	}
 
-	# Add <Form>formName</Form>
+
 	$formEl = $objDoc.CreateElement("Form", "http://v8.1c.ru/8.3/MDClasses")
 	$formEl.InnerText = $formName
 
@@ -1624,9 +1622,9 @@ function Register-FormInObject {
 		$childObjs.AppendChild($formEl) | Out-Null
 	}
 
-	# Save object XML
-	# Стиль исходника снимаем ДО записи: правка чужого файла наследует его BOM/EOL/заголовок
-	# (#44/#46/#47), новый файл получает канон выгрузки. Зеркало _detect_xml_style в py-порту.
+
+
+
 	$style2 = Detect-XmlStyle $objFile
 	$settings2 = New-Object System.Xml.XmlWriterSettings
 	$settings2.Encoding = New-Object System.Text.UTF8Encoding($true)
@@ -1644,7 +1642,7 @@ function Register-FormInObject {
 	Info "  Registered form in: $objFile"
 }
 
-# --- 10e. Helper: check if object is already borrowed in extension ---
+
 function Test-ObjectBorrowed {
 	param([string]$typeName, [string]$objName)
 
@@ -1653,11 +1651,11 @@ function Test-ObjectBorrowed {
 	return (Test-Path $objFile)
 }
 
-# --- 10f. Helper: пометка расширенного свойства (<xr:PropertyState>) ---
-# Свойство появилось в формате 2.19 (8.3.26): на 2.18 и ниже платформа молча выбрасывает элемент
-# при загрузке. С 2.19 Конфигуратор ставит его сам при выгрузке — эмитим, чтобы исходники навыка
-# совпадали с эталоном. Имя свойства = базовое имя файла модуля (Module / ObjectModule / …),
-# у заимствованной формы — Form. Ставит тот, кто создал файл модуля (или форму).
+
+
+
+
+
 function Build-PropertyStateXml {
 	param([string]$propertyName, [string]$indent)
 
@@ -1679,8 +1677,8 @@ function Set-PropertyStateFlag {
 	$text = [System.IO.File]::ReadAllText($objFile, $enc)
 	$nl = if ($text -match "`r`n") { "`r`n" } else { "`n" }
 
-	# ПЕРВЫЙ <InternalInfo> в файле — собственный у объекта: у реквизитов и подобъектов свои,
-	# но они лежат ниже, внутри <ChildObjects>.
+
+
 	$empty = [regex]::Match($text, '([ \t]*)<InternalInfo\s*/>')
 	$open = [regex]::Match($text, '(?s)([ \t]*)<InternalInfo>(.*?)</InternalInfo>')
 
@@ -1693,7 +1691,7 @@ function Set-PropertyStateFlag {
 		if ($open.Groups[2].Value -match "<xr:Property>$([regex]::Escape($propertyName))</xr:Property>") { return }
 		$ind = $open.Groups[1].Value
 		$block = Build-PropertyStateXml $propertyName ($ind + "`t")
-		# Дописываем в КОНЕЦ InternalInfo: у Конфигуратора PropertyState идёт после GeneratedType.
+
 		$closeAt = $open.Index + $open.Length - "</InternalInfo>".Length - $ind.Length
 		$text = $text.Insert($closeAt, "${block}${nl}")
 	} else {
@@ -1703,7 +1701,7 @@ function Set-PropertyStateFlag {
 	[System.IO.File]::WriteAllText($objFile, $text, $enc)
 }
 
-# --- 10g. Helper: пустой модуль заимствованного объекта ---
+
 function New-BorrowedModuleFile {
 	param([string]$typeName, [string]$objName, [string]$moduleKind)
 
@@ -1712,8 +1710,8 @@ function New-BorrowedModuleFile {
 	$moduleDir = Join-Path $objDir "Ext"
 	if (-not (Test-Path $moduleDir)) { New-Item -ItemType Directory -Path $moduleDir -Force | Out-Null }
 
-	# NEVER overwrite an existing one: повторное заимствование не должно затирать дописанный код
-	# (то же правило, что у модуля формы).
+
+
 	$moduleFile = Join-Path $moduleDir "${moduleKind}.bsl"
 	if (Test-Path $moduleFile) {
 		Info "  Preserved existing ${moduleKind}.bsl"
@@ -1723,12 +1721,12 @@ function New-BorrowedModuleFile {
 		Info "  Created: $moduleFile"
 	}
 
-	# Флаг ставим и для уже существовавшего файла: состояние объекта должно отражать факт модуля.
+
 	Set-PropertyStateFlag (Join-Path (Join-Path $extDir $dirName) "${objName}.xml") $moduleKind $script:formatVersion
 	return $moduleFile
 }
 
-# --- 11. Helper: generate InternalInfo XML ---
+
 function Build-InternalInfoXml {
 	param([string]$typeName, [string]$objName, [string]$indent)
 
@@ -1740,7 +1738,7 @@ function Build-InternalInfoXml {
 	$sb = New-Object System.Text.StringBuilder
 	$sb.AppendLine("${indent}<InternalInfo>") | Out-Null
 
-	# ExchangePlan: ThisNode UUID before GeneratedTypes
+
 	if ($typeName -eq "ExchangePlan") {
 		$thisNodeUuid = [guid]::NewGuid().ToString()
 		$sb.AppendLine("${indent}`t<xr:ThisNode>${thisNodeUuid}</xr:ThisNode>") | Out-Null
@@ -1760,15 +1758,15 @@ function Build-InternalInfoXml {
 	return $sb.ToString()
 }
 
-# --- 11b. Collect DataPath references from source Form.xml ---
-# --- 11b1. Основной реквизит исходной формы ---
-# Переносится ЦЕЛИКОМ, а не собирается из констант: имя, тип и состав детей зависят от вида формы.
-# У формы объекта это «Объект»/<Тип>Object + SavedData/UseAlways/Columns, у формы списка —
-# «Список»/DynamicList + Settings, у формы записи регистра — «Запись»/RecordManager + SavedData.
-# Синтез фиксированного набора давал для необъектных форм «Исключение XDTO» при загрузке.
-# Конфигуратор меняет у скопированного реквизита только id (эталоны Issue64UtB, Issue66Example2).
-# Имена реквизитов ИСХОДНОЙ формы → их id. Ссылки параметров выбора адресуют реквизит формы
-# именно по id базовой формы (см. Rewrite-ChoiceParameterLinks).
+
+
+
+
+
+
+
+
+
 function Get-FormAttributeIds {
 	param($formEl)
 
@@ -1783,8 +1781,8 @@ function Get-FormAttributeIds {
 	return $result
 }
 
-# Контекст разрешения путей в связях формы (см. Resolve-LinkDataPath) — всё по ИСХОДНОЙ форме:
-# колонки реквизитов формы, колонки AdditionalColumns, элементы-таблицы и вид основного реквизита.
+
+
 function Get-LinkContext {
 	param($formEl, [string]$mainName, [bool]$mainBorrowed, $borrowedNames, $attrUuids, $formAttrIds)
 
@@ -1811,7 +1809,7 @@ function Get-LinkContext {
 			if ($mainName -and $nm -ceq $mainName) {
 				$typeNode = $a.SelectSingleNode("*[local-name()='Type']/*[local-name()='Type']")
 				if ($typeNode) {
-					# Тип без имени объекта (cfg:ConstantsSet) — тоже вид
+
 					$tm = [regex]::Match($typeNode.InnerText.Trim(), '^(?:\w+:)?(\w+)(?:\.|$)')
 					if ($tm.Success -and $script:mainAttrKinds.ContainsKey($tm.Groups[1].Value)) { $kind = $script:mainAttrKinds[$tm.Groups[1].Value] }
 				}
@@ -1832,12 +1830,12 @@ function Get-LinkContext {
 	}
 }
 
-# Ключ сравнения имён в тексте запроса: язык запросов регистронезависим, Ё и Е — одна буква.
+
 function Get-QueryKey([string]$s) {
 	return $s.ToUpperInvariant().Replace([string][char]0x0401, [string][char]0x0415)
 }
 
-# Виды таблиц языка запросов (рус. и англ.) → вид метаданных. Ключи — через Get-QueryKey.
+
 $script:queryTableKinds = @{}
 foreach ($qk in @(
 	@("Справочник","Catalog"), @("Документ","Document"), @("Перечисление","Enum"),
@@ -1853,7 +1851,7 @@ foreach ($qk in @(
 	$script:queryTableKinds[(Get-QueryKey $qk[1])] = $qk[1]
 }
 
-# Ключевые слова языка запросов, которые могут стоять сразу за таблицей вместо псевдонима.
+
 $script:queryAliasStopWords = @{}
 foreach ($kw in @("ГДЕ","WHERE","ЛЕВОЕ","LEFT","ПРАВОЕ","RIGHT","ПОЛНОЕ","FULL","ВНУТРЕННЕЕ","INNER",
 	"ВНЕШНЕЕ","OUTER","СОЕДИНЕНИЕ","JOIN","ПО","ON","СГРУППИРОВАТЬ","GROUP","УПОРЯДОЧИТЬ","ORDER",
@@ -1863,10 +1861,10 @@ foreach ($kw in @("ГДЕ","WHERE","ЛЕВОЕ","LEFT","ПРАВОЕ","RIGHT","�
 	"ПОДОБНО","LIKE","ЕСТЬ","IS","ИЕРАРХИИ","HIERARCHY","ВОЗР","ASC","УБЫВ","DESC","АВТОУПОРЯДОЧИВАНИЕ",
 	"AUTOORDER","ИЗМЕНЕНИЯ","UPDATE","ВСЕ","ALL")) { $script:queryAliasStopWords[(Get-QueryKey $kw)] = $true }
 
-# Стандартные поля по видам объектов (рус. и англ.) — есть у таблицы без заимствования реквизитов.
-# У каждого вида свои: Номер/Дата — стандартные у документа, а у справочника это обычные реквизиты,
-# которых в оболочке нет. Неизвестный вид — только общие поля. Поля, которые включаются свойством
-# объекта (Родитель, Владелец, Период регистра сведений…), — в $script:queryGatedStd. Ключи — Get-QueryKey.
+
+
+
+
 $script:queryStdByKind = @{}
 $qsCommon = @("Ссылка","Ref","ПометкаУдаления","DeletionMark","Предопределенный","Predefined",
 	"ИмяПредопределенныхДанных","PredefinedDataName","ВерсияДанных","DataVersion","Представление",
@@ -1894,9 +1892,9 @@ foreach ($qsk in $qsByKind.Keys) {
 	foreach ($sf in $qsCommon + $qsByKind[$qsk]) { $set[(Get-QueryKey $sf)] = $true }
 	$script:queryStdByKind[$qsk] = $set
 }
-# Стандартные поля, которые есть, только если это включено свойством объекта: у заимствованного
-# объекта в расширении их нет, пока свойства нет в его копии (замер 8.3.24: Родитель у иерархического
-# справочника на оболочке без <Hierarchical> — «Неверный путь к данным»; Код, Наименование — есть).
+
+
+
 $script:queryGatedStd = @{}
 foreach ($g in @(
 	@("Catalog", "Hierarchical", @("Родитель","Parent","ЭтоГруппа","IsFolder")),
@@ -1913,10 +1911,10 @@ function Test-QueryStdField($info, [string]$fieldKey) {
 	return $script:queryStdCommon.ContainsKey($fieldKey)
 }
 
-# Псевдоним таблицы, ссылка на которую кончается в позиции $pos: «КАК имя» / «AS имя», имя без
-# КАК (если это не ключевое слово); параметры виртуальной таблицы в скобках пропускаются.
-# $null — псевдонима нет, тогда псевдоним — последний сегмент имени таблицы. Иначе — имя и позиция:
-# имя без КАК — тоже определение псевдонима, а не поле.
+
+
+
+
 $script:reTableAlias = New-Object System.Text.RegularExpressions.Regex '\G(?:(КАК|AS)\s+)?([^\W\d]\w*)', ([System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 function Get-QueryTableAlias([string]$q, [int]$pos) {
 	$i = $pos
@@ -1935,10 +1933,10 @@ function Get-QueryTableAlias([string]$q, [int]$pos) {
 	return @{ Name = $m.Groups[2].Value; Index = $m.Groups[2].Index }
 }
 
-# Зарезервированные слова языка запросов — полем быть не могут: стоп-слова псевдонима плюс
-# литералы и модификаторы. Имена типов (СТРОКА, ДАТА…) и периодов (МЕСЯЦ, ГОД…) сюда не входят:
-# это бывают и имена полей. Тип пропускается по позиции — после КАК, как всякое определение
-# псевдонима; период — аргументом после запятой внутри скобок (НАЧАЛОПЕРИОДА(Д.Дата, МЕСЯЦ)).
+
+
+
+
 $script:queryReservedWords = @{}
 foreach ($kw in $script:queryAliasStopWords.Keys) { $script:queryReservedWords[$kw] = $true }
 foreach ($kw in @("КАК","AS","РАЗРЕШЕННЫЕ","ALLOWED","РАЗЛИЧНЫЕ","DISTINCT","ПЕРВЫЕ","TOP","NULL","ИСТИНА",
@@ -1953,11 +1951,11 @@ foreach ($kw in @("СЕКУНДА","SECOND","МИНУТА","MINUTE","ЧАС","HO
 	$script:queryPeriodNames[(Get-QueryKey $kw)] = $true
 }
 $script:reFuncParen = New-Object System.Text.RegularExpressions.Regex '\G\s*\('
-# Слова, после которых в запросе стоит таблица-источник
+
 $script:querySourceKeywords = @{}
 foreach ($kw in @("ИЗ","FROM","СОЕДИНЕНИЕ","JOIN")) { $script:querySourceKeywords[(Get-QueryKey $kw)] = $true }
 
-# Ссылочный тип → вид метаданных: CatalogRef → Catalog и т.п. (у DefinedType и прочих — $null).
+
 function Get-RefKindFromType([string]$typeText) {
 	$t = $typeText.Trim()
 	$ci = $t.IndexOf(':'); if ($ci -ge 0) { $t = $t.Substring($ci + 1) }
@@ -1965,10 +1963,10 @@ function Get-RefKindFromType([string]$typeText) {
 	return $null
 }
 
-# Что объект предоставляет запросу в контексте расширения — по итоговому составу расширения.
-# $null — объекта в расширении нет. Fields: имена заимствованных подобъектов (реквизиты, измерения,
-# ресурсы, ТЧ, признаки учёта…); TSCols: колонки заимствованных ТЧ; EnumValues: значения
-# перечисления; Types: поле → ссылочный тип (одиночный) для разыменования. Ключи — Get-QueryKey.
+
+
+
+
 $script:extTableInfoCache = @{}
 $script:queryFieldKinds = @('Attribute','Dimension','Resource','TabularSection','AddressingAttribute','AccountingFlag','ExtDimensionAccountingFlag','Column','EnumValue')
 function Get-ExtTableInfo([string]$kind, [string]$nameKey) {
@@ -1978,7 +1976,7 @@ function Get-ExtTableInfo([string]$kind, [string]$nameKey) {
 	$dir = $childTypeDirMap[$kind]
 	$actual = $null
 	if ($dir) {
-		# Имя — каноническое, из состава расширения: в запросе регистр и Ё/Е произвольны
+
 		foreach ($c in $script:childObjsEl.ChildNodes) {
 			if ($c.NodeType -ne 'Element' -or $c.LocalName -ne $kind) { continue }
 			if ((Get-QueryKey $c.InnerText.Trim()) -ceq $nameKey) { $actual = $c.InnerText.Trim(); break }
@@ -2004,7 +2002,7 @@ function Get-ExtTableInfo([string]$kind, [string]$nameKey) {
 					$info.Gates['Recorder'] = [bool]($wv -and $wv.InnerText.Trim() -ceq 'RecorderSubordinate')
 				}
 				foreach ($sub in $el.SelectNodes("*[local-name()='ChildObjects']/*")) {
-					# Поля таблицы — только данные: команды, формы, макеты и т.п. полями не бывают
+
 					if ($script:queryFieldKinds -notcontains $sub.LocalName) { continue }
 					$nm = $sub.SelectSingleNode("*[local-name()='Properties']/*[local-name()='Name']")
 					if (-not $nm) { continue }
@@ -2031,17 +2029,17 @@ function Get-ExtTableInfo([string]$kind, [string]$nameKey) {
 	return $info
 }
 
-# Что в ручном запросе динамического списка не разрешится в контексте расширения — список причин;
-# пустой — запрос разрешим, тильда не нужна. Проверяется по ИТОГОВОМУ составу расширения, а не по
-# прогнозу заимствования: каждая таблица запроса (её объект) должна быть в расширении, её ТЧ,
-# значения перечисления — тоже; каждое поле — заимствованным подобъектом или стандартным полем,
-# разыменование — по одиночному ссылочному типу до объекта, который тоже есть в расширении.
-# Предопределённые, виртуальные таблицы, «*», обращения через скобку и неизвестные слова — не
-# разрешаются. Правило консервативное: лишняя тильда — лишь шум, пропущенная — отказ загрузки.
-# Сверено с платформой 8.3.24 (оракул — загрузка без тильды).
+
+
+
+
+
+
+
+
 function Get-DynListQueryUnresolved([string]$queryText) {
 	$reasons = New-Object System.Collections.Generic.List[string]
-	# Строковые литералы и комментарии — не код запроса; пробелы вокруг точки — часть пути
+
 	$q = [regex]::Replace($queryText, '"(?:[^"]|"")*"|//[^\r\n]*', ' ')
 	$q = [regex]::Replace($q, '(?<=[\w)])\s*\.\s*(?=[^\W\d]|\*)', '.')
 	$emptyRefKeys = @((Get-QueryKey "ПустаяСсылка"), (Get-QueryKey "EmptyRef"))
@@ -2049,16 +2047,16 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 	$sameObjStd = @((Get-QueryKey "Ссылка"), (Get-QueryKey "Ref"), (Get-QueryKey "Родитель"), (Get-QueryKey "Parent"))
 	$refKeys = @((Get-QueryKey "Ссылка"), (Get-QueryKey "Ref"))
 
-	# «*» (кроме КОЛИЧЕСТВО(*)) и обращение через скобку — состав полей не виден
+
 	if ([regex]::IsMatch($q, '(?i)\.\*|(?:(?<![\w.])(?:ВЫБРАТЬ|SELECT|РАЗЛИЧНЫЕ|DISTINCT|РАЗРЕШЕННЫЕ|ALLOWED)|,|\{|(?<![\w.])(?:ПЕРВЫЕ|TOP)\s+\d+)\s*\*')) { $reasons.Add("*") }
-	# Области запроса не разбираются: части ОБЪЕДИНИТЬ и вложенные запросы — со своими таблицами
+
 	if ([regex]::IsMatch($q, '(?i)(?<![\w.])(?:ОБЪЕДИНИТЬ|UNION)(?![\w.])')) { $reasons.Add("ОБЪЕДИНИТЬ") }
 	if ([regex]::Matches($q, '(?i)(?<![\w.])(?:ВЫБРАТЬ|SELECT)(?![\w.])').Count -gt 1) { $reasons.Add("вложенный запрос") }
 	if ([regex]::IsMatch($q, '\)\.[^\W\d]')) { $reasons.Add(").Поле") }
 
 	$pathMatches = @([regex]::Matches($q, '(?<![\w.&])[^\W\d]\w*(?:\.[^\W\d]\w*)+'))
 	$aliasPos = New-Object 'System.Collections.Generic.HashSet[int]'
-	# Таблицы и их псевдонимы: псевдоним → @{ Info; TS ('' — сам объект) }
+
 	$aliasMap = @{}
 	foreach ($pm in $pathMatches) {
 		$segs = $pm.Value.Split('.')
@@ -2074,9 +2072,9 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 			if ($segs.Count -eq 3 -and $info.TSCols.ContainsKey($k2)) { $tsKey = $k2 }
 			else { $reasons.Add($pm.Value); continue }
 		}
-		# Псевдоним — только у таблицы-источника (после ИЗ/СОЕДИНЕНИЕ или запятой в их списке). У
-		# ссылок в ЗНАЧЕНИЕ(), ТИП(), ВЫРАЗИТЬ(... КАК …), ССЫЛКА … псевдонима нет: фантомный псевдоним
-		# закрыл бы от проверки одноимённое поле.
+
+
+
 		$bi = $pm.Index - 1
 		while ($bi -ge 0 -and [char]::IsWhiteSpace($q[$bi])) { $bi-- }
 		$isSource = $false
@@ -2093,7 +2091,7 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 		$aliasMap[(Get-QueryKey $alias)] = @{ Info = $info; TS = $tsKey }
 	}
 
-	# Поле Источник.Поле[.Подполе…]: каждое звено — заимствованный подобъект или стандартное поле
+
 	foreach ($pm in $pathMatches) {
 		$segs = $pm.Value.Split('.')
 		$k0 = Get-QueryKey $segs[0]
@@ -2105,7 +2103,7 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 			$fk = Get-QueryKey $segs[$i]
 			$last = ($i -eq $segs.Count - 1)
 			if ($curTS) {
-				# Поле строки ТЧ: колонка (без разыменования) или Ссылка/НомерСтроки
+
 				if ($last -and ($curInfo.TSCols[$curTS].ContainsKey($fk) -or $tsStdKeys -ccontains $fk)) { break }
 				if (-not $last -and $refKeys -ccontains $fk) { $curTS = ''; continue }
 				$ok = $false; break
@@ -2114,7 +2112,7 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 				if (-not ($curInfo.Fields.ContainsKey($fk) -or (Test-QueryStdField $curInfo $fk))) { $ok = $false }
 				break
 			}
-			# Разыменование: Ссылка/Родитель — тот же объект; реквизит — по его ссылочному типу
+
 			if ($sameObjStd -ccontains $fk -and (Test-QueryStdField $curInfo $fk)) { continue }
 			if ($curInfo.Types.ContainsKey($fk)) {
 				$t = $curInfo.Types[$fk]
@@ -2127,9 +2125,9 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 		if (-not $ok) { $reasons.Add($pm.Value) }
 	}
 
-	# Слова без точки. Пропускаются: определение псевдонима (после КАК/AS — в т.ч. имя типа в
-	# ВЫРАЗИТЬ), имя функции (перед «(»), зарезервированное слово, период аргументом после запятой
-	# внутри скобок. Остальное — поле одной из таблиц запроса: Месяц, Документ, Сумма — и имена полей.
+
+
+
 	$aliasDefs = New-Object 'System.Collections.Generic.HashSet[int]'
 	foreach ($m in [regex]::Matches($q, '(?i)(?<![\w.])(?:КАК|AS)\s+([^\W\d]\w*)')) { [void]$aliasDefs.Add($m.Groups[1].Index) }
 	$commaArgs = New-Object 'System.Collections.Generic.HashSet[int]'
@@ -2155,7 +2153,7 @@ function Get-DynListQueryUnresolved([string]$queryText) {
 		if (-not $found) { $reasons.Add($wm.Value) }
 	}
 
-	# Дедуп с учётом регистра — как в py-порте (хеш-таблица PowerShell регистронезависима)
+
 	$seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
 	return @($reasons | Where-Object { $seen.Add($_) })
 }
@@ -2166,7 +2164,7 @@ function Get-MainAttributeInfo {
 	$mainAttr = $formEl.SelectSingleNode("*[local-name()='Attributes']/*[local-name()='Attribute'][*[local-name()='MainAttribute']='true']")
 	if (-not $mainAttr) { return $null }
 	$xml = [regex]::Replace($mainAttr.OuterXml, $nsStripPattern, '')
-	# id заменяется только в открывающем теге самого реквизита — у вложенных элементов свои
+
 	$xml = [regex]::Replace($xml, '^(<Attribute\s[^>]*?)id="[^"]*"', "`${1}id=`"$script:mainAttrId`"")
 	return @{ Name = $mainAttr.GetAttribute("name"); Xml = $xml }
 }
@@ -2174,9 +2172,9 @@ function Get-MainAttributeInfo {
 function Collect-FormDataPaths {
 	param([string]$formXmlPath, [string]$mainAttrName)
 
-	# Корень путей — имя основного реквизита формы: «Объект» у формы объекта, «Список» у формы
-	# списка, «Запись» у формы записи регистра. Зашитый «Объект» не находил ничего у необъектных
-	# форм, и в оболочку не заимствовалось ни одного дочернего объекта.
+
+
+
 	$root = [regex]::Escape($mainAttrName)
 
 	$enc = New-Object System.Text.UTF8Encoding($true)
@@ -2185,8 +2183,8 @@ function Collect-FormDataPaths {
 	$firstLevel = @{}
 	$deepPaths = @()
 
-	# Scan every data-binding tag (DataPath/TitleDataPath/FooterDataPath/HeaderDataPath/MultipleValue*)
-	# for Объект.* references — picture-path tags carry picture indices, not data attributes.
+
+
 	foreach ($tag in $script:formBindingDataTags) {
 		$bms = [regex]::Matches($content, "<$tag>[^<]*\b$root\.(\w+(?:\.\w+)*)</$tag>")
 		foreach ($m in $bms) {
@@ -2204,8 +2202,8 @@ function Collect-FormDataPaths {
 		}
 	}
 
-	# Also scan <Field>Объект.X</Field> — object attributes referenced by filter/conditional-appearance
-	# fields (and dynamic lists), not via a *DataPath binding (e.g. УдалитьЮрФизЛицо). Designer borrows these too.
+
+
 	$fieldMatches = [regex]::Matches($content, "<Field>[^<]*\b$root\.(\w+(?:\.\w+)*)</Field>")
 	foreach ($m in $fieldMatches) {
 		$path = $m.Groups[1].Value
@@ -2220,9 +2218,9 @@ function Collect-FormDataPaths {
 		}
 	}
 
-	# Also scan <AdditionalColumns table="Объект.X"> — доп. колонки табличной части, объявленные в
-	# самой форме (напр. Объект.Товары.Артикул). Такая ТЧ может больше нигде на форме не встречаться,
-	# и без её заимствования платформа отвергает форму: «Неверный путь к данным».
+
+
+
 	$acMatches = [regex]::Matches($content, "<AdditionalColumns table=`"$root\.(\w+)`"")
 	foreach ($m in $acMatches) {
 		$seg0 = $m.Groups[1].Value
@@ -2230,12 +2228,12 @@ function Collect-FormDataPaths {
 		$firstLevel[$seg0] = $true
 	}
 
-	# Текст запроса динамического списка — такое же место ссылки на реквизиты объекта, как DataPath.
-	# Конфигуратор заимствует всё, что упомянуто в запросе: на эталоне Issue66Example2 это 21 из 27
-	# дочерних объектов, совпадение с ним точное в обе стороны. У списка без ручного запроса
-	# (<QueryText> нет) заимствуется только видимое на форме — эталон Issue66Example3.
-	# Разбирать язык запросов не нужно: имена-кандидаты отфильтрует Resolve-SourceAttributes по
-	# реальному составу объекта, поэтому лишние слова из запроса безвредны.
+
+
+
+
+
+
 	foreach ($qm in [regex]::Matches($content, '(?s)<QueryText>(.*?)</QueryText>')) {
 		foreach ($w in [regex]::Matches($qm.Groups[1].Value, '[\w]+')) {
 			$word = $w.Value
@@ -2244,7 +2242,7 @@ function Collect-FormDataPaths {
 		}
 	}
 
-	# Deduplicate deep paths
+
 	$seen = @{}
 	$uniqueDeep = @()
 	foreach ($dp in $deepPaths) {
@@ -2258,12 +2256,12 @@ function Collect-FormDataPaths {
 	return @{ FirstLevel = $firstLevel; DeepPaths = $uniqueDeep }
 }
 
-# --- 11c. Resolve source attributes and tabular sections ---
+
 function Resolve-SourceAttributes {
 	param([string]$typeName, [string]$objName, $firstLevelNames)
-	# $firstLevelNames: hashtable of names, or $null for "all"
-	# Имена сверяются ключом запроса (регистр, Ё/Е): слова приходят и из текста запроса списка,
-	# а правило тильды (Get-DynListQueryUnresolved) считает их найденными по тому же ключу.
+
+
+
 	$flKeys = $null
 	if ($null -ne $firstLevelNames) {
 		$flKeys = @{}
@@ -2301,10 +2299,10 @@ function Resolve-SourceAttributes {
 	foreach ($child in $childObjs.ChildNodes) {
 		if ($child.NodeType -ne 'Element') { continue }
 
-		# Реквизит объекта, измерение и ресурс регистра — один и тот же вид дочернего объекта с
-		# точки зрения заимствования, различается только имя элемента. Конфигуратор переносит их
-		# своим видом (эталон Issue66Example2: у регистра <Dimension> x3 и <Resource>), поэтому вид
-		# запоминается и выпускается как есть — иначе измерение уехало бы в файл как <Attribute>.
+
+
+
+
 		if ($script:childObjectKinds -ccontains $child.LocalName) {
 			$nameNode = $child.SelectSingleNode("md:Properties/md:Name", $srcNs)
 			if (-not $nameNode) { continue }
@@ -2314,7 +2312,7 @@ function Resolve-SourceAttributes {
 			$uuid = $child.GetAttribute("uuid")
 			$typeNode = $child.SelectSingleNode("md:Properties/md:Type", $srcNs)
 			$typeXml = if ($typeNode) { $typeNode.OuterXml } else { "" }
-			# Strip namespace declarations from Type
+
 			$typeXml = [regex]::Replace($typeXml, '\s+xmlns(?::\w+)?="[^"]*"', '')
 
 			$attrs += @{ Name = $attrName; Uuid = $uuid; TypeXml = $typeXml; Kind = $child.LocalName }
@@ -2327,7 +2325,7 @@ function Resolve-SourceAttributes {
 
 			$tsUuid = $child.GetAttribute("uuid")
 
-			# Extract GeneratedTypes from InternalInfo
+
 			$tsGenTypes = @()
 			$iiNode = $child.SelectSingleNode("md:InternalInfo", $srcNs)
 			if ($iiNode) {
@@ -2342,7 +2340,7 @@ function Resolve-SourceAttributes {
 				}
 			}
 
-			# Extract ALL child attributes of TabularSection
+
 			$tsAttrs = @()
 			$tsChildObjs = $child.SelectSingleNode("md:ChildObjects", $srcNs)
 			if ($tsChildObjs) {
@@ -2362,19 +2360,19 @@ function Resolve-SourceAttributes {
 		}
 	}
 
-	# Extract extra Properties for main object enrichment (Hierarchical, CodeLength, etc.)
-	# Ordered so PS emits the same property order as the Python port (dict preserves insertion order).
+
+
 	$extraProps = [ordered]@{}
 	$propsNode = $srcEl.SelectSingleNode("md:Properties", $srcNs)
 	if ($propsNode) {
-		# NumberPeriodicity сюда НЕ входит: платформа считает его модификацией настроек нумерации и
-		# тогда требует объявить ещё и <Numerator/>, иначе /UpdateDBCfg падает — «отключать
-		# контролируемость свойства "Нумератор" недопустимо». Конфигуратор его не переносит
-		# (эталон заимствования документа: NumberType/NumberLength/NumberAllowedLength и всё).
-		# Загрузку это не ломает, ошибка вылезает только на обновлении конфигурации БД.
-		# FoldersOnTop сюда НЕ входит: платформа его у заимствованной оболочки не хранит — при
-		# загрузке молча выбрасывает (проверено раундтрипом: записали, выгрузили обратно, свойства
-		# нет). Конфигуратор его тоже не переносит. Остальные из списка сохраняются.
+
+
+
+
+
+
+
+
 		$propsToExtract = @("Hierarchical","CodeLength","DescriptionLength","CodeType","CodeAllowedLength",
 			"NumberType","NumberLength","NumberAllowedLength")
 		foreach ($pName in $propsToExtract) {
@@ -2386,7 +2384,7 @@ function Resolve-SourceAttributes {
 	return @{ Attributes = $attrs; TabularSections = $tabSections; ExtraProps = $extraProps }
 }
 
-# --- 11d. Build adopted attribute XML ---
+
 function Build-AdoptedAttributeXml {
 	param([string]$name, [string]$sourceUuid, [string]$typeXml, [string]$indent, [string]$kind = "Attribute")
 
@@ -2405,7 +2403,7 @@ function Build-AdoptedAttributeXml {
 	return $sb.ToString()
 }
 
-# --- 11e. Build adopted tabular section XML ---
+
 function Build-AdoptedTabularSectionXml {
 	param([string]$tsName, [string]$sourceUuid, $generatedTypes, $childAttrs, [string]$indent)
 
@@ -2413,7 +2411,7 @@ function Build-AdoptedTabularSectionXml {
 	$sb = New-Object System.Text.StringBuilder
 	$sb.AppendLine("${indent}<TabularSection uuid=`"${newUuid}`">") | Out-Null
 
-	# InternalInfo with GeneratedTypes (new UUIDs, referencing source names)
+
 	if ($generatedTypes -and $generatedTypes.Count -gt 0) {
 		$sb.AppendLine("${indent}`t<InternalInfo>") | Out-Null
 		foreach ($gt in $generatedTypes) {
@@ -2436,7 +2434,7 @@ function Build-AdoptedTabularSectionXml {
 	$sb.AppendLine("${indent}`t`t<ExtendedConfigurationObject>${sourceUuid}</ExtendedConfigurationObject>") | Out-Null
 	$sb.AppendLine("${indent}`t</Properties>") | Out-Null
 
-	# ChildObjects with all attributes
+
 	if ($childAttrs -and $childAttrs.Count -gt 0) {
 		$sb.AppendLine("${indent}`t<ChildObjects>") | Out-Null
 		foreach ($ca in $childAttrs) {
@@ -2452,24 +2450,24 @@ function Build-AdoptedTabularSectionXml {
 	return $sb.ToString()
 }
 
-# --- 11f. Collect reference types from attribute Type XML strings ---
+
 function Collect-ReferenceTypes {
 	param([string[]]$typeXmls)
 
-	# Порядок первого упоминания: от него зависит порядок заимствования в ChildObjects
+
 	$result = [ordered]@{}
 	foreach ($typeXml in $typeXmls) {
-		# cfg:CatalogRef.XXX, cfg:EnumRef.XXX, cfg:DocumentRef.XXX, etc.
+
 		$refMatches = [regex]::Matches($typeXml, 'cfg:(\w+)Ref\.(\w+)')
 		foreach ($m in $refMatches) {
-			$refPrefix = $m.Groups[1].Value  # e.g. "Catalog", "Enum", "Document"
+			$refPrefix = $m.Groups[1].Value
 			$objName = $m.Groups[2].Value
 			$key = "${refPrefix}.${objName}"
 			if (-not $result.Contains($key)) {
 				$result[$key] = @{ TypeName = $refPrefix; ObjName = $objName }
 			}
 		}
-		# cfg:DefinedType.XXX (via v8:TypeSet or v8:Type)
+
 		$dtMatches = [regex]::Matches($typeXml, 'cfg:DefinedType\.(\w+)')
 		foreach ($m in $dtMatches) {
 			$dtName = $m.Groups[1].Value
@@ -2482,7 +2480,7 @@ function Collect-ReferenceTypes {
 	return @($result.Values)
 }
 
-# --- 11g. Merge adopted attributes into existing extension object XML ---
+
 function Merge-AttributesIntoObject {
 	param([string]$typeName, [string]$objName, $attrsToAdd)
 
@@ -2514,7 +2512,7 @@ function Merge-AttributesIntoObject {
 		$objEl.AppendChild($objDoc.CreateWhitespace("`r`n`t")) | Out-Null
 	}
 
-	# Collect existing attribute names for dedup
+
 	$existingNames = @{}
 	foreach ($c in $childObjs.ChildNodes) {
 		if ($c.NodeType -ne 'Element' -or $c.LocalName -ne 'Attribute') { continue }
@@ -2529,7 +2527,7 @@ function Merge-AttributesIntoObject {
 	}
 
 	if ($added -gt 0) {
-		# Build all adopted attributes as text and do string-level insertion
+
 		$allAttrXml = ""
 		foreach ($attr in $attrsToAdd) {
 			if ($existingNames.ContainsKey($attr.Name)) { continue }
@@ -2537,9 +2535,9 @@ function Merge-AttributesIntoObject {
 			$allAttrXml += "`r`n" + (Build-AdoptedAttributeXml $attr.Name $attr.Uuid $attr.TypeXml "`t`t`t" $kind)
 		}
 
-		# Save via text manipulation to avoid namespace issues with InnerXml
-		# Стиль исходника снимаем ДО записи: правка чужого файла наследует его BOM/EOL/заголовок
-		# (#44/#46/#47), новый файл получает канон выгрузки. Зеркало _detect_xml_style в py-порту.
+
+
+
 		$style3 = Detect-XmlStyle $objFile
 		$settings3 = New-Object System.Xml.XmlWriterSettings
 		$settings3.Encoding = New-Object System.Text.UTF8Encoding($true)
@@ -2551,9 +2549,9 @@ function Merge-AttributesIntoObject {
 		$writer3.Flush(); $writer3.Close()
 		$text3 = [System.Text.Encoding]::UTF8.GetString($memStream3.ToArray())
 		$memStream3.Close()
-		# Самозакрытый элемент раскрывается текстом, а не пробельным узлом в DOM: тот давал
-		# лишнюю строку с табуляцией перед первым <Attribute> (у Конфигуратора пустых строк нет).
-		# Стоит ДО Finalize-XmlText, чтобы схлопывание пустых тегов накрыло и вставленные реквизиты.
+
+
+
 		$text3 = Insert-IntoOwnChildObjects $text3 $allAttrXml
 		$text3 = Finalize-XmlText $text3 $style3
 		$writeBom3 = ($null -eq $style3) -or $style3.bom
@@ -2562,9 +2560,9 @@ function Merge-AttributesIntoObject {
 	}
 }
 
-# --- 11h. Borrow-MainAttribute orchestrator ---
-# Ссылочные типы → объекты-оболочки в расширении (кто уже заимствован — пропускается)
-# Объект-оболочка в расширении: кто уже заимствован — пропускается, без источника — предупреждение.
+
+
+
 function Borrow-ObjectShell([string]$typeName, [string]$objName) {
 	if (-not $childTypeDirMap.ContainsKey($typeName)) {
 		Warn "  Unknown object type: ${typeName}.${objName}"
@@ -2603,10 +2601,10 @@ function Borrow-ReferenceTypeShells {
 	}
 }
 
-# Владелец общей формы — из ТИПА её основного реквизита (эталон УТ CommonMain):
-# <Вид>Object.Имя / <Вид>RecordManager.Имя → объект; DynamicList → объект из <MainTable>;
-# ConstantsSet → константы по путям формы. Примитив, тип без имени (ReportObject — любой отчёт),
-# список без MainTable → владельца нет: в расширение идёт только сам реквизит формы.
+
+
+
+
 $script:commonFormOwnerKinds = [ordered]@{
 	'CatalogObject'='Catalog'; 'DocumentObject'='Document'; 'DataProcessorObject'='DataProcessor'; 'ReportObject'='Report'
 	'ChartOfCharacteristicTypesObject'='ChartOfCharacteristicTypes'; 'ChartOfAccountsObject'='ChartOfAccounts'
@@ -2639,9 +2637,9 @@ function Resolve-CommonFormOwner {
 	return $null
 }
 
-# Набор констант как основной реквизит общей формы: заимствуются константы, пути на которые есть
-# в форме (<Реквизит>.<Константа>), — с типом как в источнике; их ссылочные типы — оболочками
-# (эталон УТ CommonMain: НастройкаПереводаТекста → две константы + перечисление из типа).
+
+
+
 function Borrow-FormConstants {
 	param([string]$srcFormXmlPath, [string]$mainName)
 
@@ -2653,13 +2651,13 @@ function Borrow-FormConstants {
 		$cSrcFile = Join-Path (Join-Path $cfgDir "Constants") "${cName}.xml"
 		if (-not (Test-Path $cSrcFile)) { continue }
 		$cDoc = New-Object System.Xml.XmlDocument
-		# С пробелами: вложенные отступы типа в источнике — ровно та же глубина, что в расширении
+
 		$cDoc.PreserveWhitespace = $true
 		$cDoc.Load($cSrcFile)
 		$cTypeNode = $cDoc.SelectSingleNode("//*[local-name()='Constant']/*[local-name()='Properties']/*[local-name()='Type']")
 		$cTypeXml = if ($cTypeNode) { ([regex]::Replace($cTypeNode.OuterXml, '\s+xmlns(?::\w+)?="[^"]*"', '') -replace "`r?`n", "`r`n") } else { "" }
 		if ($cTypeXml) { $typeXmls += $cTypeXml }
-		# Тип — последним свойством, после ExtendedConfigurationObject (как у Конфигуратора)
+
 		$addType = {
 			param([string]$xml)
 			([regex]'(?<ind>[ \t]*)<ExtendedConfigurationObject>[^<]*</ExtendedConfigurationObject>').Replace($xml, {
@@ -2667,8 +2665,8 @@ function Borrow-FormConstants {
 			}, 1)
 		}
 		if (Test-ObjectBorrowed "Constant" $cName) {
-			# Заимствованная раньше оболочкой (-Object Constant.X) — без типа: дописываем, как при
-			# слиянии реквизитов в уже заимствованный объект
+
+
 			$extCFile = Join-Path (Join-Path $extDir "Constants") "${cName}.xml"
 			$extCText = [System.IO.File]::ReadAllText($extCFile, $encBom)
 			if ($cTypeXml -and $extCText -cnotmatch '<Type>') {
@@ -2698,12 +2696,12 @@ function Borrow-MainAttribute {
 
 	$dirName = $childTypeDirMap[$typeName]
 	Info "Borrowing main attribute for ${typeName}.${objName} (mode: $mode)..."
-	# Путь к исходной форме: у общей формы его передают явно (владелец выведен из типа реквизита)
+
 	if (-not $srcFormXmlPath) {
 		$srcFormXmlPath = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $cfgDir $dirName) $objName) "Forms") $formName) "Ext/Form.xml"
 	}
 
-	# Step 1: Collect DataPaths (Form mode) or take all (All mode)
+
 	$firstLevelNames = $null
 	$deepPaths = @()
 	if ($mode -eq "Form") {
@@ -2711,7 +2709,7 @@ function Borrow-MainAttribute {
 			Write-Error "Source Form.xml not found: $srcFormXmlPath"
 			exit 1
 		}
-		# Имя основного реквизита исходной формы — корень путей, которые надо собрать
+
 		$dpDoc = New-Object System.Xml.XmlDocument
 		$dpDoc.PreserveWhitespace = $true
 		$dpDoc.Load($srcFormXmlPath)
@@ -2728,29 +2726,29 @@ function Borrow-MainAttribute {
 		Info "  Mode All: borrowing all attributes and tabular sections"
 	}
 
-	# Step 2: Resolve source attributes
+
 	$resolved = Resolve-SourceAttributes $typeName $objName $firstLevelNames
 	$srcAttrs = $resolved.Attributes
 	$srcTS = $resolved.TabularSections
 	$extraProps = $resolved.ExtraProps
 	Info "  Resolved: $($srcAttrs.Count) attributes, $($srcTS.Count) tabular section(s)"
 
-	# Identify which FirstLevel names are TabularSections (for deep path filtering)
+
 	$tsNames = @{}
 	foreach ($ts in $srcTS) { $tsNames[$ts.Name] = $true }
 
-	# Step 3: Build the adopted content and insert into main object XML
+
 	$objFile = Join-Path (Join-Path $extDir $dirName) "${objName}.xml"
 
-	# Read existing object XML (needed for dedup + enrichment)
+
 	$objContent = [System.IO.File]::ReadAllText($objFile, (New-Object System.Text.UTF8Encoding($true)))
 
-	# Dedup: skip attributes/TS already present in object's ChildObjects (idempotent re-borrow)
+
 	$existingChildNames = Get-OwnChildObjectNames $objFile
 	$insertAttrs = @($srcAttrs | Where-Object { -not $existingChildNames.ContainsKey($_.Name) })
 	$insertTS = @($srcTS | Where-Object { -not $existingChildNames.ContainsKey($_.Name) })
 
-	# Generate full object XML with attributes and TS
+
 	$contentSb = New-Object System.Text.StringBuilder
 	foreach ($attr in $insertAttrs) {
 		$attrKind = if ($attr.Kind) { $attr.Kind } else { "Attribute" }
@@ -2763,9 +2761,9 @@ function Borrow-MainAttribute {
 	}
 	$adoptedContent = $contentSb.ToString().TrimEnd()
 
-	# Inject extra properties into the object's OWN Properties only — idempotent and anchored to the
-	# first ExtendedConfigurationObject (the object's). On re-borrow, adopted attributes each have their
-	# own ExtendedConfigurationObject; a global replace would push object props inside every <Attribute>.
+
+
+
 	if ($extraProps.Count -gt 0) {
 		$objPropsBlock = ""
 		if ($objContent -match '(?s)<Properties>(.*?)</Properties>') { $objPropsBlock = $Matches[1] }
@@ -2779,7 +2777,7 @@ function Borrow-MainAttribute {
 		}
 	}
 
-	# Добавить заимствованное содержимое в ChildObjects объекта (там уже может лежать <Form>)
+
 	if ($adoptedContent) {
 		$objContent = Insert-IntoOwnChildObjects $objContent "`r`n${adoptedContent}"
 	}
@@ -2788,16 +2786,16 @@ function Borrow-MainAttribute {
 	[System.IO.File]::WriteAllText($objFile, $objContent, $encBom)
 	Info "  Enriched object: $objFile"
 
-	# Step 4: Collect all reference types and borrow as shells
+
 	$allTypeXmls = @()
 	foreach ($a in $srcAttrs) { $allTypeXmls += $a.TypeXml }
 	foreach ($ts in $srcTS) {
 		foreach ($tsa in $ts.Attributes) { $allTypeXmls += $tsa.TypeXml }
 	}
-	# Типы из <Columns> основного реквизита формы: колонку мы переносим (Borrow-Form), значит и её
-	# тип должен быть заимствован — иначе колонка ссылается на DefinedType/справочник, которого в
-	# расширении нет. Конфигуратор поступает так же (эталон: DefinedTypes/Артикул при заимствовании
-	# формы заказа поставщику).
+
+
+
+
 	$srcFormForCols = $srcFormXmlPath
 	if (Test-Path $srcFormForCols) {
 		$colsDoc = New-Object System.Xml.XmlDocument
@@ -2811,9 +2809,9 @@ function Borrow-MainAttribute {
 
 	Borrow-ReferenceTypeShells $allTypeXmls
 
-	# Step 5: Handle deep paths (Form mode only)
+
 	if ($mode -eq "Form" -and $deepPaths.Count -gt 0) {
-		# Top-level ref deep paths: Объект.<Ref>.<Sub> — borrow the ref attribute's catalog with the sub-attribute
+
 		$deepByAttr = @{}
 		foreach ($dp in $deepPaths) {
 			if ($tsNames.ContainsKey($dp.ObjectAttr)) { continue }
@@ -2831,7 +2829,7 @@ function Borrow-MainAttribute {
 			}
 		}
 
-		# Tabular-section deep paths: Объект.<ТЧ>.<Колонка>.<Sub> — borrow the column's catalog with the sub-attribute
+
 		$tsDeepByCol = @{}
 		foreach ($dp in $deepPaths) {
 			if (-not $tsNames.ContainsKey($dp.ObjectAttr)) { continue }
@@ -2860,16 +2858,16 @@ function Borrow-MainAttribute {
 	Info "  Main attribute borrowing complete"
 }
 
-# --- 11i. Helper: borrow a deep-path target catalog together with the referenced sub-attributes ---
-# Used for both Объект.<Ref>.<Sub> (top-level ref attr) and Объект.<ТЧ>.<Колонка>.<Sub> (tabular-section
-# column ref). Mirrors Designer: the referenced catalog is adopted WITH the sub-attributes the form shows,
-# otherwise the platform rejects the deep DataPath ("Неверный путь к данным").
+
+
+
+
 function Borrow-DeepTargetAttrs {
 	param([string]$targetTypeName, [string]$targetObjName, $subAttrNames)
 
 	$encBomLocal = New-Object System.Text.UTF8Encoding($true)
 
-	# Ensure target is borrowed (shell)
+
 	if (-not (Test-ObjectBorrowed $targetTypeName $targetObjName)) {
 		$tSrc = Read-SourceObject $targetTypeName $targetObjName
 		$tBorrowedXml = Build-BorrowedObjectXml $targetTypeName $targetObjName $tSrc.Uuid $tSrc.Properties
@@ -2882,14 +2880,14 @@ function Borrow-DeepTargetAttrs {
 		Info "  Auto-borrowed for deep path: ${targetTypeName}.${targetObjName}"
 	}
 
-	# Resolve sub-attributes in target catalog and merge them in
+
 	$subNames = @{}
 	foreach ($sn in $subAttrNames) { $subNames[$sn] = $true }
 	$subResolved = Resolve-SourceAttributes $targetTypeName $targetObjName $subNames
 	if ($subResolved.Attributes.Count -gt 0) {
 		Merge-AttributesIntoObject $targetTypeName $targetObjName $subResolved.Attributes
 
-		# Borrow ref types referenced by the sub-attributes
+
 		$subTypeXmls = @()
 		foreach ($sa in $subResolved.Attributes) { $subTypeXmls += $sa.TypeXml }
 		$subRefTypes = Collect-ReferenceTypes $subTypeXmls
@@ -2911,7 +2909,7 @@ function Borrow-DeepTargetAttrs {
 	}
 }
 
-# --- 12. Helper: build borrowed object XML ---
+
 function Build-BorrowedObjectXml {
 	param(
 		[string]$typeName,
@@ -2928,17 +2926,17 @@ function Build-BorrowedObjectXml {
 	$sb.AppendLine("<MetaDataObject $($script:xmlnsDecl) version=`"$($script:formatVersion)`">") | Out-Null
 	$sb.AppendLine("`t<${typeName} uuid=`"${newUuid}`">") | Out-Null
 
-	# InternalInfo
+
 	$sb.AppendLine($internalInfoXml) | Out-Null
 
-	# Properties
+
 	$sb.AppendLine("`t`t<Properties>") | Out-Null
 	$sb.AppendLine("`t`t`t<ObjectBelonging>Adopted</ObjectBelonging>") | Out-Null
 	$sb.AppendLine("`t`t`t<Name>${objName}</Name>") | Out-Null
 	$sb.AppendLine("`t`t`t<Comment/>") | Out-Null
 	$sb.AppendLine("`t`t`t<ExtendedConfigurationObject>${sourceUuid}</ExtendedConfigurationObject>") | Out-Null
 
-	# CommonModule: extra properties from source
+
 	if ($typeName -eq "CommonModule") {
 		foreach ($propName in $commonModuleProps) {
 			$propVal = "false"
@@ -2949,12 +2947,12 @@ function Build-BorrowedObjectXml {
 		}
 	}
 
-	# DefinedType: emit the carried <Type> definition (needed for the alias to resolve, e.g. totals)
+
 	if ($typeName -eq "DefinedType" -and $sourceProps.ContainsKey("__TypeXml")) {
 		$sb.AppendLine("`t`t`t$($sourceProps['__TypeXml'])") | Out-Null
 	}
 
-	# Свойства, от которых зависят стандартные поля (см. $script:typeGateProps / $script:typesWithOwners)
+
 	foreach ($gp in @($script:typeGateProps[$typeName])) {
 		if ($gp -and $sourceProps.ContainsKey($gp)) {
 			$sb.AppendLine("`t`t`t<${gp}>$($sourceProps[$gp])</${gp}>") | Out-Null
@@ -2966,7 +2964,7 @@ function Build-BorrowedObjectXml {
 
 	$sb.AppendLine("`t`t</Properties>") | Out-Null
 
-	# ChildObjects (for types that need it)
+
 	if ($sourceProps["__HasChildObjects"] -or ($typesWithChildObjects -contains $typeName)) {
 		$sb.AppendLine("`t`t<ChildObjects/>") | Out-Null
 	}
@@ -2977,10 +2975,10 @@ function Build-BorrowedObjectXml {
 	return $sb.ToString()
 }
 
-# --- 13. Helper: add object to extension ChildObjects ---
-# Стиль существующего файла для round-trip-сохранения: BOM / EOL / регистр encoding /
-# финальный перенос. $null → файл новый (сохранить текущее поведение).
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
 function Detect-XmlStyle([string]$path) {
 	if (-not (Test-Path -LiteralPath $path)) { return $null }
 	$raw = [System.IO.File]::ReadAllBytes($path)
@@ -2996,16 +2994,16 @@ function Detect-XmlStyle([string]$path) {
 	}
 }
 
-# Привести текст XmlWriter к стилю оригинала; для НОВОГО файла ($null) — к канону выгрузки
-# Конфигуратора: encoding="UTF-8", CRLF, без перевода строки в конце.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
 function Finalize-XmlText([string]$text, $style) {
 	if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
 	$encDecl = $(if ($style) { $style.enc } else { "UTF-8" })
 	$text = $text.Replace('encoding="utf-8"', 'encoding="' + $encDecl + '"')
-	# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-	# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-	# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 	$text = [regex]::Replace($text, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
 	$text = ($text -replace "`r`n", "`n").TrimEnd("`n")
 	if ($style -and $style.finalNl) { $text += "`n" }
@@ -3025,15 +3023,15 @@ function Find-V8Project([string]$startDir) {
 	return $null
 }
 
-# Куда навык ставит новую запись в <ChildObjects> — настройка newObjectPosition.
-# databases[].newObjectPosition базы, чей configSrc охватывает каталог родительского XML,
-# иначе корневое поле, иначе end. Значения: end — после последнего объекта того же вида
-# (так дописывает Конфигуратор); byName — по имени среди объектов того же вида.
-# Файл ищем от рабочего каталога вверх, каталог конфигурации — запасной путь: так же
-# его ищут support-guard и группа db-*, а скрипт навыка зовут по абсолютному пути, и cwd
-# остаётся рабочим каталогом проекта.
-# configSrc считается от каталога .v8-project.json, как задокументировано в
-# docs/v8-project-guide.md. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
 function Get-NewObjectPosition([string]$cfgDir) {
 	try {
 		if (-not $cfgDir) { $cfgDir = "." }
@@ -3059,25 +3057,25 @@ function Get-NewObjectPosition([string]$cfgDir) {
 	} catch { return "end" }
 }
 
-# Виды, у которых порядок в дереве несёт смысл: автоматически их не упорядочиваем.
-# CommonAttribute — исключение самого стандарта (#std467): у общих реквизитов-разделителей
-# порядок в дереве задаёт порядок установки параметров сеанса. Subsystem и CommandGroup:
-# пока они не перечислены в <SubsystemsOrder> / <GroupsOrder> файла Ext/CommandInterface.xml,
-# порядок дерева задаёт порядок в интерфейсе, а платформа эти списки сама не заводит
-# (в выгрузке ACC вне GroupsOrder 15 живых групп из 39). Language исключён из осторожности,
-# без замера: языков обычно один-два, и в типовых их порядок не алфавитный.
-# Явно названный вид сортируется в любом случае.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
 function Test-OrderSensitiveType([string]$typeName) {
 	return @("CommonAttribute", "Subsystem", "CommandGroup", "Language") -ccontains $typeName
 }
 
-# Порядок имён объектов метаданных, как в дереве Конфигуратора.
-# Ключ — пары «ранг+символ»: регистр не учитывается, подчёркивание раньше цифр, цифры раньше
-# букв, буквы по кодам (латиница раньше кириллицы), ё на месте е. Культурные таблицы не
-# используются — они разные на разных ОС и в разных рантаймах, а так оба порта сравнивают
-# одинаково везде. Равные ключи разводит ordinal-сравнение исходных строк.
-# Возвращает -1 | 0 | 1. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
 function Compare-MetadataNames([string]$a, [string]$b) {
 	$keys = @("", "")
 	$names = @($a, $b)
@@ -3104,7 +3102,7 @@ function Add-ToChildObjects {
 
 	$cfgIndent = Get-ChildIndent $script:cfgEl
 
-	# Expand self-closing ChildObjects if needed
+
 	if (-not $script:childObjsEl.HasChildNodes -or $script:childObjsEl.IsEmpty) {
 		Expand-SelfClosingElement $script:childObjsEl $cfgIndent
 	}
@@ -3116,7 +3114,7 @@ function Add-ToChildObjects {
 		exit 1
 	}
 
-	# Dedup check
+
 	foreach ($child in $script:childObjsEl.ChildNodes) {
 		if ($child.NodeType -eq 'Element' -and $child.LocalName -eq $typeName -and $child.InnerText -eq $objName) {
 			Warn "Already in ChildObjects: ${typeName}.${objName}"
@@ -3124,11 +3122,11 @@ function Add-ToChildObjects {
 		}
 	}
 
-	# Место вставки. Вид — по $script:typeOrder; внутри вида — по newObjectPosition: end
-	# (по умолчанию) кладёт после последнего объекта того же вида, byName — по имени. Так же
-	# заимствует Конфигуратор: в боевых выгрузках расширений ChildObjects не отсортирован.
-	# Subsystem по имени не упорядочиваем никогда: порядок подсистем в дереве задаёт порядок
-	# разделов в панели.
+
+
+
+
+
 	$byName = (-not (Test-OrderSensitiveType $typeName) -and (Get-NewObjectPosition $extDir) -eq "byName")
 	$insertBefore = $null
 	$lastSameType = $null
@@ -3144,12 +3142,12 @@ function Add-ToChildObjects {
 			}
 			$lastSameType = $child
 		} elseif ($childTypeIdx -gt $typeIdx -and -not $insertBefore) {
-			# First element of a later type -- insert before it
+
 			$insertBefore = $child
 		}
 	}
 
-	# Create element
+
 	$newEl = $script:xmlDoc.CreateElement($typeName, $script:mdNs)
 	$newEl.InnerText = $objName
 
@@ -3162,9 +3160,9 @@ function Add-ToChildObjects {
 	Info "Added to ChildObjects: ${typeName}.${objName}"
 }
 
-# --- 14. Process each item ---
+
 $script:borrowedFiles = @()
-# Формы с динамическим списком — основная таблица и тильда решаются в конце запуска (шаги 14a, 14c)
+
 $script:dynListForms = @()
 $borrowedCount = 0
 
@@ -3177,7 +3175,7 @@ foreach ($item in $items) {
 	$typeName = $item.Substring(0, $dotIdx)
 	$remainder = $item.Substring($dotIdx + 1)
 
-	# Resolve Russian synonym to English type name
+
 	if ($synonymMap.ContainsKey($typeName)) { $typeName = $synonymMap[$typeName] }
 
 	if (-not $childTypeDirMap.ContainsKey($typeName)) {
@@ -3185,16 +3183,16 @@ foreach ($item in $items) {
 		exit 1
 	}
 
-	# Check for .Form. pattern: Type.ObjName.Form.FormName
+
 	$formName = $null
 	$formIdx = $remainder.IndexOf(".Form.")
 	if ($formIdx -gt 0) {
 		$objName = $remainder.Substring(0, $formIdx)
-		$formName = $remainder.Substring($formIdx + 6) # skip ".Form."
+		$formName = $remainder.Substring($formIdx + 6)
 	} else {
 		$objName = $remainder
 	}
-	# Общая форма — сама форма: «CommonForm.X» заимствуется вместе с содержимым, владельца у неё нет
+
 	$isCommonForm = $typeName -eq 'CommonForm'
 	if ($isCommonForm) {
 		if ($formName) {
@@ -3207,11 +3205,11 @@ foreach ($item in $items) {
 	$dirName = $childTypeDirMap[$typeName]
 
 	if ($formName) {
-		# --- Form borrowing ---
+
 		if ($isCommonForm) { Info "Borrowing common form ${typeName}.${objName}..." }
 		else { Info "Borrowing form ${typeName}.${objName}.Form.${formName}..." }
 
-		# Auto-borrow parent object if not yet borrowed
+
 		if (-not $isCommonForm -and -not (Test-ObjectBorrowed $typeName $objName)) {
 			Info "  Parent object ${typeName}.${objName} not yet borrowed — borrowing first..."
 
@@ -3232,18 +3230,18 @@ foreach ($item in $items) {
 			$script:borrowedFiles += $targetFile
 		}
 
-		# Borrow the form
+
 		$hasBMA = [bool]$BorrowMainAttribute
 		$formFiles = Borrow-Form $typeName $objName $formName -BorrowMainAttr:$hasBMA
 		$script:borrowedFiles += $formFiles
-		# Замер на 8.3.26: платформа помечает форму расширенной сразу при заимствовании,
-		# даже если элементы не менялись. Флаг живёт в метаданных формы, не у владельца.
+
+
 		Set-PropertyStateFlag $formFiles[0] "Form" $script:formatVersion
 		$borrowedCount++
 
-		# Borrow main attribute if requested
+
 		if ($hasBMA -and $isCommonForm) {
-			# У общей формы владельца нет — он выводится из типа основного реквизита
+
 			$cfSrcFormXmlPath = Join-Path (Join-Path (Join-Path $cfgDir $dirName) $objName) "Ext/Form.xml"
 			$cfDoc = New-Object System.Xml.XmlDocument
 			$cfDoc.PreserveWhitespace = $true
@@ -3271,13 +3269,13 @@ foreach ($item in $items) {
 			Borrow-MainAttribute $typeName $objName $formName $BorrowMainAttribute
 		}
 	} else {
-		# --- Object borrowing (existing logic) ---
+
 		$targetDir = Join-Path $extDir $dirName
 		$targetFile = Join-Path $targetDir "${objName}.xml"
 
-		# Уже заимствованный объект НЕ переписываем: в его XML лежат собственные реквизиты
-		# расширения, заимствованные подобъекты и состояния, которые из источника не выводятся.
-		# Повторный вызов — законный способ доделать модуль (-Module), а не переиздать заготовку.
+
+
+
 		if (Test-ObjectBorrowed $typeName $objName) {
 			Info "Already borrowed: ${typeName}.${objName} — XML сохранён без изменений"
 		} else {
@@ -3307,11 +3305,11 @@ foreach ($item in $items) {
 	}
 }
 
-# --- 14a. Основные таблицы динамических списков заимствованных форм — оболочками ---
-# Объект основной таблицы списка обязан быть в расширении («Неверно указана главная таблица
-# динамического списка»), даже если форма принадлежит другому объекту. Для виртуальной таблицы или
-# ТЧ (InformationRegister.Цены.SliceLast) — объект по первым двум сегментам. До шага 14b: оболочке
-# справочника нужны и его владельцы.
+
+
+
+
+
 foreach ($dl in $script:dynListForms) {
 	if ($dl.MainTable -match '^(\w+)\.(\w+)(?:\.\w+)*$' -and $childTypeDirMap.ContainsKey($Matches[1])) {
 		$mtKind = $Matches[1]; $mtName = $Matches[2]
@@ -3322,11 +3320,11 @@ foreach ($dl in $script:dynListForms) {
 	}
 }
 
-# --- 14b. Владельцы заимствованных справочников ---
-# Ссылка в <Owners> должна вести на объект, который в расширении есть: иначе платформа падает при
-# загрузке (проверено — access violation, не сообщение об ошибке). Конфигуратор владельца
-# заимствует (эталон Issue66Example7_1: вместе со справочником перенесён и его ПВХ-владелец).
-# Проход общий и повторяется, пока находятся новые: у владельца может быть свой владелец.
+
+
+
+
+
 $ownerPass = 0
 while ($true) {
 	$ownerPass++
@@ -3363,18 +3361,18 @@ while ($true) {
 	}
 }
 
-# --- 14c. Тильда у путей полей динамических списков заимствованных форм ---
-# Запрос списка компилируется в контексте расширения, и что-то из него, чего там нет, делает
-# невалидными все поля списка («Неверный путь к данным»). Конфигуратор такие пути пишет с тильдой —
-# платформа разрешает их после наложения на основную конфигурацию. Тильду ставим, только если
-# список не разрешится в расширении (Get-DynListQueryUnresolved): лишняя тильда безвредна, но первая
-# выгрузка из базы её снимет — шум в истории файлов. У списка без ручного запроса поля — пути формы
-# по основной таблице: проверяем их как запрос «ВЫБРАТЬ Т.Поле… ИЗ <таблица> КАК Т». Решаем здесь,
-# по итоговому составу расширения (после 14a и 14b): реквизиты заимствуются уже после формы, в пакете —
-# и соседними формами. Помечаются привязки, которые платформа проверяет при загрузке: *DataPath
-# элементов (DataPath, FooterDataPath, RowPictureDataPath…) и <Field> в UseAlways; в форме и в
-# BaseForm. Сам список (DataPath без поля) — как есть; пути отбора и оформления (dcsset:/dcscor:)
-# не проверяются.
+
+
+
+
+
+
+
+
+
+
+
+
 foreach ($dl in $script:dynListForms) {
 	$dlText = [System.IO.File]::ReadAllText($dl.File, [System.Text.Encoding]::UTF8)
 	if ($dl.Manual) {
@@ -3400,9 +3398,9 @@ foreach ($dl in $script:dynListForms) {
 	}
 }
 
-# --- 15. Save modified Configuration.xml ---
-# Стиль исходника снимаем ДО записи: правка чужого файла наследует его BOM/EOL/заголовок
-# (#44/#46/#47), новый файл получает канон выгрузки. Зеркало _detect_xml_style в py-порту.
+
+
+
 $style = Detect-XmlStyle $extResolvedPath
 $settings = New-Object System.Xml.XmlWriterSettings
 $settings.Encoding = New-Object System.Text.UTF8Encoding($true)
@@ -3419,7 +3417,7 @@ $writeBom = ($null -eq $style) -or $style.bom
 [System.IO.File]::WriteAllText($extResolvedPath, $text, (New-Object System.Text.UTF8Encoding($writeBom)))
 Info "Saved: $extResolvedPath"
 
-# --- 16. Summary ---
+
 Write-Host ""
 Write-Host "=== cfe-borrow summary ==="
 Write-Host "  Extension:  $extDir"

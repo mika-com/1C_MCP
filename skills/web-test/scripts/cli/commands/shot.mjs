@@ -1,5 +1,3 @@
-// web-test cli/commands/shot v1.0 — take screenshot via server
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import { writeFileSync } from 'fs';
 import { out, die } from '../util.mjs';
 import { loadSession } from '../session.mjs';

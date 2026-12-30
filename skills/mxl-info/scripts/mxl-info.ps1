@@ -1,6 +1,4 @@
-﻿# mxl-info v1.5 — Analyze 1C spreadsheet structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Position=0)]
 	[Alias('Path')]
@@ -15,7 +13,7 @@ param(
 	[int]$Limit = 150,
 	[int]$Offset = 0
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -26,7 +24,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve template path ---
+
 
 if (-not $TemplatePath) {
 	if (-not $ProcessorName -or -not $TemplateName) {
@@ -41,7 +39,7 @@ if (-not (Test-Path $TemplatePath)) {
 	exit 1
 }
 
-# --- Load XML ---
+
 
 $xmlDoc = New-Object System.Xml.XmlDocument
 $xmlDoc.PreserveWhitespace = $false
@@ -54,7 +52,7 @@ $nsMgr.AddNamespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
 
 $root = $xmlDoc.DocumentElement
 
-# --- Column sets ---
+
 
 $columnSets = @()
 $defaultColCount = 0
@@ -71,7 +69,7 @@ foreach ($cols in $root.SelectNodes("d:columns", $nsMgr)) {
 	}
 }
 
-# --- Rows: collect row data ---
+
 
 $rowNodes = $root.SelectNodes("d:rowsItem", $nsMgr)
 $totalRows = $rowNodes.Count
@@ -79,7 +77,7 @@ $totalRows = $rowNodes.Count
 $heightNode = $root.SelectSingleNode("d:height", $nsMgr)
 $docHeight = if ($heightNode) { [int]$heightNode.InnerText } else { $totalRows }
 
-# --- Named items ---
+
 
 $namedAreas = @()
 $namedDrawings = @()
@@ -114,9 +112,9 @@ foreach ($ni in $root.SelectNodes("d:namedItem", $nsMgr)) {
 	}
 }
 
-# --- Scan rows for parameters and text ---
 
-# Build row index map: rowIndex -> XmlNode
+
+
 $rowMap = @{}
 foreach ($ri in $rowNodes) {
 	$idx = [int]$ri.SelectSingleNode("d:index", $nsMgr).InnerText
@@ -151,15 +149,15 @@ function Get-CellData {
 				$isTemplate = $text -match '\[.+\]'
 
 				if ($isTemplate) {
-					# Always extract parameter names from [Param] placeholders
-					# Skip numeric-only like [5] — these are footnote refs in legal forms
+
+
 					foreach ($m in [regex]::Matches($text, '\[([^\]]+)\]')) {
 						$val = $m.Groups[1].Value
 						if ($val -notmatch '^\d+$') {
 							$results += @{ Kind = "TemplateParam"; Value = $val }
 						}
 					}
-					# Full template text only with -WithText
+
 					if ($includeText) {
 						$results += @{ Kind = "Template"; Value = $text }
 					}
@@ -210,12 +208,12 @@ function Get-AreaCellData {
 	return @{ Params = $params; Details = $details; Texts = $texts; Templates = $templates }
 }
 
-# Sort areas by position: Rows by beginRow, Columns by beginCol, Rectangle by beginRow
+
 $namedAreas = $namedAreas | Sort-Object {
 	if ($_.AreaType -eq "Columns") { $_.BeginCol } else { $_.BeginRow }
 }, { $_.Name }
 
-# Collect data for each area
+
 $areaData = @()
 $coveredRows = @{}
 
@@ -229,7 +227,7 @@ foreach ($area in $namedAreas) {
 		Templates = $data.Templates
 	}
 
-	# Track covered rows
+
 	$sr = $area.BeginRow
 	$er = $area.EndRow
 	if ($sr -ne -1 -and $er -ne -1) {
@@ -239,7 +237,7 @@ foreach ($area in $namedAreas) {
 	}
 }
 
-# Find parameters outside named areas
+
 $outsideParams = @()
 $outsideDetails = @()
 $outsideTexts = @()
@@ -262,13 +260,13 @@ foreach ($r in $rowMap.Keys | Sort-Object) {
 	}
 }
 
-# --- Counts ---
+
 
 $mergeCount = $root.SelectNodes("d:merge", $nsMgr).Count
 $drawingNodes = $root.SelectNodes("d:drawing", $nsMgr)
 $drawingCount = $drawingNodes.Count
 
-# --- Output ---
+
 
 function Truncate-List {
 	param([string[]]$items, [int]$max)
@@ -280,7 +278,7 @@ function Truncate-List {
 	return "$shown, ... (+$remaining)"
 }
 
-# Determine template name from path
+
 $templateName = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($TemplatePath)))
 
 if ($Format -eq "json") {
@@ -345,7 +343,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 		$rp = (Resolve-Path $targetPath).Path
 		$elemUuid = $null
 		$binPath = $null
-		# Reads the uuid of the first metadata element in an .xml file (or $null).
+
 		function Get-RootUuid([string]$xmlPath) {
 			if (-not (Test-Path $xmlPath)) { return $null }
 			try {
@@ -356,7 +354,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 			} catch {}
 			return $null
 		}
-		# The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
 		$elemUuid = Get-RootUuid $rp
 		if (Test-ExternalObjectRoot $rp) { return $null }
 		$d = [System.IO.Path]::GetDirectoryName($rp)
@@ -401,7 +399,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 	} catch { return "не на поддержке" }
 }
 
-# --- Text format output ---
+
 
 $lines = @()
 
@@ -453,7 +451,7 @@ foreach ($nd in $namedDrawings) {
 	$lines += "  $nameStr Drawing      drawingID=$($nd.DrawingID)"
 }
 
-# Detect intersection pairs (Rows + Columns areas that overlap)
+
 $rowsAreas = $areaData | Where-Object { $_.Area.AreaType -eq "Rows" }
 $colsAreas = $areaData | Where-Object { $_.Area.AreaType -eq "Columns" }
 $intersections = @()
@@ -473,7 +471,7 @@ if ($intersections.Count -gt 0) {
 	}
 }
 
-# Parameters by area
+
 $hasParams = ($areaData | Where-Object { $_.Params.Count -gt 0 }) -or ($outsideParams.Count -gt 0)
 
 if ($hasParams) {
@@ -483,7 +481,7 @@ if ($hasParams) {
 		if ($ad.Params.Count -gt 0) {
 			$paramStr = Truncate-List -items $ad.Params -max $MaxParams
 			$lines += "  $($ad.Area.Name): $paramStr"
-			# Show detailParameters if any
+
 			if ($ad.Details.Count -gt 0) {
 				$detailStr = Truncate-List -items $ad.Details -max $MaxParams
 				$lines += "    detail: $detailStr"
@@ -500,7 +498,7 @@ if ($hasParams) {
 	}
 }
 
-# WithText sections
+
 if ($WithText) {
 	$hasText = ($areaData | Where-Object { $_.Texts.Count -gt 0 -or $_.Templates.Count -gt 0 }) -or ($outsideTexts.Count -gt 0) -or ($outsideTemplates.Count -gt 0)
 
@@ -543,7 +541,7 @@ $lines += "--- Stats ---"
 $lines += "  Merges: $mergeCount"
 $lines += "  Drawings: $drawingCount"
 
-# --- Truncation protection ---
+
 
 $totalLines = $lines.Count
 

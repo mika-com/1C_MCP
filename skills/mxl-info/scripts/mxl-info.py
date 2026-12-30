@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# mxl-info v1.5 — Analyze 1C spreadsheet structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -12,8 +12,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +21,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -34,7 +34,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- Argument parsing ---
+
 parser = argparse.ArgumentParser(description="Analyze 1C spreadsheet (MXL) structure", allow_abbrev=False)
 parser.add_argument("-TemplatePath", "-Path", default="", help="Path to Template.xml")
 parser.add_argument("-ProcessorName", default="", help="Processor name (used with -TemplateName)")
@@ -47,7 +47,7 @@ parser.add_argument("-Limit", type=int, default=150, help="Max lines to show")
 parser.add_argument("-Offset", type=int, default=0, help="Lines to skip")
 args = ci_parse_args(parser)
 
-# --- Resolve template path ---
+
 template_path = args.TemplatePath
 
 if not template_path:
@@ -63,7 +63,7 @@ if not os.path.isfile(template_path):
     print(f"File not found: {template_path}", file=sys.stderr)
     sys.exit(1)
 
-# --- Load XML ---
+
 tree = etree.parse(template_path, etree.XMLParser(remove_blank_text=True))
 root = tree.getroot()
 
@@ -75,7 +75,7 @@ NS = {
 
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 
-# --- Column sets ---
+
 column_sets = []
 default_col_count = 0
 
@@ -89,14 +89,14 @@ for cols in root.findall("d:columns", NS):
     else:
         default_col_count = size
 
-# --- Rows: collect row data ---
+
 row_nodes = root.findall("d:rowsItem", NS)
 total_rows = len(row_nodes)
 
 height_node = root.find("d:height", NS)
 doc_height = int(height_node.text) if height_node is not None and height_node.text else total_rows
 
-# --- Named items ---
+
 named_areas = []
 named_drawings = []
 
@@ -132,9 +132,9 @@ for ni in root.findall("d:namedItem", NS):
         draw_id = draw_id_node.text if draw_id_node is not None else ""
         named_drawings.append({"Name": name, "DrawingID": draw_id})
 
-# --- Scan rows for parameters and text ---
 
-# Build row index map: rowIndex -> XmlNode
+
+
 row_map = {}
 for ri in row_nodes:
     idx_node = ri.find("d:index", NS)
@@ -171,13 +171,13 @@ def get_cell_data(row_node, include_text):
                 is_template = bool(re.search(r'\[.+\]', text))
 
                 if is_template:
-                    # Extract parameter names from [Param] placeholders
-                    # Skip numeric-only like [5]
+
+
                     for m in re.finditer(r'\[([^\]]+)\]', text):
                         val = m.group(1)
                         if not re.match(r'^\d+$', val):
                             results.append({"Kind": "TemplateParam", "Value": val})
-                    # Full template text only with -WithText
+
                     if include_text:
                         results.append({"Kind": "Template", "Value": text})
                 elif include_text:
@@ -218,7 +218,7 @@ def get_area_cell_data(area, row_map_ref, include_text):
     return {"Params": params, "Details": details, "Texts": texts, "Templates": templates}
 
 
-# Sort areas by position: Rows by beginRow, Columns by beginCol, Rectangle by beginRow
+
 def area_sort_key(a):
     if a["AreaType"] == "Columns":
         return (a["BeginCol"], a["Name"])
@@ -226,7 +226,7 @@ def area_sort_key(a):
 
 named_areas.sort(key=area_sort_key)
 
-# Collect data for each area
+
 area_data = []
 covered_rows = set()
 
@@ -240,14 +240,14 @@ for area in named_areas:
         "Templates": data["Templates"],
     })
 
-    # Track covered rows
+
     sr = area["BeginRow"]
     er = area["EndRow"]
     if sr != -1 and er != -1:
         for r in range(sr, er + 1):
             covered_rows.add(r)
 
-# Find parameters outside named areas
+
 outside_params = []
 outside_details = []
 outside_texts = []
@@ -269,12 +269,12 @@ for r in sorted(row_map.keys()):
             elif kind == "Template":
                 outside_templates.append(c["Value"])
 
-# --- Counts ---
+
 merge_count = len(root.findall("d:merge", NS))
 drawing_nodes = root.findall("d:drawing", NS)
 drawing_count = len(drawing_nodes)
 
-# --- Output ---
+
 
 def truncate_list(items, max_count):
     if len(items) <= max_count:
@@ -284,7 +284,7 @@ def truncate_list(items, max_count):
     return f"{shown}, ... (+{remaining})"
 
 
-# Determine template name from path
+
 template_name = os.path.basename(os.path.dirname(os.path.dirname(template_path)))
 
 if args.Format == "json":
@@ -355,7 +355,7 @@ def get_support_status_for_path(target_path):
                 return False
             return False
         rp = os.path.abspath(target_path)
-        # The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
         elem_uuid = root_uuid(rp)
         if _sg_is_external_root(rp):
             return None
@@ -413,7 +413,7 @@ def get_support_status_for_path(target_path):
         return "не на поддержке"
 
 
-# --- Text format output ---
+
 lines = []
 
 lines.append(f"=== {template_name} ===")
@@ -462,7 +462,7 @@ for nd in named_drawings:
     name_str = nd["Name"].ljust(25)
     lines.append(f"  {name_str} Drawing      drawingID={nd['DrawingID']}")
 
-# Detect intersection pairs (Rows + Columns areas that overlap)
+
 rows_areas = [ad for ad in area_data if ad["Area"]["AreaType"] == "Rows"]
 cols_areas = [ad for ad in area_data if ad["Area"]["AreaType"] == "Columns"]
 intersections = []
@@ -477,7 +477,7 @@ if intersections:
     for pair in intersections:
         lines.append(f"  {pair}")
 
-# Parameters by area
+
 has_params = any(len(ad["Params"]) > 0 for ad in area_data) or len(outside_params) > 0
 
 if has_params:
@@ -487,7 +487,7 @@ if has_params:
         if len(ad["Params"]) > 0:
             param_str = truncate_list(ad["Params"], args.MaxParams)
             lines.append(f"  {ad['Area']['Name']}: {param_str}")
-            # Show detailParameters if any
+
             if len(ad["Details"]) > 0:
                 detail_str = truncate_list(ad["Details"], args.MaxParams)
                 lines.append(f"    detail: {detail_str}")
@@ -498,7 +498,7 @@ if has_params:
             detail_str = truncate_list(outside_details, args.MaxParams)
             lines.append(f"    detail: {detail_str}")
 
-# WithText sections
+
 if args.WithText:
     has_text = any(len(ad["Texts"]) > 0 or len(ad["Templates"]) > 0 for ad in area_data) or len(outside_texts) > 0 or len(outside_templates) > 0
 
@@ -532,7 +532,7 @@ lines.append("--- Stats ---")
 lines.append(f"  Merges: {merge_count}")
 lines.append(f"  Drawings: {drawing_count}")
 
-# --- Truncation protection ---
+
 total_lines = len(lines)
 
 if args.Offset > 0:

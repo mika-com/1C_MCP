@@ -1,6 +1,4 @@
-﻿# xdto-edit v1.7 — Point edits of a 1C XDTO package (+support-guard: общая реализация вместо урезанной)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true)]
 	[Alias('Path')]
@@ -14,7 +12,7 @@ param(
 	[string]$Value,
 	[switch]$NoValidate
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -30,11 +28,11 @@ $XS_NS   = "http://www.w3.org/2001/XMLSchema"
 $MD_NS   = "http://v8.1c.ru/8.3/MDClasses"
 $V8_NS   = "http://v8.1c.ru/8.1/data/core"
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -91,7 +89,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -108,7 +106,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -140,8 +138,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -161,7 +159,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- Resolve package ------------------------------------------------------------
+
 
 if (-not [System.IO.Path]::IsPathRooted($PackagePath)) {
 	$PackagePath = Join-Path (Get-Location).Path $PackagePath
@@ -186,9 +184,9 @@ $binFile    = Join-Path (Join-Path $pkgDir "Ext") "Package.bin"
 $mdFile     = Join-Path $xdtoRoot "$pkgName.xml"
 $configXml  = Join-Path $configRoot "Configuration.xml"
 
-# -Value "@путь" — содержимое берётся из файла. Передавать XSD-фрагмент инлайном
-# через powershell.exe -File ненадёжно: вложенные кавычки схлопываются на границе
-# процессов, и вместо понятной ошибки получается сырой сбой разбора XML.
+
+
+
 if ($Value -and $Value.StartsWith("@")) {
 	$valueFile = $Value.Substring(1)
 	if (-not [System.IO.Path]::IsPathRooted($valueFile)) {
@@ -202,20 +200,20 @@ Assert-EditAllowed $pkgDir "editable"
 
 $encBom = New-Object System.Text.UTF8Encoding($true)
 
-# --- Sibling skills -------------------------------------------------------------
-# Правка идёт через уже проверенный round-trip: пакет выгружается в XSD, операция
-# применяется к схеме, пакет собирается обратно. Второго эмиттера не заводим —
-# байт-точность для всего нетронутого достаётся от компилятора.
+
+
+
+
 
 $decompileScript = Join-Path (Join-Path $PSScriptRoot "..\..\xdto-decompile") "scripts\xdto-decompile.ps1"
 $compileScript   = Join-Path (Join-Path $PSScriptRoot "..\..\xdto-compile") "scripts\xdto-compile.ps1"
 $validateScript  = Join-Path (Join-Path $PSScriptRoot "..\..\xdto-validate") "scripts\xdto-validate.ps1"
 
-# Исключение из автономности навыков, сделанное осознанно: конвертер XSD ↔ модель
-# нельзя скопировать буквально (xdto-compile — скрипт со сквозным потоком, не библиотека),
-# а вторая его реализация разошлась бы с первой. Обещание «правка не меняет ни байта
-# в нетронутом» держится именно на том, что код тот же самый.
-# Проверяем комплектность заранее, чтобы не падать на середине правки.
+
+
+
+
+
 function Assert-SiblingsPresent([string]$operation) {
 	$needed = @{}
 	if (@("rename", "set-synonym", "set-comment") -notcontains $operation) {
@@ -240,7 +238,7 @@ function Invoke-Sibling([string]$script, [string[]]$argList, [string]$what) {
 	return $out
 }
 
-# --- Metadata object edits ------------------------------------------------------
+
 
 function Edit-Metadata([string]$field, [string]$newValue) {
 	$doc = New-Object System.Xml.XmlDocument
@@ -294,7 +292,7 @@ function Edit-Metadata([string]$field, [string]$newValue) {
 	$settings.Encoding = $encBom
 	$settings.Indent = $false
 	$settings.NewLineHandling = [System.Xml.NewLineHandling]::None
-	# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 	$memStream = New-Object System.IO.MemoryStream
 	$writer = [System.Xml.XmlWriter]::Create($memStream, $settings)
 	$doc.Save($writer)
@@ -304,12 +302,12 @@ function Edit-Metadata([string]$field, [string]$newValue) {
 	$memStream.Close()
 	if ($mdText.Length -gt 0 -and $mdText[0] -eq [char]0xFEFF) { $mdText = $mdText.Substring(1) }
 	$mdText = $mdText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-	# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-	# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-	# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 	$mdText = [regex]::Replace($mdText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-	# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-	# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 	$targetEol = if ((Test-Path -LiteralPath $mdFile) -and ([System.IO.File]::ReadAllText($mdFile) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 	$mdText = ($mdText -replace "`r`n", "`n") -replace "`n", $targetEol
 	[System.IO.File]::WriteAllText($mdFile, $mdText, $encBom)
@@ -341,7 +339,7 @@ function Rename-Package([string]$newName) {
 			$s = New-Object System.Xml.XmlWriterSettings
 			$s.Encoding = $encBom; $s.Indent = $false
 			$s.NewLineHandling = [System.Xml.NewLineHandling]::None
-			# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 			$mem = New-Object System.IO.MemoryStream
 			$w = [System.Xml.XmlWriter]::Create($mem, $s)
 			$cfg.Save($w); $w.Flush(); $w.Close()
@@ -349,12 +347,12 @@ function Rename-Package([string]$newName) {
 			$mem.Close()
 			if ($cfgText.Length -gt 0 -and $cfgText[0] -eq [char]0xFEFF) { $cfgText = $cfgText.Substring(1) }
 			$cfgText = $cfgText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-			# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-			# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-			# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 			$cfgText = [regex]::Replace($cfgText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-			# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-			# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 			$targetEol = if ((Test-Path -LiteralPath $configXml) -and ([System.IO.File]::ReadAllText($configXml) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 			$cfgText = ($cfgText -replace "`r`n", "`n") -replace "`n", $targetEol
 			[System.IO.File]::WriteAllText($configXml, $cfgText, $encBom)
@@ -367,7 +365,7 @@ function Rename-Package([string]$newName) {
 	Write-Host "  Перемещены: $newName.xml, $newName/"
 }
 
-# --- Model edits through the XSD round-trip -------------------------------------
+
 
 $XSD_DECL = @{ "add-property" = "element"; "replace-property" = "element"; "remove-property" = "element" }
 
@@ -393,7 +391,7 @@ function Find-TypeElement($schema, [string]$typeName) {
 	throw "В пакете нет типа `"$typeName`""
 }
 
-# Тело типа: внутрь xs:complexContent/xs:extension, если тип наследуется
+
 function Get-TypeBody([System.Xml.XmlElement]$ct) {
 	$content = Get-SchemaFirst $ct "complexContent"
 	if ($content) {
@@ -412,8 +410,8 @@ function Find-Declaration([System.Xml.XmlElement]$body, [string]$propName) {
 	return $null
 }
 
-# Путь Тип.Свойство[.Вложенное...] — точка безопасна: имена в модели XDTO
-# являются идентификаторами 1С и точку содержать не могут
+
+
 function Resolve-Path($schema, [string]$path) {
 	$segments = $path.Split(".")
 	$typeEl = Find-TypeElement $schema $segments[0]
@@ -566,11 +564,11 @@ function Apply-ModelOperation($schema) {
 		"set-namespace" {
 			if (-not $Value) { throw "set-namespace требует -Value <URI>" }
 			$old = $schema.GetAttribute("targetNamespace")
-			# Установка того же значения не отбрасывается: пакет пересобирается вхолостую,
-			# и это заодно проба точности пути «выгрузить → собрать» на любом пакете
+
+
 			if ($old -eq $Value) { Write-Host "  = namespace уже $Value, пакет пересобран без изменений" }
-			# Меняем и targetNamespace, и объявление префикса, который на него указывал:
-			# иначе ссылки на собственные типы станут ссылками в чужое пространство имён
+
+
 			$schema.SetAttribute("targetNamespace", $Value)
 			foreach ($a in @($schema.Attributes)) {
 				if ($a.Prefix -eq "xmlns" -and $a.Value -eq $old) {
@@ -582,7 +580,7 @@ function Apply-ModelOperation($schema) {
 	}
 }
 
-# --- Dispatch -------------------------------------------------------------------
+
 
 $metaOps = @("rename", "set-synonym", "set-comment")
 $touchesModel = ($metaOps -notcontains $Operation)
@@ -623,8 +621,8 @@ if ($Operation -eq "rename") {
 
 		if ($Operation -eq "set-namespace") {
 			Edit-Metadata "Namespace" $Value
-			# Зависящие пакеты не трогаем: при версионировании они обязаны продолжать
-			# смотреть на прежний namespace. Но молчать о них нельзя.
+
+
 			$dependents = @()
 			foreach ($d in (Get-ChildItem $xdtoRoot -Directory -ErrorAction SilentlyContinue)) {
 				if ($d.Name -eq $pkgName) { continue }
@@ -651,7 +649,7 @@ if ($Operation -eq "rename") {
 	}
 }
 
-# --- Validate -------------------------------------------------------------------
+
 
 if (-not $NoValidate) {
 	if (Test-Path $validateScript) {

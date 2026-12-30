@@ -1,6 +1,4 @@
-﻿# subsystem-info v1.6 — Compact summary of 1C subsystem structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)][Alias('Path')][string]$SubsystemPath,
 	[ValidateSet("overview","content","ci","tree","full")]
@@ -10,7 +8,7 @@ param(
 	[int]$Offset = 0,
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -21,7 +19,7 @@ try {
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Output helper ---
+
 $script:lines = @()
 function Out([string]$text) { $script:lines += $text }
 
@@ -40,7 +38,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 		$rp = (Resolve-Path $targetPath).Path
 		$elemUuid = $null
 		$binPath = $null
-		# Reads the uuid of the first metadata element in an .xml file (or $null).
+
 		function Get-RootUuid([string]$xmlPath) {
 			if (-not (Test-Path $xmlPath)) { return $null }
 			try {
@@ -51,7 +49,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 			} catch {}
 			return $null
 		}
-		# The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
 		$elemUuid = Get-RootUuid $rp
 		if (Test-ExternalObjectRoot $rp) { return $null }
 		$d = [System.IO.Path]::GetDirectoryName($rp)
@@ -96,12 +94,12 @@ function Get-SupportStatusForPath([string]$targetPath) {
 	} catch { return "не на поддержке" }
 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($SubsystemPath)) {
 	$SubsystemPath = Join-Path (Get-Location).Path $SubsystemPath
 }
 
-# --- Helper: get LocalString text ---
+
 function Get-MLText($node) {
 	if (-not $node -or -not $node.HasChildNodes) { return "" }
 	foreach ($item in $node.ChildNodes) {
@@ -114,7 +112,7 @@ function Get-MLText($node) {
 		}
 		if ($lang -eq "ru" -and $content) { return $content }
 	}
-	# fallback: first item
+
 	foreach ($item in $node.ChildNodes) {
 		if ($item.NodeType -ne 'Element') { continue }
 		foreach ($c in $item.ChildNodes) {
@@ -125,7 +123,7 @@ function Get-MLText($node) {
 	return ""
 }
 
-# --- Helper: load subsystem XML ---
+
 function Load-SubsystemXml([string]$xmlPath) {
 	[xml]$doc = Get-Content -Path $xmlPath -Encoding UTF8
 	$ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
@@ -141,7 +139,7 @@ function Load-SubsystemXml([string]$xmlPath) {
 	return @{ Doc=$doc; Ns=$ns; Sub=$sub }
 }
 
-# --- Helper: get content items ---
+
 function Get-ContentItems($props, $ns) {
 	$items = @()
 	$contentNode = $props.SelectSingleNode("md:Content", $ns)
@@ -152,7 +150,7 @@ function Get-ContentItems($props, $ns) {
 	return $items
 }
 
-# --- Helper: get child subsystem names ---
+
 function Get-ChildNames($sub, $ns) {
 	$names = @()
 	$co = $sub.SelectSingleNode("md:ChildObjects", $ns)
@@ -165,7 +163,7 @@ function Get-ChildNames($sub, $ns) {
 	return $names
 }
 
-# --- Helper: group content by type ---
+
 function Group-ContentByType($items) {
 	$groups = [ordered]@{}
 	foreach ($item in $items) {
@@ -185,14 +183,14 @@ function Group-ContentByType($items) {
 	return $groups
 }
 
-# --- Helper: find subsystem dir from XML path ---
+
 function Get-SubsystemDir([string]$xmlPath) {
 	$dir = [System.IO.Path]::GetDirectoryName($xmlPath)
 	$baseName = [System.IO.Path]::GetFileNameWithoutExtension($xmlPath)
 	return Join-Path $dir $baseName
 }
 
-# --- Show functions for full mode ---
+
 function Show-Overview {
 	Out "Подсистема: $subName"
 	$support = Get-SupportStatusForPath $SubsystemPath
@@ -261,7 +259,7 @@ function Show-CI {
 		Out "Командный интерфейс: $subName"
 		Out ""
 
-		# --- CommandsVisibility ---
+
 		$visSection = $ciRoot.SelectSingleNode("ci:CommandsVisibility", $ciNs)
 		if ($visSection) {
 			$hidden = @(); $shown = @()
@@ -286,7 +284,7 @@ function Show-CI {
 			}
 		}
 
-		# --- CommandsPlacement ---
+
 		$placeSection = $ciRoot.SelectSingleNode("ci:CommandsPlacement", $ciNs)
 		if ($placeSection) {
 			$placements = @()
@@ -308,7 +306,7 @@ function Show-CI {
 			}
 		}
 
-		# --- CommandsOrder ---
+
 		$orderSection = $ciRoot.SelectSingleNode("ci:CommandsOrder", $ciNs)
 		if ($orderSection) {
 			$orderGroups = [ordered]@{}
@@ -331,7 +329,7 @@ function Show-CI {
 			}
 		}
 
-		# --- SubsystemsOrder ---
+
 		$subOrderSection = $ciRoot.SelectSingleNode("ci:SubsystemsOrder", $ciNs)
 		if ($subOrderSection) {
 			$subOrder = @()
@@ -347,7 +345,7 @@ function Show-CI {
 			}
 		}
 
-		# --- GroupsOrder ---
+
 		$grpOrderSection = $ciRoot.SelectSingleNode("ci:GroupsOrder", $ciNs)
 		if ($grpOrderSection) {
 			$grpOrder = @()
@@ -362,19 +360,19 @@ function Show-CI {
 	}
 }
 
-# ============================================================
-# Mode: tree
-# ============================================================
+
+
+
 if ($Mode -eq "tree") {
 	$isDir = Test-Path $SubsystemPath -PathType Container
 	$rootDir = $null
 	$rootXml = $null
 
 	if ($isDir) {
-		# Subsystems/ directory — show all top-level subsystems
+
 		$rootDir = $SubsystemPath
 	} else {
-		# Specific subsystem XML — show tree from this subsystem
+
 		if (-not (Test-Path $SubsystemPath)) {
 			Write-Host "[ERROR] File not found: $SubsystemPath"
 			exit 1
@@ -382,11 +380,11 @@ if ($Mode -eq "tree") {
 		$rootXml = $SubsystemPath
 	}
 
-	# Box-drawing chars (PS 5.1 compatible)
-	$script:T_BRANCH = [char]0x251C + [char]0x2500 + [char]0x2500 + " "  # ├──
-	$script:T_LAST   = [char]0x2514 + [char]0x2500 + [char]0x2500 + " "  # └──
-	$script:T_PIPE   = [char]0x2502 + "   "                               # │
-	$script:T_ARROW  = [char]0x2192                                        # →
+
+	$script:T_BRANCH = [char]0x251C + [char]0x2500 + [char]0x2500 + " "
+	$script:T_LAST   = [char]0x2514 + [char]0x2500 + [char]0x2500 + " "
+	$script:T_PIPE   = [char]0x2502 + "   "
+	$script:T_ARROW  = [char]0x2192
 
 	function Get-TreeLine([string]$xmlPath) {
 		$parsed = Load-SubsystemXml $xmlPath
@@ -457,14 +455,14 @@ if ($Mode -eq "tree") {
 	}
 
 } elseif ($Mode -eq "ci") {
-# ============================================================
-# Mode: ci — CommandInterface.xml
-# ============================================================
+
+
+
 	if (Test-Path $SubsystemPath -PathType Container) {
 		Write-Host "[ERROR] ci mode requires a subsystem .xml file, not a directory"
 		exit 1
 	}
-	# File not found — check Dir/Name/Name.xml → Dir/Name.xml
+
 	if (-not (Test-Path $SubsystemPath)) {
 		$fn = [System.IO.Path]::GetFileNameWithoutExtension($SubsystemPath)
 		$pd = Split-Path $SubsystemPath
@@ -486,9 +484,9 @@ if ($Mode -eq "tree") {
 	Show-CI
 
 } else {
-# ============================================================
-# Mode: overview / content — requires a subsystem XML file
-# ============================================================
+
+
+
 	if (Test-Path $SubsystemPath -PathType Container) {
 		$dirName = Split-Path $SubsystemPath -Leaf
 		$candidate = Join-Path $SubsystemPath "$dirName.xml"
@@ -503,7 +501,7 @@ if ($Mode -eq "tree") {
 		}
 	}
 
-	# File not found — check Dir/Name/Name.xml → Dir/Name.xml
+
 	if (-not (Test-Path $SubsystemPath)) {
 		$fn = [System.IO.Path]::GetFileNameWithoutExtension($SubsystemPath)
 		$pd = Split-Path $SubsystemPath
@@ -530,7 +528,7 @@ if ($Mode -eq "tree") {
 	$useOneCmd = $props.SelectSingleNode("md:UseOneCommand", $ns).InnerText
 	$explanation = Get-MLText $props.SelectSingleNode("md:Explanation", $ns)
 
-	# Picture
+
 	$picNode = $props.SelectSingleNode("md:Picture", $ns)
 	$picText = ""
 	if ($picNode -and $picNode.HasChildNodes) {
@@ -538,14 +536,14 @@ if ($Mode -eq "tree") {
 		if ($picRef -and $picRef.InnerText) { $picText = $picRef.InnerText }
 	}
 
-	# Content
+
 	$contentItems = @(Get-ContentItems $props $ns)
 	$groups = Group-ContentByType $contentItems
 
-	# Children
+
 	$childNames = @(Get-ChildNames $sub $ns)
 
-	# CI presence
+
 	$subDir = Get-SubsystemDir $SubsystemPath
 	$ciPath = Join-Path (Join-Path $subDir "Ext") "CommandInterface.xml"
 	$hasCI = Test-Path $ciPath
@@ -563,7 +561,7 @@ if ($Mode -eq "tree") {
 	}
 }
 
-# --- Pagination and output ---
+
 $totalLines = $script:lines.Count
 $outLines = $script:lines
 

@@ -1,5 +1,3 @@
-# xdto-edit v1.7 — Point edits of a 1C XDTO package (Python port) (+support-guard: общая реализация вместо урезанной)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import json
 import os
@@ -15,8 +13,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -24,7 +22,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -78,12 +76,12 @@ def _parse_xml(source, from_string=False):
         return (etree.fromstring(source, p) if from_string else etree.parse(source, p))
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -149,7 +147,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -254,7 +252,7 @@ def assert_edit_allowed(target_path, require):
         return
 
 
-# ── resolve package ──────────────────────────────────────────
+
 
 package_path = os.path.abspath(args.PackagePath)
 pkg_dir = None
@@ -278,9 +276,9 @@ bin_file = os.path.join(pkg_dir, "Ext", "Package.bin")
 md_file = os.path.join(xdto_root, pkg_name + ".xml")
 config_xml = os.path.join(config_root, "Configuration.xml")
 
-# -Value "@путь" — содержимое берётся из файла. Передавать XSD-фрагмент инлайном
-# ненадёжно: вложенные кавычки схлопываются на границе процессов, и вместо понятной
-# ошибки получается сырой сбой разбора XML.
+
+
+
 if args.Value.startswith("@"):
     value_file = args.Value[1:]
     if not os.path.isabs(value_file):
@@ -298,11 +296,11 @@ COMPILE = os.path.join(SKILLS, "xdto-compile", "scripts", "xdto-compile.py")
 VALIDATE = os.path.join(SKILLS, "xdto-validate", "scripts", "xdto-validate.py")
 
 
-# Исключение из автономности навыков, сделанное осознанно: конвертер XSD <-> модель
-# нельзя скопировать буквально (xdto-compile — скрипт со сквозным потоком, не библиотека),
-# а вторая его реализация разошлась бы с первой. Обещание «правка не меняет ни байта
-# в нетронутом» держится именно на том, что код тот же самый.
-# Проверяем комплектность заранее, чтобы не падать на середине правки.
+
+
+
+
+
 def assert_siblings_present(operation):
     needed = {}
     if operation not in ("rename", "set-synonym", "set-comment"):
@@ -327,13 +325,13 @@ def invoke_sibling(script, argv, what):
 
 def save_xml(doc, path):
     raw = etree.tostring(doc, xml_declaration=True, encoding="UTF-8")
-    # lxml пишет декларацию в ОДИНАРНЫХ кавычках, платформа и PS-порт — в двойных.
+
     raw = raw.replace(b"<?xml version='1.0' encoding='UTF-8'?>",
                       b'<?xml version="1.0" encoding="UTF-8"?>')
-    # Парсер XML по спецификации схлопывает CRLF в LF, поэтому tostring отдаёт
-    # LF-документ. Возвращаем EOL файла-назначения: правка существующего файла
-    # сохраняет его стиль (#44/#46/#47), новый получает канон CRLF. Правило то же,
-    # что у _detect_xml_style и у $targetEol в PS-порту: есть CRLF → CRLF.
+
+
+
+
     src_eol = b"\r\n"
     try:
         with open(path, "rb") as f:
@@ -345,7 +343,7 @@ def save_xml(doc, path):
         f.write(b"\xef\xbb\xbf" + raw)
 
 
-# ── metadata object edits ────────────────────────────────────
+
 
 def edit_metadata(field, new_value):
     doc = _parse_xml(md_file)
@@ -383,7 +381,7 @@ def edit_metadata(field, new_value):
 
 def rename_package(new_name):
     global pkg_name, pkg_dir
-    # \w с re.UNICODE уже покрывает кириллицу; явные диапазоны только плодят ошибки
+
     if not re.match(r"^\w+$", new_name, re.UNICODE) or re.match(r"^\d", new_name):
         die(f'"{new_name}" не является допустимым идентификатором 1С')
     new_md = os.path.join(xdto_root, new_name + ".xml")
@@ -415,7 +413,7 @@ def rename_package(new_name):
     pkg_dir = new_dir
 
 
-# ── model edits through the XSD round-trip ───────────────────
+
 
 def xs_children(el, name):
     return [c for c in el if isinstance(c.tag, str)
@@ -454,7 +452,7 @@ def find_declaration(body, prop_name):
 
 
 def resolve_path(schema, path):
-    # Точка безопасна: имена в модели XDTO — идентификаторы 1С
+
     segments = path.split(".")
     type_el = find_type_element(schema, segments[0])
     if len(segments) == 1:
@@ -509,8 +507,8 @@ def apply_model_operation(schema):
             if kind == "attribute":
                 body.append(frag)
             elif kind == "element":
-                # Явные is not None: пустой <xs:sequence/> в lxml ложен,
-                # и через "or" мы бы создали вторую частицу
+
+
                 particle = xs_first(body, "sequence")
                 if particle is None:
                     particle = xs_first(body, "choice")
@@ -597,11 +595,11 @@ def apply_model_operation(schema):
             die("set-namespace требует -Value <URI>")
         old = schema.get("targetNamespace")
         if old == args.Value:
-            # Установка того же значения не отбрасывается: пакет пересобирается вхолостую
+
             print(f"  = namespace уже {args.Value}, пакет пересобран без изменений")
         else:
             print(f"  ~ namespace: {old} → {args.Value}")
-        # Меняем и targetNamespace, и объявление префикса, который на него указывал
+
         new_nsmap = {px: (args.Value if uri == old else uri) for px, uri in schema.nsmap.items()}
         rebuilt = etree.Element(schema.tag, nsmap=new_nsmap)
         for k, v in schema.attrib.items():
@@ -614,7 +612,7 @@ def apply_model_operation(schema):
     return schema
 
 
-# ── dispatch ─────────────────────────────────────────────────
+
 
 assert_siblings_present(args.Operation)
 
@@ -651,8 +649,8 @@ else:
 
         if args.Operation == "set-namespace":
             edit_metadata("Namespace", args.Value)
-            # Зависящие пакеты не трогаем: при версионировании они обязаны продолжать
-            # смотреть на прежний namespace. Но молчать о них нельзя.
+
+
             dependents = []
             for d in sorted(os.listdir(xdto_root)):
                 if d == pkg_name or not os.path.isdir(os.path.join(xdto_root, d)):
@@ -666,7 +664,7 @@ else:
                                 and imp.get("namespace") == old_namespace:
                             dependents.append(d)
                             break
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
             if dependents:
                 print("")

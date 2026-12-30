@@ -24,7 +24,7 @@ from lxml import etree
 NS = {'s': 'http://v8.1c.ru/8.2/data/spreadsheet', 'v8': 'http://v8.1c.ru/8.1/data/core',
       'v8ui': 'http://v8.1c.ru/8.1/data/ui', 'xsi': 'http://www.w3.org/2001/XMLSchema-instance'}
 S = '{%s}' % NS['s']
-PX_PER_UNIT = 1.3      # 540 ед. (A4 книжная) ≈ 700 px
+PX_PER_UNIT = 1.3
 PT = 96 / 72
 DEFAULT_COL_UNITS = 72
 DEFAULT_ROW_PT = 12.75
@@ -70,10 +70,10 @@ class Doc:
             self.fonts.append({'face': f.get('faceName'), 'size': f.get('height'), 'bold': f.get('bold') == 'true',
                                'italic': f.get('italic') == 'true', 'underline': f.get('underline') == 'true',
                                'strike': f.get('strikeout') == 'true', 'scale': f.get('scale', '100')})
-        self.formats = [None] + r.findall('s:format', NS)   # 1-based
+        self.formats = [None] + r.findall('s:format', NS)
         dfi = ival(r, 's:defaultFormatIndex', 0)
         self.default_width = self.fmt_int(dfi, 'width') or DEFAULT_COL_UNITS
-        # наборы колонок: None — основной
+
         self.colsets = {}
         for cs in r.findall('s:columns', NS):
             cid = txt(cs, 's:id')
@@ -87,7 +87,7 @@ class Doc:
             self.colsets[cid] = (size, widths)
         if None not in self.colsets:
             self.colsets[None] = (0, {})
-        # строки
+
         self.rows = {}
         for ri in r.findall('s:rowsItem', NS):
             a = ival(ri, 's:index', 0)
@@ -116,7 +116,7 @@ class Doc:
         f = self.fmt(i)
         return ival(f, 's:' + tag) if f is not None else None
 
-    # --- CSS ---
+
     def border_css(self, idx):
         if idx is None or idx >= len(self.lines) or idx < 0:
             return None
@@ -213,13 +213,13 @@ class Doc:
             return esc
         return ''
 
-    # --- раскладка ---
+
     def col_widths(self, cs):
         size, widths = self.colsets.get(cs, self.colsets[None])
         return size, widths
 
     def render(self, show_areas=True, title=''):
-        # ширина сетки: максимум из size, колонок с форматом, ячеек и объединений
+
         maxcol = {}
         for i, row in self.rows.items():
             cs = txt(row, 's:columnsID')
@@ -239,7 +239,7 @@ class Doc:
             w = widths.get(j)
             return round((w if w else self.default_width) * PX_PER_UNIT)
 
-        # области-полосы по строкам
+
         row_areas = {}
         palette = {}
         for a in self.areas:
@@ -248,7 +248,7 @@ class Doc:
                 for i in range(a['r1'], a['r2'] + 1):
                     row_areas.setdefault(i, []).append(a['name'])
 
-        # объединения: (cs, r, c) → (rowspan, colspan); закрытые ячейки
+
         span, covered = {}, set()
         for m in self.merges:
             rows = range(self.height) if m['r'] == -1 else [m['r']]
@@ -261,7 +261,7 @@ class Doc:
                             covered.add((m['cs'], r0 + dr, m['c'] + dc))
 
         out = []
-        # группируем подряд идущие строки с одним набором колонок в одну таблицу
+
         blocks, cur, cur_cs = [], [], object()
         for i in range(self.height):
             row = self.rows.get(i)
@@ -315,8 +315,8 @@ class Doc:
                         if csp > 1:
                             attrs += f' colspan="{min(csp, n - j)}"'
                     content = self.cell_content(cc, f) if cc is not None else ''
-                    # как в 1С: текст без переноса вылезает только в пустые соседние ячейки без рамок;
-                    # параметры и ячейки в рамке обрезаются
+
+
                     if css.get('white-space') == 'nowrap' and (
                             'class="p"' in content or any(k.startswith('border-') for k in css)
                             or (j + 1 < n and cells.get(j + 1) is not None

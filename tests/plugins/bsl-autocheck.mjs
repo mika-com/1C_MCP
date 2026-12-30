@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Тесты плагина bsl-autocheck (plugins/bsl-autocheck.mjs) на поддельном BSL LS и миграции lsp.bsl.
-//   node tests/plugins/bsl-autocheck.mjs
+
+
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';

@@ -1,24 +1,6 @@
-﻿# v8-xsd-fetch v1.0 — Download 1C platform XSD schemas (dump format) into .v8-xsd
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-<#
-.SYNOPSIS
-    Загрузка XSD-схем формата выгрузки 1С по версиям формата
-
-.DESCRIPTION
-    Скачивает schemas/designer/<версия>/*.xsd из репозитория yellow-hammer/namespace-forest
-    в каталог схем проекта: -OutPath, иначе xsdPath из .v8-project.json, иначе .v8-xsd
-    рядом с .v8-project.json (нет его — в текущем каталоге).
-
-.EXAMPLE
-    .\v8-xsd-fetch.ps1 -Versions "2.20,2.21"
-
-.EXAMPLE
-    .\v8-xsd-fetch.ps1 -List
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
-	# Списком одной строкой: powershell -File не связывает массивы
+
 	[Parameter(Mandatory=$false)]
 	[string]$Versions,
 
@@ -34,7 +16,7 @@ param(
 	[Parameter(Mandatory=$false)]
 	[switch]$List
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -48,8 +30,7 @@ $ErrorActionPreference = "Stop"
 $repo = "yellow-hammer/namespace-forest"
 $repoUrl = "https://github.com/$repo"
 
-# Текст README — в templates/ навыка, одна копия на оба порта
-$readmeTemplate = Join-Path $PSScriptRoot "../templates/README.md"
+
 
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
@@ -68,7 +49,7 @@ function Fail([string]$msg) {
 	exit 1
 }
 
-# --- Версии: проверяем до сети ---
+
 $wanted = @()
 if ($Versions) {
 	foreach ($v in ($Versions -split '[,;\s]+')) {
@@ -78,7 +59,7 @@ if ($Versions) {
 	}
 }
 
-# --- Каталог схем ---
+
 $cwd = (Get-Location).Path
 $pj = Find-V8Project $cwd
 $target = $null
@@ -98,7 +79,7 @@ if ($OutPath) {
 $target = [System.IO.Path]::GetFullPath($target)
 if (Test-Path -LiteralPath $target -PathType Leaf) { Fail "каталог схем '$target' — это файл" }
 
-# --- Состав репозитория ---
+
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $wc = New-Object System.Net.WebClient
 $wc.Headers.Add("User-Agent", "v8-xsd-fetch")
@@ -138,12 +119,12 @@ if ($missing.Count -gt 0) {
 	Fail "версии $($missing -join ', ') нет в $repo@$Ref (есть: $($available -join ', '))"
 }
 
-# --- Загрузка ---
+
 if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
 $fetched = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
-# Происхождение — по версиям: уже лежащие файлы без -Force не перекачиваются, поэтому коммит
-# версии обновляем, только когда её файлы действительно скачаны в этом запуске
+
+
 $srcPath = Join-Path $target "source.json"
 $srcVers = @{}
 if (Test-Path -LiteralPath $srcPath) {
@@ -165,7 +146,7 @@ foreach ($v in ($wanted | Sort-Object { [version]$_ })) {
 	foreach ($f in $byVersion[$v]) {
 		$dest = Join-Path $dir $f.name
 		if ((Test-Path -LiteralPath $dest) -and -not $Force) { $kept++; continue }
-		# Файлы берём по коммиту, а не по ветке: весь набор — из одного состояния репозитория
+
 		$url = "https://raw.githubusercontent.com/$repo/$commit/$($f.path)"
 		try {
 			$bytes = $wc.DownloadData($url)
@@ -182,16 +163,12 @@ foreach ($v in ($wanted | Sort-Object { [version]$_ })) {
 	Write-Host $line
 }
 
-# --- README и source.json ---
-$readmePath = Join-Path $target "README.md"
-if (-not (Test-Path -LiteralPath $readmePath) -and (Test-Path -LiteralPath $readmeTemplate)) {
-	Copy-Item -LiteralPath $readmeTemplate -Destination $readmePath
-}
+
 $localVersions = @(Get-ChildItem -LiteralPath $target -Directory |
 	Where-Object { $_.Name -match '^\d+\.\d+$' } |
 	ForEach-Object { $_.Name } | Sort-Object { [version]$_ })
-# Руками, а не ConvertTo-Json: форматирование PS 5.1 не совпало бы с py-портом.
-# Версия без записи о происхождении (скопирована вручную) — с пустыми полями.
+
+
 function Esc-Json([string]$s) { return ($s -replace '\\', '\\' -replace '"', '\"') }
 $verLines = @()
 foreach ($v in $localVersions) {

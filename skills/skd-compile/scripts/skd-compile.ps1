@@ -1,13 +1,11 @@
-﻿# skd-compile v1.128 — Compile 1C DCS from JSON
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[string]$DefinitionFile,
 	[string]$Value,
 	[Parameter(Mandatory)]
 	[string]$OutputPath
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -17,17 +15,17 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -45,15 +43,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -82,11 +80,11 @@ function Read-JsonInputFile([string]$path) {
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -143,7 +141,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -160,7 +158,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -192,8 +190,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -213,7 +211,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- 1. Load and validate JSON ---
+
 
 if ($DefinitionFile -and $Value) {
 	Write-Error "Cannot use both -DefinitionFile and -Value"
@@ -243,9 +241,9 @@ if ($DefinitionFile) {
 
 $def = ConvertFrom-JsonInput $json $jsonSource -Inline:$jsonInline
 
-# --- Sentinel check: refuse to compile if JSON contains skd-decompile sentinels ---
-# These mark places the decompiler couldn't reverse cleanly; user must resolve
-# them manually before compile (see <basename>.warnings.md alongside the JSON).
+
+
+
 $script:foundSentinels = @()
 function Scan-Sentinels {
 	param($obj, [string]$path)
@@ -289,10 +287,10 @@ if (-not $def.dataSets -or $def.dataSets.Count -eq 0) {
 	exit 1
 }
 
-# Base directory for resolving @file references in query
+
 $script:queryBaseDir = if ($DefinitionFile) { [System.IO.Path]::GetDirectoryName($DefinitionFile) } else { (Get-Location).Path }
 
-# --- 2. XML helpers ---
+
 
 $script:xml = New-Object System.Text.StringBuilder 16384
 
@@ -303,7 +301,7 @@ function X {
 
 function Esc-Xml {
 	param([string]$s)
-	# Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('"','&quot;')
 }
 
@@ -335,7 +333,7 @@ function Resolve-TextFromFile {
 
 function Emit-MLText {
 	param([string]$tag, $text, [string]$indent, [switch]$NoXsiType)
-	# Empty value → self-closing tag (matches platform output)
+
 	if ($null -eq $text -or ($text -is [string] -and $text -eq '')) {
 		if ($NoXsiType) {
 			X "$indent<$tag/>"
@@ -349,7 +347,7 @@ function Emit-MLText {
 	} else {
 		X "$indent<$tag xsi:type=`"v8:LocalStringType`">"
 	}
-	# Multi-lang: object form { ru: "...", en: "..." } → one <v8:item> per language
+
 	if ($text -is [System.Management.Automation.PSCustomObject] -or $text -is [hashtable] -or $text -is [System.Collections.IDictionary]) {
 		$props = if ($text -is [System.Management.Automation.PSCustomObject]) { $text.PSObject.Properties } else { $text.GetEnumerator() | ForEach-Object { @{ Name = $_.Key; Value = $_.Value } } }
 		foreach ($p in $props) {
@@ -373,9 +371,9 @@ function New-Guid-String {
 	return [System.Guid]::NewGuid().ToString()
 }
 
-# --- 3. Resolve defaults ---
 
-# DataSources
+
+
 $dataSources = @()
 if ($def.dataSources) {
 	foreach ($ds in $def.dataSources) {
@@ -390,7 +388,7 @@ if ($def.dataSources) {
 
 $defaultSource = $dataSources[0].name
 
-# Auto-name dataSets
+
 $dsIndex = 1
 foreach ($ds in $def.dataSets) {
 	if (-not $ds.name) {
@@ -399,12 +397,12 @@ foreach ($ds in $def.dataSets) {
 	$dsIndex++
 }
 
-# --- 4. Type system ---
 
-# Type synonyms — normalize Russian/common names to canonical DSL types
-# Use case-sensitive hashtable to avoid PS 5.1 DuplicateKeyInHashLiteral
+
+
+
 $script:typeSynonyms = New-Object System.Collections.Hashtable
-# Russian names (case doesn't matter — we'll also do case-insensitive lookup)
+
 $script:typeSynonyms["число"] = "decimal"
 $script:typeSynonyms["строка"] = "string"
 $script:typeSynonyms["булево"] = "boolean"
@@ -412,14 +410,14 @@ $script:typeSynonyms["дата"] = "date"
 $script:typeSynonyms["датавремя"] = "dateTime"
 $script:typeSynonyms["время"] = "time"
 $script:typeSynonyms["стандартныйпериод"] = "StandardPeriod"
-# English canonical (lowercase for lookup)
+
 $script:typeSynonyms["bool"] = "boolean"
 $script:typeSynonyms["str"] = "string"
 $script:typeSynonyms["int"] = "decimal"
 $script:typeSynonyms["integer"] = "decimal"
 $script:typeSynonyms["number"] = "decimal"
 $script:typeSynonyms["num"] = "decimal"
-# Reference synonyms (Russian, lowercase)
+
 $script:typeSynonyms["справочникссылка"] = "CatalogRef"
 $script:typeSynonyms["документссылка"] = "DocumentRef"
 $script:typeSynonyms["перечислениессылка"] = "EnumRef"
@@ -430,28 +428,28 @@ function Resolve-TypeStr {
 	param([string]$typeStr)
 	if (-not $typeStr) { return $typeStr }
 
-	# Прощающий ввод: ведущий префикс приходит копипастой из выгрузки. Без срезания он ломает
-	# поиск в словаре — русское имя типа остаётся непереведённым, и платформа отвечает
-	# «Неизвестное имя типа». cfg: снимаем всегда — он однозначно означает текущую конфигурацию.
-	# Сгенерированный dNpM: (в корпусе на этом URI встречаются d4p1, d5p1, d6p1 — имя префикса
-	# платформа выдаёт по порядку объявления) снимаем ТОЛЬКО у ссылочных типов, с точкой:
-	# сам по себе префикс многозначен — в формах d5p1:Chart, d5p1:TextDocument,
-	# d5p1:GeographicalSchema адресуют чужие пространства имён, и там он часть значения.
+
+
+
+
+
+
+
 	if ($typeStr.StartsWith('cfg:')) {
 		$typeStr = $typeStr.Substring(4)
 	} elseif ($typeStr.Contains('.') -and $typeStr -match '^d\d+p\d+:') {
 		$typeStr = $typeStr.Substring($typeStr.IndexOf(':') + 1)
 	}
 
-	# Хвосты, которые дописывает вывод meta-info к множествам типов: суффикс обобщённого метатипа
-	# и счётчик состава. Копипаста строки оттуда — обычный путь, поэтому хвост снимаем молча.
-	# Срезаем ТОЛЬКО эти известные формы: круглые скобки заняты параметризованными типами
-	# (Число(15,2)), слепой срез скобок сломал бы их.
+
+
+
+
 	$typeStr = ($typeStr -replace '\s*\((?:все|all)\)\s*$', '').Trim()
 	$typeStr = ($typeStr -replace '\s*[—-]\s*(?:типов|types):\s*\d+\s*$', '').Trim()
 	$typeStr = ($typeStr -replace '\s*\((?:типов|types):\s*\d+\)\s*$', '').Trim()
 
-	# Параметризованные типы: Number(15,2), Строка(100)
+
 	if ($typeStr -match '^([^(]+)\((.+)\)$') {
 		$baseName = $Matches[1].Trim()
 		$params = $Matches[2]
@@ -460,17 +458,17 @@ function Resolve-TypeStr {
 		return $typeStr
 	}
 
-	# Ссылочные типы: СправочникСсылка.Организации → CatalogRef.Организации
+
 	if ($typeStr.Contains('.')) {
 		$dotIdx = $typeStr.IndexOf('.')
 		$prefix = $typeStr.Substring(0, $dotIdx)
-		$suffix = $typeStr.Substring($dotIdx)  # includes the dot
+		$suffix = $typeStr.Substring($dotIdx)
 		$resolved = $script:typeSynonyms[$prefix.ToLower()]
 		if ($resolved) { return "$resolved$suffix" }
 		return $typeStr
 	}
 
-	# Простое имя
+
 	$resolved = $script:typeSynonyms[$typeStr.ToLower()]
 	if ($resolved) { return $resolved }
 	return $typeStr
@@ -481,9 +479,9 @@ function Emit-ValueType {
 
 	if (-not $typeStr) { return }
 
-	# Составной тип: по XSD TypeDescription сначала все Type, затем TypeSet, затем квалификаторы
-	# (Number, String, Date, BinaryData) — а не «тип со своими квалификаторами» подряд. Каждый тип
-	# пишем во временный буфер и раскладываем строки по разделам; квалификатор вида — один.
+
+
+
 	if ($typeStr -is [array] -or $typeStr -is [System.Collections.IList]) {
 		$saved = $script:xml
 		$types = New-Object System.Collections.ArrayList
@@ -530,16 +528,16 @@ function Emit-SingleValueType {
 
 	if (-not $typeStr) { return }
 
-	# Resolve synonyms first
+
 	$typeStr = Resolve-TypeStr $typeStr
 
-	# boolean
+
 	if ($typeStr -eq "boolean") {
 		X "$indent<v8:Type>xs:boolean</v8:Type>"
 		return
 	}
 
-	# string, string(N), string(N,fix) — fix → AllowedLength=Fixed
+
 	if ($typeStr -match '^string(\((\d+)(,(fix|fixed))?\))?$') {
 		$len = if ($Matches[2]) { $Matches[2] } else { "0" }
 		$al = if ($Matches[4]) { "Fixed" } else { "Variable" }
@@ -551,12 +549,12 @@ function Emit-SingleValueType {
 		return
 	}
 
-	# decimal forms (defaults — bare decimal = money 10,2; decimal(N) = integer N,0):
-	#   decimal                       → 10,2,Any
-	#   decimal(N)                    → N,0,Any
-	#   decimal(N,nonneg)             → N,0,Nonnegative
-	#   decimal(N,M)                  → N,M,Any
-	#   decimal(N,M,nonneg)           → N,M,Nonnegative
+
+
+
+
+
+
 	if ($typeStr -match '^decimal(\((\d+)(,(\d+))?(,nonneg)?\))?$') {
 		if (-not $Matches[1]) {
 			$digits = "10"; $fraction = "2"; $sign = "Any"
@@ -574,7 +572,7 @@ function Emit-SingleValueType {
 		return
 	}
 
-	# date / dateTime / time — all use xs:dateTime, differ only in DateFractions
+
 	if ($typeStr -match '^(date|dateTime|time)$') {
 		$fractions = switch ($typeStr) {
 			"date"     { "Date" }
@@ -588,28 +586,28 @@ function Emit-SingleValueType {
 		return
 	}
 
-	# StandardPeriod
+
 	if ($typeStr -eq "StandardPeriod") {
 		X "$indent<v8:Type>v8:StandardPeriod</v8:Type>"
 		return
 	}
 
-	# Reference types: CatalogRef.XXX, DocumentRef.XXX, EnumRef.XXX, etc.
-	# Real DCS files use inline namespace d5p1="http://v8.1c.ru/8.1/data/enterprise/current-config"
+
+
 	if ($typeStr -match '^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef)\.') {
 		X "$indent<v8:Type xmlns:d5p1=`"http://v8.1c.ru/8.1/data/enterprise/current-config`">d5p1:$(Esc-XmlText $typeStr)</v8:Type>"
 		return
 	}
 
-	# TypeSet (композитный тип-набор): голое имя без точки, типа DocumentRef / CatalogRef /
-	# EnumRef / ChartOfAccountsRef / etc. (все ссылки указанного класса).
-	# Эмитим <v8:TypeSet xmlns:dN="..."> вместо <v8:Type>.
+
+
+
 	if ($typeStr -match '^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|BusinessProcessRef|TaskRef|ExchangePlanRef|InformationRegisterRef|AnyRef)$') {
 		X "$indent<v8:TypeSet xmlns:d5p1=`"http://v8.1c.ru/8.1/data/enterprise/current-config`">d5p1:$(Esc-XmlText $typeStr)</v8:TypeSet>"
 		return
 	}
 
-	# Fallback — assume dot-qualified types are also config references
+
 	if ($typeStr.Contains('.')) {
 		X "$indent<v8:Type xmlns:d5p1=`"http://v8.1c.ru/8.1/data/enterprise/current-config`">d5p1:$(Esc-XmlText $typeStr)</v8:Type>"
 		return
@@ -618,7 +616,7 @@ function Emit-SingleValueType {
 	X "$indent<v8:Type>$(Esc-XmlText $typeStr)</v8:Type>"
 }
 
-# --- 5. Field shorthand parser ---
+
 
 function Parse-FieldShorthand {
 	param([string]$s)
@@ -629,26 +627,26 @@ function Parse-FieldShorthand {
 		roleExtras = [ordered]@{}
 	}
 
-	# Extract @roles
+
 	$roleMatches = [regex]::Matches($s, '@(\w+)')
 	foreach ($m in $roleMatches) {
 		$result.roles += $m.Groups[1].Value
 	}
 	$s = [regex]::Replace($s, '\s*@\w+', '')
 
-	# Extract #restrictions
+
 	$restrictMatches = [regex]::Matches($s, '#(\w+)')
 	foreach ($m in $restrictMatches) {
 		$result.restrict += $m.Groups[1].Value
 	}
 	$s = [regex]::Replace($s, '\s*#\w+', '')
 
-	# Extract role kv=value (e.g. balanceGroupName=Сумма balanceType=OpeningBalance)
+
 	$kvMatches = [regex]::Matches($s, '(\w+)=(\S+)')
 	foreach ($m in $kvMatches) { $result.roleExtras[$m.Groups[1].Value] = $m.Groups[2].Value }
 	$s = [regex]::Replace($s, '\s*\w+=\S+', '')
 
-	# Split name: type
+
 	$s = $s.Trim()
 	if ($s.Contains(':')) {
 		$parts = $s -split ':', 2
@@ -662,8 +660,8 @@ function Parse-FieldShorthand {
 	return $result
 }
 
-# Universal role spec parser: string / array / object / null
-# Returns @{ tokens = @(...); extras = [ordered]@{...} }
+
+
 function Parse-RoleSpec {
 	param($spec)
 	$tokens = @()
@@ -702,7 +700,7 @@ function Parse-RoleSpec {
 		}
 	}
 
-	# Deprecated alias: balanceGroup → balanceGroupName (старое имя в коде compile, в реальном XML — Name)
+
 	if ($extras.Contains('balanceGroup') -and -not $extras.Contains('balanceGroupName')) {
 		$extras['balanceGroupName'] = $extras['balanceGroup']
 		$extras.Remove('balanceGroup')
@@ -711,38 +709,38 @@ function Parse-RoleSpec {
 	return @{ tokens = $tokens; extras = $extras }
 }
 
-# --- 6. Total field shorthand parser ---
+
 
 function Parse-TotalShorthand {
 	param([string]$s)
 
-	# "DataPath: Func" or "DataPath: Func(expr)"
+
 	$parts = $s -split ':', 2
 	$dataPath = $parts[0].Trim()
 	$funcPart = $parts[1].Trim()
 
-	# Known DCS aggregate functions (ru + en)
+
 	$aggFuncs = @('Сумма','Количество','Минимум','Максимум','Среднее',
 	              'Sum','Count','Min','Max','Avg',
 	              'Minimum','Maximum','Average')
 
 	if ($funcPart -match '^\w+\(') {
-		# Already has expression form: Func(expr)
+
 		return @{ dataPath = $dataPath; expression = $funcPart }
 	} elseif ($funcPart -in $aggFuncs) {
-		# Short: Func → Func(DataPath)
+
 		return @{ dataPath = $dataPath; expression = "$funcPart($dataPath)" }
 	} else {
-		# Identity or custom expression — use as-is
+
 		return @{ dataPath = $dataPath; expression = $funcPart }
 	}
 }
 
-# --- 7. Parameter shorthand parser ---
+
 
 function Split-ValueListCsv {
-	# Split on top-level commas (respecting 'single'/"double" quotes), strip quotes,
-	# drop empties. No ':' handling — values may contain colons (dateTime).
+
+
 	param([string]$s)
 	$result = @()
 	if ($null -eq $s) { return ,$result }
@@ -770,31 +768,31 @@ function Parse-ParamShorthand {
 
 	$result = @{ name = ""; type = ""; value = $null; autoDates = $false; title = $null }
 
-	# Extract @autoDates flag
+
 	if ($s -match '@autoDates') {
 		$result.autoDates = $true
 		$s = $s -replace '\s*@autoDates', ''
 	}
 
-	# Extract @valueList flag
+
 	if ($s -match '@valueList') {
 		$result.valueListAllowed = $true
 		$s = $s -replace '\s*@valueList', ''
 	}
 
-	# Extract @hidden flag
+
 	if ($s -match '@hidden') {
 		$result.hidden = $true
 		$s = $s -replace '\s*@hidden', ''
 	}
 
-	# Extract optional [Title] (mirrors Parse-FieldShorthand)
+
 	if ($s -match '\[([^\]]*)\]') {
 		$result.title = $Matches[1].Trim()
 		$s = ($s -replace '\s*\[[^\]]*\]\s*', ' ').Trim()
 	}
 
-	# Split "Name: Type = Value" — RHS may be empty (`= ` / `=`) → treated as empty value
+
 	if ($s -match '^([^:]+):\s*(\S+)(\s*=\s*(.*))?$') {
 		$result.name = $Matches[1].Trim()
 		$result.type = Resolve-TypeStr ($Matches[2].Trim())
@@ -802,7 +800,7 @@ function Parse-ParamShorthand {
 			$rhs = $Matches[4].Trim()
 			$items = Split-ValueListCsv $rhs
 			if ($items.Count -ge 2) {
-				# Multi-value default → list; valueListAllowed implied
+
 				$result.value = $items
 				$result.valueListAllowed = $true
 			} elseif ($items.Count -eq 1) {
@@ -818,17 +816,17 @@ function Parse-ParamShorthand {
 	return $result
 }
 
-# --- 8. Calculated field shorthand parser ---
+
 
 function Parse-CalcShorthand {
 	param([string]$s)
 
-	# Pattern: "Name [Title]: type = Expression #noField #noFilter ...".
-	# - `[Title]` is extracted only from the LHS of '=' so that `[...]` inside
-	#   an expression (e.g. index access) isn't interpreted as a title.
-	# - `#restrict` flags use a known-names pattern and are extracted globally —
-	#   the docs put them after `=`, and the closed flag set avoids matching
-	#   `#word` that happens to appear inside a string literal.
+
+
+
+
+
+
 	$restrictPattern = '#(noField|noFilter|noCondition|noGroup|noOrder)\b'
 
 	$restrict = @()
@@ -870,14 +868,14 @@ function Parse-CalcShorthand {
 	}
 }
 
-# --- 8b. DataParameter shorthand parser ---
-# Formats: "Период = LastMonth @user", "Организация @off @user", "Период @user"
+
+
 function Parse-DataParamShorthand {
 	param([string]$s)
 
 	$result = @{ parameter = ""; value = $null; use = $true; userSettingID = $null; viewMode = $null }
 
-	# Extract @flags
+
 	if ($s -match '@user') {
 		$result.userSettingID = "auto"
 		$s = $s -replace '\s*@user', ''
@@ -897,12 +895,12 @@ function Parse-DataParamShorthand {
 
 	$s = $s.Trim()
 
-	# Split "Name = Value"
+
 	if ($s -match '^([^=]+)=\s*(.+)$') {
 		$result.parameter = $Matches[1].Trim()
 		$valStr = $Matches[2].Trim()
 
-		# Detect StandardPeriod variants
+
 		$periodVariants = @("Custom","Today","ThisWeek","ThisTenDays","ThisMonth","ThisQuarter","ThisHalfYear","ThisYear","FromBeginningOfThisWeek","FromBeginningOfThisTenDays","FromBeginningOfThisMonth","FromBeginningOfThisQuarter","FromBeginningOfThisHalfYear","FromBeginningOfThisYear","LastWeek","LastTenDays","LastMonth","LastQuarter","LastHalfYear","LastYear","NextDay","NextWeek","NextTenDays","NextMonth","NextQuarter","NextHalfYear","NextYear","TillEndOfThisWeek","TillEndOfThisTenDays","TillEndOfThisMonth","TillEndOfThisQuarter","TillEndOfThisHalfYear","TillEndOfThisYear")
 		if ($periodVariants -contains $valStr) {
 			$result.value = @{ variant = $valStr }
@@ -920,14 +918,14 @@ function Parse-DataParamShorthand {
 	return $result
 }
 
-# --- 8c. Filter item shorthand parser ---
-# Formats: "Организация = _ @off @user", "Дата >= 2024-01-01T00:00:00", "Статус filled"
+
+
 function Parse-FilterShorthand {
 	param([string]$s)
 
 	$result = @{ field = ""; op = "Equal"; value = $null; use = $true; userSettingID = $null; viewMode = $null; presentation = $null }
 
-	# Extract @flags
+
 	if ($s -match '@user') {
 		$result.userSettingID = "auto"
 		$s = $s -replace '\s*@user', ''
@@ -951,8 +949,8 @@ function Parse-FilterShorthand {
 
 	$s = $s.Trim()
 
-	# Try to match: Field op Value, or Field op (no value for filled/notFilled)
-	# Operators sorted longest first to match >= before >
+
+
 	$opPatterns = @('<>', '>=', '<=', '=', '>', '<',
 		'notIn\b', 'in\b', 'inHierarchy\b', 'inListByHierarchy\b',
 		'notContains\b', 'contains\b', 'notBeginsWith\b', 'beginsWith\b',
@@ -964,7 +962,7 @@ function Parse-FilterShorthand {
 		$opRaw = $Matches[2].Trim()
 		$valPart = if ($Matches[3]) { $Matches[3].Trim() } else { "" }
 
-		# Map op
+
 		$opMap = @{
 			"=" = "Equal"; "<>" = "NotEqual"; ">" = "Greater"; ">=" = "GreaterOrEqual"
 			"<" = "Less"; "<=" = "LessOrEqual"; "in" = "InList"; "notIn" = "NotInList"
@@ -976,7 +974,7 @@ function Parse-FilterShorthand {
 		$mapped = $opMap[$opRaw]
 		if ($mapped) { $result.op = $opRaw } else { $result.op = $opRaw }
 
-		# Parse value (skip "_" which means empty/placeholder)
+
 		if ($valPart -and $valPart -ne "_") {
 			if ($valPart -eq "true" -or $valPart -eq "false") {
 				$result.value = [bool]($valPart -eq "true")
@@ -996,14 +994,14 @@ function Parse-FilterShorthand {
 			}
 		}
 	} else {
-		# No operator found — just a field name
+
 		$result.field = $s
 	}
 
 	return $result
 }
 
-# --- 9. Comparison type mapper ---
+
 
 $script:comparisonTypes = @{
 	"=" = "Equal"; "<>" = "NotEqual"
@@ -1016,7 +1014,7 @@ $script:comparisonTypes = @{
 	"filled" = "Filled"; "notFilled" = "NotFilled"
 }
 
-# --- 10. Output parameter type detection ---
+
 
 $script:outputParamTypes = @{
 	"Заголовок" = "mltext"
@@ -1035,9 +1033,9 @@ $script:outputParamTypes = @{
 	"ТипМакета" = "dcsset:DataCompositionGroupTemplateType"
 }
 
-# --- 11. Emit sections ---
 
-# === DataSources ===
+
+
 function Emit-DataSources {
 	foreach ($ds in $dataSources) {
 		X "`t<dataSource>"
@@ -1047,7 +1045,7 @@ function Emit-DataSources {
 	}
 }
 
-# === Fields ===
+
 function Has-JsonProp {
 	param($obj, [string]$name)
 	if ($null -eq $obj) { return $false }
@@ -1112,9 +1110,9 @@ function Emit-InputParameters {
 				X "$indent`t`t</dcscor:value>"
 			}
 		} elseif (Has-JsonProp $item 'value') {
-			# Simple typed value — определяем xsi:type из JSON-типа
+
 			$val = $item.value
-			# Явный кастомный type из decompile: {uri, name} → <value xmlns:dN="uri" xsi:type="dN:name">
+
 			$customType = $null
 			if (Has-JsonProp $item 'valueType') {
 				$vtSrc = $item.valueType
@@ -1136,7 +1134,7 @@ function Emit-InputParameters {
 			} elseif ($val -is [int] -or $val -is [long] -or $val -is [double] -or $val -is [decimal]) {
 				X "$indent`t`t<dcscor:value xsi:type=`"xs:decimal`">$val</dcscor:value>"
 			} elseif ($val -is [hashtable] -or $val -is [System.Collections.IDictionary] -or $val -is [PSCustomObject]) {
-				# Multilang dict {ru, en, ...} → LocalStringType
+
 				Emit-MLText -tag "dcscor:value" -text $val -indent "$indent`t`t"
 			} else {
 				X "$indent`t`t<dcscor:value xsi:type=`"xs:string`">$(Esc-XmlText "$val")</dcscor:value>"
@@ -1147,9 +1145,9 @@ function Emit-InputParameters {
 	X "$indent</inputParameters>"
 }
 
-# Флаги ограничения использования — в порядке XSD FieldUseRestriction (field condition group order),
-# а не в порядке ввода: чтение по схеме (XDTO) отвергает нарушенный порядок. Имена — XML-имена
-# флагов; дубли (noFilter и noCondition дают один condition) схлопываются.
+
+
+
 function Emit-RestrictionFlags {
 	param([object[]]$names, [string]$indent)
 	$flagOrder = @('field', 'condition', 'group', 'order')
@@ -1159,8 +1157,8 @@ function Emit-RestrictionFlags {
 	}
 }
 
-# Флаги запрета: DSL-имя → XML-имя. Один разбор и для эмиттеров, и для подбора полей варианта
-# по умолчанию — иначе поле, которому эмиттер запрета не пишет, молча выпадало бы из выбора.
+
+
 $script:restrictMap = @{
 	"noField" = "field"; "noFilter" = "condition"; "noCondition" = "condition"
 	"noGroup" = "group"; "noOrder" = "order"
@@ -1170,9 +1168,9 @@ function Resolve-RestrictFlags($tokens) {
 	return ,@(@($tokens) | ForEach-Object { $script:restrictMap["$_"] })
 }
 
-# Запрет в объектной форме поля (набора или вычисляемого): restrict, иначе useRestriction —
-# объект XML-флагов { field, condition, group, order }, массив или строка "#noField #noFilter"
-# (решётка необязательна)
+
+
+
 function Get-ObjectRestrict($o) {
 	$tokens = @()
 	$obj = $null
@@ -1192,13 +1190,13 @@ function Get-ObjectRestrict($o) {
 	return @{ tokens = $tokens; obj = $obj }
 }
 
-# Запрет поля набора: shorthand "Поле #noField" или объектная форма
+
 function Get-FieldRestrict($fieldDef) {
 	if ($fieldDef -is [string]) { return @{ tokens = @((Parse-FieldShorthand $fieldDef).restrict); obj = $null } }
 	return (Get-ObjectRestrict $fieldDef)
 }
 
-# Запрет вычисляемого поля: shorthand "Имя = Выражение #noField" или объектная форма
+
 function Get-CalcRestrict($cf) {
 	if ($cf -is [string]) {
 		$parsed = Parse-CalcShorthand $cf
@@ -1219,8 +1217,8 @@ function Get-RestrictFlagNames($restrict) {
 	return (Resolve-RestrictFlags $restrict.tokens)
 }
 
-# <useRestriction> пишется, только когда есть хотя бы один известный флаг: булево
-# useRestriction: true (форма параметров) или { field: false } не дают пустой пары
+
+
 function Test-HasRestrict($restrict) {
 	$names = Get-RestrictFlagNames $restrict
 	return @($names | Where-Object { $_ -in @('field', 'condition', 'group', 'order') }).Count -gt 0
@@ -1247,13 +1245,13 @@ function Emit-Field {
 			appearance = [ordered]@{}
 			roleExtras = [ordered]@{}
 		}
-		# Parse role (string shorthand / array / object — единый формат с /skd-edit set-field-role)
+
 		if ($fieldDef.role) {
 			$parsed = Parse-RoleSpec $fieldDef.role
 			$f.roles = $parsed.tokens
 			$f.roleExtras = $parsed.extras
 		}
-		# Parse appearance (сохраняем значение как есть — может быть string или multilang dict)
+
 		if ($fieldDef.appearance) {
 			foreach ($prop in $fieldDef.appearance.PSObject.Properties) {
 				$f.appearance[$prop.Name] = $prop.Value
@@ -1262,29 +1260,29 @@ function Emit-Field {
 		if ($fieldDef.presentationExpression) {
 			$f["presentationExpression"] = "$($fieldDef.presentationExpression)"
 		}
-		# attrRestrict
+
 		if ($fieldDef.attrRestrict) {
 			$f["attrRestrict"] = @($fieldDef.attrRestrict)
 		}
-		# availableValues — array of {value, presentation}
+
 		if ($fieldDef.availableValues) {
 			$f["availableValues"] = $fieldDef.availableValues
 		}
-		# orderExpression — {expression, orderType, autoOrder}
+
 		if ($fieldDef.orderExpression) {
 			$f["orderExpression"] = $fieldDef.orderExpression
 		}
-		# inputParameters — массив элементов, типизированных по форме value
+
 		if ($null -ne $fieldDef.inputParameters) {
 			$f["inputParameters"] = $fieldDef.inputParameters
 		}
-		# folder: true → DataSetFieldFolder (поле-папка для UI-группировки, только dataPath+title)
+
 		if ($fieldDef.folder -eq $true) {
 			$f["folder"] = $true
 		}
 	}
 
-	# DataSetFieldFolder — только dataPath + title (для UI-группировки полей в композиторе)
+
 	if ($f["folder"]) {
 		X "$indent<field xsi:type=`"DataSetFieldFolder`">"
 		X "$indent`t<dataPath>$(Esc-XmlText $f.dataPath)</dataPath>"
@@ -1297,12 +1295,12 @@ function Emit-Field {
 	X "$indent`t<dataPath>$(Esc-XmlText $f.dataPath)</dataPath>"
 	X "$indent`t<field>$(Esc-XmlText $f.field)</field>"
 
-	# Title
+
 	if ($f.title) {
 		Emit-MLText -tag "title" -text $f.title -indent "$indent`t"
 	}
 
-	# UseRestriction
+
 	$restrict = Get-FieldRestrict $fieldDef
 	if (Test-HasRestrict $restrict) {
 		X "$indent`t<useRestriction>"
@@ -1310,20 +1308,20 @@ function Emit-Field {
 		X "$indent`t</useRestriction>"
 	}
 
-	# AttributeUseRestriction
+
 	if ($f["attrRestrict"] -and $f["attrRestrict"].Count -gt 0) {
 		X "$indent`t<attributeUseRestriction>"
 		Emit-RestrictionFlags -names (Resolve-RestrictFlags $f["attrRestrict"]) -indent "$indent`t`t"
 		X "$indent`t</attributeUseRestriction>"
 	}
 
-	# Role
+
 	$hasExtras = $f["roleExtras"] -and $f["roleExtras"].Count -gt 0
 	if ($f.roles.Count -gt 0 -or $hasExtras) {
 		X "$indent`t<role>"
 		foreach ($role in $f.roles) {
 			if ($role -eq "period") {
-				# @period — sugar для periodNumber=1 + periodType=Main; extras могут переопределить.
+
 				$pnInExtras = $hasExtras -and $f["roleExtras"].Contains('periodNumber')
 				$ptInExtras = $hasExtras -and $f["roleExtras"].Contains('periodType')
 				if (-not $pnInExtras) { X "$indent`t`t<dcscom:periodNumber>1</dcscom:periodNumber>" }
@@ -1340,12 +1338,12 @@ function Emit-Field {
 		X "$indent`t</role>"
 	}
 
-	# PresentationExpression — сразу после role, до orderExpression (порядок XSD DataSetFieldField)
+
 	if ($f["presentationExpression"]) {
 		X "$indent`t<presentationExpression>$(Esc-XmlText $f["presentationExpression"])</presentationExpression>"
 	}
 
-	# OrderExpression — после presentationExpression, до valueType. Допустим массив (multi-sort).
+
 	if ($f["orderExpression"]) {
 		$oeRaw = $f["orderExpression"]
 		if ($oeRaw -is [System.Collections.IDictionary]) {
@@ -1367,19 +1365,19 @@ function Emit-Field {
 		}
 	}
 
-	# ValueType
+
 	if ($f.type) {
 		X "$indent`t<valueType>"
 		Emit-ValueType -typeStr $f.type -indent "$indent`t`t"
 		X "$indent`t</valueType>"
 	}
 
-	# Appearance
+
 	if ($f.appearance -and $f.appearance.Count -gt 0) {
 		X "$indent`t<appearance>"
 		foreach ($key in $f.appearance.Keys) {
 			$val = $f.appearance[$key]
-			# ГоризонтальноеПоложение требует специального xsi:type (v8ui:HorizontalAlign), не строка
+
 			if ($key -eq "ГоризонтальноеПоложение" -and -not ($val -is [hashtable] -or $val -is [System.Collections.IDictionary] -or $val -is [PSCustomObject])) {
 				X "$indent`t`t<dcscor:item xsi:type=`"dcsset:SettingsParameterValue`">"
 				X "$indent`t`t`t<dcscor:parameter>$(Esc-XmlText $key)</dcscor:parameter>"
@@ -1392,7 +1390,7 @@ function Emit-Field {
 		X "$indent`t</appearance>"
 	}
 
-	# AvailableValues — после appearance (порядок XSD); список значений с необязательным представлением
+
 	if ($f["availableValues"]) {
 		foreach ($av in $f["availableValues"]) {
 			X "$indent`t<availableValue>"
@@ -1413,7 +1411,7 @@ function Emit-Field {
 		}
 	}
 
-	# InputParameters — в конце field
+
 	if ($f["inputParameters"]) {
 		Emit-InputParameters -ip $f["inputParameters"] -indent "$indent`t"
 	}
@@ -1421,11 +1419,11 @@ function Emit-Field {
 	X "$indent</field>"
 }
 
-# === DataSets ===
+
 function Emit-DataSet {
 	param($ds, [string]$indent, [string]$tagName = "dataSet")
 
-	# Determine type
+
 	if ($ds.items) {
 		$dsType = "DataSetUnion"
 	} elseif ($ds.objectName) {
@@ -1437,20 +1435,20 @@ function Emit-DataSet {
 	X "$indent<$tagName xsi:type=`"$dsType`">"
 	X "$indent`t<name>$(Esc-XmlText "$($ds.name)")</name>"
 
-	# Fields
+
 	if ($ds.fields) {
 		foreach ($f in $ds.fields) {
 			Emit-Field -fieldDef $f -indent "$indent`t"
 		}
 	}
 
-	# DataSource (not for Union)
+
 	if ($dsType -ne "DataSetUnion") {
 		$src = if ($ds.source) { "$($ds.source)" } else { $defaultSource }
 		X "$indent`t<dataSource>$(Esc-XmlText $src)</dataSource>"
 	}
 
-	# Type-specific content
+
 	if ($dsType -eq "DataSetQuery") {
 		$queryText = Resolve-TextFromFile "$($ds.query)" $script:queryBaseDir
 		X "$indent`t<query>$(Esc-XmlText $queryText)</query>"
@@ -1461,7 +1459,7 @@ function Emit-DataSet {
 		X "$indent`t<objectName>$(Esc-XmlText "$($ds.objectName)")</objectName>"
 	} elseif ($dsType -eq "DataSetUnion") {
 		foreach ($item in $ds.items) {
-			# Union inner items are wrapped as <item xsi:type="...">
+
 			Emit-DataSet -ds $item -indent "$indent`t" -tagName "item" | Out-Null
 		}
 	}
@@ -1475,7 +1473,7 @@ function Emit-DataSets {
 	}
 }
 
-# === DataSetLinks ===
+
 function Emit-DataSetLinks {
 	if (-not $def.dataSetLinks) { return }
 	foreach ($link in $def.dataSetLinks) {
@@ -1504,13 +1502,13 @@ function Emit-DataSetLinks {
 	}
 }
 
-# === CalculatedFields ===
+
 function Emit-CalcFields {
 	if (-not $def.calculatedFields) { return }
 	foreach ($cf in $def.calculatedFields) {
-		# Collect dataPath/expression/title/type/restrict/appearance from either
-		# shorthand string or object form. Object form accepts dataPath/field/name
-		# as synonyms; useRestriction/restrict accepts object, array, or flag string.
+
+
+
 		$title = ""
 		$typeStr = ""
 		$appearance = $null
@@ -1547,7 +1545,7 @@ function Emit-CalcFields {
 		if ($appearance) {
 			X "`t`t<appearance>"
 			foreach ($prop in $appearance.PSObject.Properties) {
-				# ГоризонтальноеПоложение — особый xsi:type (если не multilang)
+
 				if ($prop.Name -eq "ГоризонтальноеПоложение" -and -not ($prop.Value -is [hashtable] -or $prop.Value -is [System.Collections.IDictionary] -or $prop.Value -is [PSCustomObject])) {
 					X "`t`t`t<dcscor:item xsi:type=`"dcsset:SettingsParameterValue`">"
 					X "`t`t`t`t<dcscor:parameter>$(Esc-XmlText $prop.Name)</dcscor:parameter>"
@@ -1559,7 +1557,7 @@ function Emit-CalcFields {
 			}
 			X "`t`t</appearance>"
 		}
-		# valueType — последним: после useRestriction и appearance (порядок XSD CalculatedField)
+
 		if ($typeStr) {
 			X "`t`t<valueType>"
 			Emit-ValueType -typeStr $typeStr -indent "`t`t`t"
@@ -1570,7 +1568,7 @@ function Emit-CalcFields {
 	}
 }
 
-# === TotalFields ===
+
 function Emit-TotalFields {
 	if (-not $def.totalFields) { return }
 	foreach ($tf in $def.totalFields) {
@@ -1596,7 +1594,7 @@ function Emit-TotalFields {
 	}
 }
 
-# === Parameters ===
+
 
 function Emit-SingleParam {
 	param($p, $parsed)
@@ -1604,8 +1602,8 @@ function Emit-SingleParam {
 	X "`t<parameter>"
 	X "`t`t<name>$(Esc-XmlText $parsed.name)</name>"
 
-	# Title (from parsed first, then from object form; accept `presentation` as
-	# a synonym — 1C UI labels a parameter's caption "Представление").
+
+
 	$title = ""
 	if ($parsed.title) {
 		$title = $parsed.title
@@ -1618,27 +1616,27 @@ function Emit-SingleParam {
 		Emit-MLText -tag "title" -text $title -indent "`t`t"
 	}
 
-	# ValueType
+
 	if ($parsed.type) {
 		X "`t`t<valueType>"
 		Emit-ValueType -typeStr $parsed.type -indent "`t`t`t"
 		X "`t`t</valueType>"
 	}
 
-	# Value — for valueListAllowed params Designer omits <value> when empty
+
 	$vla = [bool]$parsed.valueListAllowed
-	# Multi-value (массив значений по умолчанию для valueListAllowed-параметра) — эмитим
-	# каждый отдельным <value>. Различаем массив значений от composite type (тоже array,
-	# но в parsed.type).
+
+
+
 	$valIsArray = ($parsed.value -is [array]) -or ($parsed.value -is [System.Collections.IList] -and $parsed.value -isnot [string])
 	if ($parsed.type -is [array] -or $parsed.type -is [System.Collections.IList]) {
-		# Composite type — Designer writes xsi:nil for any empty composite;
-		# non-empty composite values are uncommon and would need per-type tagging.
+
+
 		if (Test-EmptyValue $parsed.value) {
 			if (-not $vla) { X "`t`t<value xsi:nil=`"true`"/>" }
 		}
 	} elseif ($parsed.nilValue -eq $true) {
-		# Принудительный xsi:nil даже когда тип известен (для bit-perfect round-trip).
+
 		if (-not $vla) { X "`t`t<value xsi:nil=`"true`"/>" }
 	} elseif ($valIsArray) {
 		foreach ($v in @($parsed.value)) {
@@ -1648,34 +1646,34 @@ function Emit-SingleParam {
 		Emit-ParamValue -type $parsed.type -val $parsed.value -indent "`t`t" -valueListAllowed $vla
 	}
 
-	# Hidden implies useRestriction=true + availableAsField=false
+
 	if ($parsed.hidden -eq $true) {
 		$parsed.availableAsField = $false
 		$parsed.useRestriction = $true
 	}
 
-	# UseRestriction — платформа всегда эмитит этот тег у параметра (true/false)
+
 	$urEmit = $false
 	if ($parsed.useRestriction -eq $true) { $urEmit = $true }
 	elseif ($p -isnot [string] -and $p.useRestriction -eq $true) { $urEmit = $true }
 	X ("`t`t<useRestriction>" + $(if ($urEmit) { 'true' } else { 'false' }) + "</useRestriction>")
 
-	# Expression
+
 	if ($parsed.expression) {
 		X "`t`t<expression>$(Esc-XmlText $parsed.expression)</expression>"
 	}
 
-	# AvailableAsField
+
 	if ($parsed.availableAsField -eq $false) {
 		X "`t`t<availableAsField>false</availableAsField>"
 	}
 
-	# ValueListAllowed
+
 	if ($parsed.valueListAllowed -eq $true) {
 		X "`t`t<valueListAllowed>true</valueListAllowed>"
 	}
 
-	# AvailableValues
+
 	if ($p -isnot [string] -and $p.availableValues) {
 		foreach ($av in $p.availableValues) {
 			X "`t`t<availableValue>"
@@ -1697,7 +1695,7 @@ function Emit-SingleParam {
 					X "`t`t`t<value xsi:type=`"$avType`">$(Esc-XmlText $avVal)</value>"
 				}
 			}
-			# `title` accepted as synonym of `presentation` — both map to the same UI label.
+
 			$avPres = if ($av.presentation) { $av.presentation } elseif ($av.title) { $av.title } else { "" }
 			if ($avPres) {
 				Emit-MLText -tag "presentation" -text $avPres -indent "`t`t`t"
@@ -1706,14 +1704,14 @@ function Emit-SingleParam {
 		}
 	}
 
-	# DenyIncompleteValues
+
 	$deny = $parsed.denyIncompleteValues -eq $true -or (
 		$null -ne $p -and $p -isnot [string] -and $p.denyIncompleteValues -eq $true)
 	if ($deny) {
 		X "`t`t<denyIncompleteValues>true</denyIncompleteValues>"
 	}
 
-	# Use — object form wins, else parsed (set by @autoDates default)
+
 	$useVal = $null
 	if ($null -ne $p -and $p -isnot [string] -and $p.use) { $useVal = "$($p.use)" }
 	elseif ($parsed.use) { $useVal = "$($parsed.use)" }
@@ -1721,7 +1719,7 @@ function Emit-SingleParam {
 		X "`t`t<use>$(Esc-XmlText $useVal)</use>"
 	}
 
-	# InputParameters на параметре (ФорматРедактирования и т.п.)
+
 	if ($null -ne $p -and $p -isnot [string] -and $p.inputParameters) {
 		Emit-InputParameters -ip $p.inputParameters -indent "`t`t"
 	}
@@ -1737,8 +1735,8 @@ function Emit-Parameters {
 		if ($p -is [string]) {
 			$parsed = Parse-ParamShorthand $p
 		} else {
-			# Composite type: ["string(10,fix)", "CatalogRef.X"] → array of resolved
-			# strings; emit-valueType handles arrays, empty value falls through to nil.
+
+
 			$resolvedType = ""
 			if ($p.type) {
 				if ($p.type -is [array] -or $p.type -is [System.Collections.IList]) {
@@ -1761,9 +1759,9 @@ function Emit-Parameters {
 			if ($p.nilValue -eq $true) { $parsed.nilValue = $true }
 		}
 
-		# @autoDates implies use=Always + denyIncompleteValues=true by default
-		# (derived &НачалоПериода/&КонецПериода need a populated period).
-		# Explicit values in object form override these defaults.
+
+
+
 		if ($parsed.autoDates) {
 			$isObj = ($p -isnot [string]) -and ($null -ne $p)
 			if (-not ($isObj -and $null -ne $p.use)) { $parsed.use = 'Always' }
@@ -1772,12 +1770,12 @@ function Emit-Parameters {
 
 		Emit-SingleParam -p $p -parsed $parsed
 
-		# Track parameter for auto dataParameters
+
 		$script:allParams += @{ name = $parsed.name; hidden = [bool]$parsed.hidden; type = "$($parsed.type)"; value = $parsed.value }
 
-		# @autoDates: auto-generate НачалоПериода and КонецПериода (canonical БСП pattern).
-		# type=dateTime + DateFractions=DateTime — иначе КонецПериода обрезается до 00:00:00
-		# и запрос `Дата МЕЖДУ &НачалоПериода И &КонецПериода` теряет данные за последний день.
+
+
+
 		if ($parsed.autoDates) {
 			$paramName = $parsed.name
 			$beginParsed = @{
@@ -1813,7 +1811,7 @@ function Emit-EmptyValue {
 
 	if ($valueListAllowed) { return }
 	$t = if ($null -eq $type) { "" } else { "$type" }
-	# Нормализация: убираем префикс xs: (валидный для valueType из decompile/DSL)
+
 	$tBare = if ($t -match '^xs:(.+)$') { $matches[1] } else { $t }
 	$pf = $tagPrefix
 
@@ -1834,7 +1832,7 @@ function Emit-EmptyValue {
 	} elseif ($tBare -eq "boolean") {
 		X "$indent<${pf}value xsi:type=`"xs:boolean`">false</${pf}value>"
 	} else {
-		# Ref types or unknown — safe nil
+
 		X "$indent<${pf}value xsi:nil=`"true`"/>"
 	}
 }
@@ -1847,7 +1845,7 @@ function Emit-ParamValue {
 		return
 	}
 
-	# val может быть строкой (variant only) или объектом {variant, startDate?, endDate?}.
+
 	$valIsDict = ($val -is [hashtable]) -or ($val -is [System.Collections.IDictionary]) -or ($val -is [PSCustomObject])
 	$variantStr = $null
 	$sdStr = $null
@@ -1863,12 +1861,12 @@ function Emit-ParamValue {
 			if ($val.Contains('endDate'))   { $edStr = "$($val['endDate'])" }
 		}
 	}
-	# JSON-булево: "$val" даёт True/False, а xs:boolean — только true/false/1/0
+
 	$valStr = if ($variantStr) { $variantStr } elseif ($val -is [bool]) { "$val".ToLower() } else { "$val" }
 
 	if ($type -eq "StandardPeriod") {
-		# Platform-pattern: startDate/endDate эмитятся ТОЛЬКО для variant=Custom.
-		# Для всех остальных вариантов (ThisMonth, LastYear, Today, ...) — без дат.
+
+
 		X "$indent<value xsi:type=`"v8:StandardPeriod`">"
 		X "$indent`t<v8:variant xsi:type=`"v8:StandardPeriodVariant`">$(Esc-XmlText $valStr)</v8:variant>"
 		if ($valStr -eq 'Custom') {
@@ -1889,7 +1887,7 @@ function Emit-ParamValue {
 	} elseif ($type -match '^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|BusinessProcessRef|TaskRef|ExchangePlanRef)\.') {
 		X "$indent<value xsi:type=`"dcscor:DesignTimeValue`">$(Esc-XmlText $valStr)</value>"
 	} else {
-		# Guess from value
+
 		if ($valStr -match '^\d{4}-\d{2}-\d{2}T') {
 			X "$indent<value xsi:type=`"xs:dateTime`">$(Esc-XmlText $valStr)</value>"
 		} elseif ($valStr -eq "true" -or $valStr -eq "false") {
@@ -1902,9 +1900,9 @@ function Emit-ParamValue {
 	}
 }
 
-# === AreaTemplate DSL ===
 
-# Built-in style presets
+
+
 $script:areaStylePresets = @{
 	none = @{
 		font = $null; fontSize = $null; bold = $false; italic = $false
@@ -1938,8 +1936,8 @@ $script:areaStylePresets = @{
 	}
 }
 
-# Load user presets from skd-styles.json
-# Search order (first found wins): 1) definition dir, 2) cwd, 3) scan-up from OutputPath for presets/skills/skd/
+
+
 $script:userStylesLoaded = $false
 $searchPaths = @(
 	(Join-Path $script:queryBaseDir "skd-styles.json"),
@@ -1958,17 +1956,17 @@ foreach ($stylesFile in $searchPaths) {
 		$userStyles = ConvertFrom-JsonInput (Read-JsonInputFile $stylesFile) $stylesFile
 		foreach ($prop in $userStyles.PSObject.Properties) {
 			$preset = @{}
-			# Start from 'data' defaults
+
 			foreach ($k in $script:areaStylePresets['data'].Keys) {
 				$preset[$k] = $script:areaStylePresets['data'][$k]
 			}
-			# If overriding existing preset, start from it instead
+
 			if ($script:areaStylePresets.ContainsKey($prop.Name)) {
 				foreach ($k in $script:areaStylePresets[$prop.Name].Keys) {
 					$preset[$k] = $script:areaStylePresets[$prop.Name][$k]
 				}
 			}
-			# Apply user overrides
+
 			foreach ($up in $prop.Value.PSObject.Properties) {
 				$preset[$up.Name] = $up.Value
 			}
@@ -1981,7 +1979,7 @@ foreach ($stylesFile in $searchPaths) {
 
 function Emit-ColorValue {
 	param([string]$color, [string]$indent)
-	# Префиксы style:/web:/win: → соответствующий xmlns + dN:Name
+
 	$colorPrefixToUri = @{
 		'style:' = 'http://v8.1c.ru/8.1/data/ui/style'
 		'web:'   = 'http://v8.1c.ru/8.1/data/ui/colors/web'
@@ -2001,29 +1999,29 @@ function Emit-ColorValue {
 function Emit-CellAppearance {
 	param($style, [double]$width = 0, [bool]$vMerge = $false, [bool]$hMerge = $false, [double]$minHeight = 0, $extraItems = @())
 	$ind = "`t`t`t`t`t`t"
-	# Если ничего внутри appearance не будет — не эмитим блок вовсе
-	# (оригинал платформы для cells без атрибутов не пишет <appearance></appearance>).
+
+
 	$hasContent = $style.bgColor -or $style.textColor -or $style.borders -or $style.font -or `
 		$style.hAlign -or $style.vAlign -or $style.wrap -or `
 		($width -gt 0) -or ($minHeight -gt 0) -or $vMerge -or $hMerge -or `
 		($extraItems -and @($extraItems).Count -gt 0)
 	if (-not $hasContent) { return }
 	X "`t`t`t`t`t<dcsat:appearance>"
-	# Background color
+
 	if ($style.bgColor) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>ЦветФона</dcscor:parameter>"
 		Emit-ColorValue $style.bgColor "$ind`t"
 		X "$ind</dcscor:item>"
 	}
-	# Text color
+
 	if ($style.textColor) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>ЦветТекста</dcscor:parameter>"
 		Emit-ColorValue $style.textColor "$ind`t"
 		X "$ind</dcscor:item>"
 	}
-	# Border color + border style (4 sides)
+
 	if ($style.borders) {
 		if ($style.borderColor) {
 			X "$ind<dcscor:item>"
@@ -2046,7 +2044,7 @@ function Emit-CellAppearance {
 		}
 		X "$ind</dcscor:item>"
 	}
-	# Font (skip if style has no font configured — for "none" preset)
+
 	if ($style.font) {
 		$boldStr = if ($style.bold) { "true" } else { "false" }
 		$italicStr = if ($style.italic) { "true" } else { "false" }
@@ -2055,28 +2053,28 @@ function Emit-CellAppearance {
 		X "$ind`t<dcscor:value xsi:type=`"v8ui:Font`" faceName=`"$($style.font)`" height=`"$($style.fontSize)`" bold=`"$boldStr`" italic=`"$italicStr`" underline=`"false`" strikeout=`"false`" kind=`"Absolute`" scale=`"100`"/>"
 		X "$ind</dcscor:item>"
 	}
-	# Horizontal alignment
+
 	if ($style.hAlign) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>ГоризонтальноеПоложение</dcscor:parameter>"
 		X "$ind`t<dcscor:value xsi:type=`"v8ui:HorizontalAlign`">$(Esc-XmlText $style.hAlign)</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Vertical alignment
+
 	if ($style.vAlign) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>ВертикальноеПоложение</dcscor:parameter>"
 		X "$ind`t<dcscor:value xsi:type=`"v8ui:VerticalAlign`">$(Esc-XmlText $style.vAlign)</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Text placement (wrap)
+
 	if ($style.wrap) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>Размещение</dcscor:parameter>"
 		X "$ind`t<dcscor:value xsi:type=`"dcscor:DataCompositionTextPlacementType`">Wrap</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Width
+
 	if ($width -gt 0) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>МинимальнаяШирина</dcscor:parameter>"
@@ -2087,44 +2085,44 @@ function Emit-CellAppearance {
 		X "$ind`t<dcscor:value xsi:type=`"xs:decimal`">$width</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Min height
+
 	if ($minHeight -gt 0) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>МинимальнаяВысота</dcscor:parameter>"
 		X "$ind`t<dcscor:value xsi:type=`"xs:decimal`">$minHeight</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Vertical merge
+
 	if ($vMerge) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>ОбъединятьПоВертикали</dcscor:parameter>"
 		X "$ind`t<dcscor:value xsi:type=`"xs:boolean`">true</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Horizontal merge
+
 	if ($hMerge) {
 		X "$ind<dcscor:item>"
 		X "$ind`t<dcscor:parameter>ОбъединятьПоГоризонтали</dcscor:parameter>"
 		X "$ind`t<dcscor:value xsi:type=`"xs:boolean`">true</dcscor:value>"
 		X "$ind</dcscor:item>"
 	}
-	# Extra appearance items (e.g. drilldown Расшифровка)
+
 	foreach ($ei in $extraItems) { X $ei }
 	X "`t`t`t`t`t</dcsat:appearance>"
 }
 
-# Cell может быть string ("text"/"{param}"/"|"/">"/null) или объектом {value, style}.
-# Helpers извлекают значение и эффективный стиль ячейки.
+
+
 function Get-CellValue {
 	param($cell)
 	if ($null -eq $cell) { return $null }
 	if ($cell -is [string]) { return $cell }
 	if ($cell -is [hashtable] -or $cell -is [System.Collections.IDictionary]) {
 		if ($cell.Contains('value')) { return $cell['value'] }
-		return $cell  # multilang dict без обёртки
+		return $cell
 	}
 	if ($cell.PSObject -and $cell.PSObject.Properties['value']) { return $cell.value }
-	# PSCustomObject без 'value' — это multilang dict ({ru, en, ...}), отдаём как есть
+
 	if ($cell -is [PSCustomObject]) { return $cell }
 	return $null
 }
@@ -2151,15 +2149,15 @@ function Emit-AreaTemplateDSL {
 	$style = $script:areaStylePresets[$styleName]
 
 	$rows = @($t.rows)
-	# PS-quirk: if-expression unwraps single-element @() результат
-	# (`$x = if (...) { @($arr) }` даёт скаляр при одном элементе).
-	# Используем обычный if вместо if-expression.
+
+
+
 	$widths = @()
 	if ($t.widths) { $widths = @($t.widths) }
 	$minHeight = if ($t.minHeight) { [double]$t.minHeight } else { 0 }
 	$colCount = if ($widths.Count -gt 0) { $widths.Count } else { $rows[0].Count }
 
-	# Build vertical merge map: vMerge[row][col] = $true if cell is merged with above
+
 	$vMerge = @{}
 	for ($r = $rows.Count - 1; $r -ge 1; $r--) {
 		$vMerge[$r] = @{}
@@ -2170,7 +2168,7 @@ function Emit-AreaTemplateDSL {
 	}
 	if (-not $vMerge.ContainsKey(0)) { $vMerge[0] = @{} }
 
-	# Build horizontal merge map: hMerge[row][col] = $true if cell is merged with left
+
 	$hMerge = @{}
 	for ($r = 0; $r -lt $rows.Count; $r++) {
 		$hMerge[$r] = @{}
@@ -2180,8 +2178,8 @@ function Emit-AreaTemplateDSL {
 		}
 	}
 
-	# Build drilldown map: param_name -> drilldown_value (только для shortcut-формы — drilldown:string).
-	# Форма C (drilldown:object) — DetailsAreaTemplateParameter с произвольным именем, в map не идёт.
+
+
 	$drilldownMap = @{}
 	if ($t.parameters) {
 		foreach ($tp in $t.parameters) {
@@ -2206,33 +2204,33 @@ function Emit-AreaTemplateDSL {
 			$isHMerged = $hMerge[$r][$c] -eq $true
 			X "`t`t`t`t<dcsat:tableCell>"
 			if ($isVMerged) {
-				# Vertically merged cell — only appearance with vMerge flag + width
+
 				Emit-CellAppearance $cellStyle $w $true
 			} elseif ($isHMerged) {
-				# Horizontally merged cell — only appearance with hMerge flag + width
+
 				Emit-CellAppearance $cellStyle $w $false $true
 			} else {
-				# Cell value
+
 				$cellIsDict = ($cellVal -is [hashtable]) -or ($cellVal -is [System.Collections.IDictionary]) -or ($cellVal -is [PSCustomObject])
 				if ($cellIsDict) {
-					# Multilang static text — эмитим напрямую с lwsTitle-подобной структурой
+
 					X "`t`t`t`t`t<dcsat:item xsi:type=`"dcsat:Field`">"
 					Emit-MLText -tag "dcsat:value" -text $cellVal -indent "`t`t`t`t`t`t"
 					X "`t`t`t`t`t</dcsat:item>"
 					$cellExtraItems = @()
 				} elseif ($null -ne $cellVal -and $cellVal -ne '') {
 					$cellStr = "$cellVal"
-					# Unescape \| and \>
+
 					if ($cellStr -eq '\|') { $cellStr = '|' }
 					elseif ($cellStr -eq '\>') { $cellStr = '>' }
 					if ($cellStr -match '^\{(.+)\}$') {
-						# Parameter reference
+
 						$paramName = $Matches[1]
 						X "`t`t`t`t`t<dcsat:item xsi:type=`"dcsat:Field`">"
 						X "`t`t`t`t`t`t<dcsat:value xsi:type=`"dcscor:Parameter`">$(Esc-XmlText $paramName)</dcsat:value>"
 						X "`t`t`t`t`t</dcsat:item>"
-						# Build drilldown appearance extra items.
-						# Приоритет: per-cell override (cell={value, drilldown}) → drilldownMap (shortcut form B).
+
+
 						$cellExtraItems = @()
 						$cellDrillOverride = $null
 						if ($cellRaw -is [PSCustomObject] -and $cellRaw.PSObject.Properties['drilldown']) {
@@ -2253,13 +2251,13 @@ function Emit-AreaTemplateDSL {
 							$cellExtraItems += "`t`t`t`t`t`t</dcscor:item>"
 						}
 					} else {
-						# Static text
+
 						X "`t`t`t`t`t<dcsat:item xsi:type=`"dcsat:Field`">"
 						Emit-MLText -tag "dcsat:value" -text $cellStr -indent "`t`t`t`t`t`t"
 						X "`t`t`t`t`t</dcsat:item>"
 					}
 				}
-				# Appearance
+
 				$h = if ($r -eq 0) { $minHeight } else { 0 }
 				if (-not $cellExtraItems) { $cellExtraItems = @() }
 				Emit-CellAppearance $cellStyle $w $false $false $h $cellExtraItems
@@ -2271,7 +2269,7 @@ function Emit-AreaTemplateDSL {
 	}
 
 	X "`t`t</template>"
-	# Parameters (reuse existing logic)
+
 	if ($t.parameters) {
 		foreach ($tp in $t.parameters) {
 			Emit-AreaTemplateParameter -tp $tp -indent "`t`t"
@@ -2280,13 +2278,13 @@ function Emit-AreaTemplateDSL {
 	X "`t</template>"
 }
 
-# Эмиссия одного параметра шаблона. Различает три формы:
-#   A. { name, expression }                                  → ExpressionAreaTemplateParameter
-#   B. { name, expression, drilldown: "X" }                  → Expression + Details(Расшифровка_X, ИмяРесурса, DrillDown) [shortcut]
-#   C. { name, drilldown: { field, expression, action? } }   → DetailsAreaTemplateParameter с произвольным name
+
+
+
+
 function Emit-AreaTemplateParameter {
 	param($tp, [string]$indent)
-	# Определяем форму C: drilldown — объект с полем field или expression.
+
 	$dd = $tp.drilldown
 	$ddIsObject = $false
 	if ($null -ne $dd) {
@@ -2294,7 +2292,7 @@ function Emit-AreaTemplateParameter {
 		elseif ($dd -is [PSCustomObject]) { $ddIsObject = $true }
 	}
 	if ($ddIsObject) {
-		# Форма C
+
 		$ddField = if ($dd -is [PSCustomObject]) { "$($dd.field)" } else { "$($dd['field'])" }
 		$ddExpr  = if ($dd -is [PSCustomObject]) { "$($dd.expression)" } else { "$($dd['expression'])" }
 		$ddActV  = $null
@@ -2311,13 +2309,13 @@ function Emit-AreaTemplateParameter {
 		X "$indent</parameter>"
 		return
 	}
-	# Форма A или B
+
 	X "$indent<parameter xmlns:dcsat=`"http://v8.1c.ru/8.1/data-composition-system/area-template`" xsi:type=`"dcsat:ExpressionAreaTemplateParameter`">"
 	X "$indent`t<dcsat:name>$(Esc-XmlText "$($tp.name)")</dcsat:name>"
 	X "$indent`t<dcsat:expression>$(Esc-XmlText "$($tp.expression)")</dcsat:expression>"
 	X "$indent</parameter>"
 	if ($dd -and ($dd -is [string])) {
-		# Форма B: shortcut Расшифровка_<X> + ИмяРесурса + DrillDown
+
 		$ddVal = "$dd"
 		X "$indent<parameter xmlns:dcsat=`"http://v8.1c.ru/8.1/data-composition-system/area-template`" xsi:type=`"dcsat:DetailsAreaTemplateParameter`">"
 		X "$indent`t<dcsat:name>Расшифровка_$(Esc-XmlText $ddVal)</dcsat:name>"
@@ -2330,15 +2328,15 @@ function Emit-AreaTemplateParameter {
 	}
 }
 
-# === Templates ===
+
 function Emit-Templates {
 	if (-not $def.templates) { return }
 	foreach ($t in $def.templates) {
 		if ($t.rows) {
-			# Compact DSL mode
+
 			Emit-AreaTemplateDSL $t
 		} else {
-			# Raw XML mode
+
 			X "`t<template>"
 			X "`t`t<name>$(Esc-XmlText "$($t.name)")</name>"
 			if ($t.template) {
@@ -2354,9 +2352,9 @@ function Emit-Templates {
 	}
 }
 
-# === FieldTemplates ===
-# Привязка <fieldTemplate><field/><template/></fieldTemplate> поля к именованному area-template.
-# DSL: "fieldTemplates": [{ "field": "X", "template": "Макет1" }, ...]
+
+
+
 function Emit-FieldTemplates {
 	if (-not $def.fieldTemplates) { return }
 	foreach ($ft in $def.fieldTemplates) {
@@ -2367,7 +2365,7 @@ function Emit-FieldTemplates {
 	}
 }
 
-# === GroupTemplates ===
+
 function Emit-GroupTemplates {
 	if (-not $def.groupTemplates) { return }
 	foreach ($gt in $def.groupTemplates) {
@@ -2388,7 +2386,7 @@ function Emit-GroupTemplates {
 	}
 }
 
-# === Settings Variants ===
+
 
 function Emit-SelectionItem {
 	param($item, [string]$indent)
@@ -2402,7 +2400,7 @@ function Emit-SelectionItem {
 		}
 		return
 	}
-	# Object form: { auto: true, use: false } — отключённый Auto в selection
+
 	if ($item.auto -eq $true) {
 		X "$indent<dcsset:item xsi:type=`"dcsset:SelectedItemAuto`">"
 		if ($item.use -eq $false) { X "$indent`t<dcsset:use>false</dcsset:use>" }
@@ -2411,7 +2409,7 @@ function Emit-SelectionItem {
 	}
 	if ($item.folder -or (Has-JsonProp $item 'folder')) {
 		X "$indent<dcsset:item xsi:type=`"dcsset:SelectedItemFolder`">"
-		# Optional <dcsset:field> на folder (редкий случай, для round-trip-целостности)
+
 		if ($item.field) {
 			X "$indent`t<dcsset:field>$(Esc-XmlText "$($item.field)")</dcsset:field>"
 		}
@@ -2424,7 +2422,7 @@ function Emit-SelectionItem {
 		X "$indent</dcsset:item>"
 		return
 	}
-	# field with optional title / use=false / viewMode
+
 	X "$indent<dcsset:item xsi:type=`"dcsset:SelectedItemField`">"
 	if ($item.use -eq $false) {
 		X "$indent`t<dcsset:use>false</dcsset:use>"
@@ -2465,7 +2463,7 @@ function Emit-FilterItem {
 	param($item, [string]$indent)
 
 	if ($item.group) {
-		# FilterItemGroup
+
 		$groupType = switch ("$($item.group)") {
 			"And" { "AndGroup" }
 			"Or"  { "OrGroup" }
@@ -2506,7 +2504,7 @@ function Emit-FilterItem {
 		return
 	}
 
-	# FilterItemComparison
+
 	X "$indent<dcsset:item xsi:type=`"dcsset:FilterItemComparison`">"
 
 	if ($item.use -eq $false) {
@@ -2519,17 +2517,17 @@ function Emit-FilterItem {
 	if (-not $compType) { $compType = "$($item.op)" }
 	X "$indent`t<dcsset:comparisonType>$(Esc-XmlText $compType)</dcsset:comparisonType>"
 
-	# Right value: один, несколько (InList) или ValueListType (пустой list-placeholder)
+
 	$valIsArray = ($item.value -is [array]) -or ($item.value -is [System.Collections.IList] -and $item.value -isnot [string])
 	if ($valIsArray) {
-		# Пустой массив → пустой ValueListType placeholder
+
 		if (@($item.value).Count -eq 0) {
 			X "$indent`t<dcsset:right xsi:type=`"v8:ValueListType`">"
 			X "$indent`t`t<v8:valueType/>"
 			X "$indent`t`t<v8:lastId xsi:type=`"xs:decimal`">-1</v8:lastId>"
 			X "$indent`t</dcsset:right>"
 		} else {
-			# Несколько <right> подряд (multi-value InList)
+
 			foreach ($v in $item.value) {
 				$vt = if ($item.valueType) { "$($item.valueType)" } else { "" }
 				if (-not $vt) {
@@ -2570,7 +2568,7 @@ function Emit-FilterItem {
 		Emit-MLText -tag "dcsset:presentation" -text $item.presentation -indent "$indent`t"
 	}
 
-	# viewMode эмитим только если явно задан — присутствие в XML контекстно
+
 	if ($item.viewMode) {
 		X "$indent`t<dcsset:viewMode>$(Esc-XmlText "$($item.viewMode)")</dcsset:viewMode>"
 	}
@@ -2597,7 +2595,7 @@ function Emit-Filter {
 	X "$indent<dcsset:filter>"
 	foreach ($item in $items) {
 		if ($item -is [string]) {
-			# Parse shorthand: "Организация = _ @off @user"
+
 			$parsed = Parse-FilterShorthand $item
 			$filterObj = New-Object PSObject
 			$filterObj | Add-Member -NotePropertyName "field" -NotePropertyValue $parsed.field
@@ -2658,7 +2656,7 @@ function Emit-Order {
 				X "$indent`t</dcsset:item>"
 			}
 		} else {
-			# Object form: { field, direction, viewMode }
+
 			if ($item.field -eq "Auto" -or $item.type -eq "auto") {
 				if (-not $skipAuto) {
 					X "$indent`t<dcsset:item xsi:type=`"dcsset:OrderItemAuto`"/>"
@@ -2694,7 +2692,7 @@ function Emit-AppearanceValue {
 
 	X "$indent<dcscor:item xsi:type=`"dcsset:SettingsParameterValue`">"
 
-	# Helper для проверки property/key на PSCustomObject/IDictionary
+
 	function _HasKey { param($o, [string]$k)
 		if ($o -is [PSCustomObject]) { return [bool]$o.PSObject.Properties[$k] }
 		if ($o -is [System.Collections.IDictionary]) { return $o.Contains($k) }
@@ -2706,19 +2704,19 @@ function Emit-AppearanceValue {
 		return $null
 	}
 
-	# Распознаём wrapper {value:..., use?:false, items?:{}}.
-	# Top-level Line-value хранится плоско ({@type:Line, width, gap, style, use?, items?}) —
-	# отличаем от wrapper по наличию @type на самом val.
+
+
+
 	$isTopLevelLine = (_HasKey $val '@type') -and ("$(_Get $val '@type')" -eq 'Line')
 	$useWrapper = $false
 	$innerVal = $val
 	$nestedItems = $null
 	if ($isTopLevelLine) {
-		# items/use лежат рядом с @type
+
 		if ((_HasKey $val 'use') -and ((_Get $val 'use') -eq $false)) { $useWrapper = $true }
 		if (_HasKey $val 'items') { $nestedItems = (_Get $val 'items') }
 	} elseif ((_HasKey $val 'value') -and (($val -is [PSCustomObject]) -or ($val -is [System.Collections.IDictionary]))) {
-		# Обычный wrapper {value, use?, items?}
+
 		$innerVal = (_Get $val 'value')
 		if ((_HasKey $val 'use') -and ((_Get $val 'use') -eq $false)) { $useWrapper = $true }
 		if (_HasKey $val 'items') { $nestedItems = (_Get $val 'items') }
@@ -2727,7 +2725,7 @@ function Emit-AppearanceValue {
 	if ($useWrapper) { X "$indent`t<dcscor:use>false</dcscor:use>" }
 	X "$indent`t<dcscor:parameter>$(Esc-XmlText $key)</dcscor:parameter>"
 
-	# Font dict ({@type: "Font", ref, faceName, height, bold, ...}) → <dcscor:value xsi:type="v8ui:Font" .../>
+
 	$isFontDict = $false
 	if ($innerVal -is [PSCustomObject]) {
 		$tProp = $innerVal.PSObject.Properties['@type']
@@ -2735,7 +2733,7 @@ function Emit-AppearanceValue {
 	} elseif ($innerVal -is [System.Collections.IDictionary]) {
 		if ($innerVal.Contains('@type') -and "$($innerVal['@type'])" -eq 'Font') { $isFontDict = $true }
 	}
-	# Line dict ({@type: "Line", width, gap, style}) → <dcscor:value xsi:type="v8ui:Line" ...><v8ui:style>...
+
 	$isLineDict = $false
 	if (_HasKey $innerVal '@type') { $isLineDict = ("$(_Get $innerVal '@type')" -eq 'Line') }
 	$isDict = ($innerVal -is [hashtable]) -or ($innerVal -is [System.Collections.IDictionary]) -or ($innerVal -is [PSCustomObject])
@@ -2761,12 +2759,12 @@ function Emit-AppearanceValue {
 		}
 		X "$indent`t<dcscor:value xsi:type=`"v8ui:Font`" $($attrParts -join ' ')/>"
 	} elseif ($isDict) {
-		# Multilang dict ({"ru": "...", "en": "..."}) → LocalStringType независимо от ключа.
+
 		Emit-MLText -tag "dcscor:value" -text $innerVal -indent "$indent`t"
 	} else {
-		# JSON-булево: "$innerVal" даёт True/False, а xs:boolean — только true/false
+
 		$actualVal = if ($innerVal -is [bool]) { "$innerVal".ToLower() } else { "$innerVal" }
-		# Параметр-специфичный тип для известных appearance keys
+
 		$keyTypeMap = @{
 			'Размещение'           = 'dcscor:DataCompositionTextPlacementType'
 			'ГоризонтальноеПоложение' = 'v8ui:HorizontalAlign'
@@ -2779,26 +2777,26 @@ function Emit-AppearanceValue {
 		if ($keyType) {
 			X "$indent`t<dcscor:value xsi:type=`"$keyType`">$(Esc-XmlText $actualVal)</dcscor:value>"
 		} elseif ($actualVal -match '^(style|web|win):') {
-			# Внутри <dcsset:settings> префиксы style:/web:/win:/sys: уже объявлены на корне,
-			# локальный xmlns не нужен — эмитим short form.
+
+
 			X "$indent`t<dcscor:value xsi:type=`"v8ui:Color`">$(Esc-XmlText $actualVal)</dcscor:value>"
 		} elseif ($actualVal -eq "true" -or $actualVal -eq "false") {
 			X "$indent`t<dcscor:value xsi:type=`"xs:boolean`">$($actualVal.ToLower())</dcscor:value>"
 		} elseif ($key -eq "Текст" -or $key -eq "Заголовок" -or $key -eq "Формат") {
-			# Строковые ключи, традиционно эмитятся как LocalStringType (даже если только ru).
+
 			Emit-MLText -tag "dcscor:value" -text $actualVal -indent "$indent`t"
 		} elseif ($actualVal -match '^-?\d+(\.\d+)?$') {
-			# Number → xs:decimal (МинимальнаяШирина=40, ОриентацияТекста и т.п. — но не key-typed)
+
 			X "$indent`t<dcscor:value xsi:type=`"xs:decimal`">$actualVal</dcscor:value>"
 		} elseif ($key -eq 'ЦветТекста' -or $key -eq 'ЦветФона' -or $key -eq 'ЦветГраницы') {
-			# Color без явного префикса (auto, #FFC8C8)
+
 			X "$indent`t<dcscor:value xsi:type=`"v8ui:Color`">$(Esc-XmlText $actualVal)</dcscor:value>"
 		} else {
 			X "$indent`t<dcscor:value xsi:type=`"xs:string`">$(Esc-XmlText $actualVal)</dcscor:value>"
 		}
 	}
-	# Nested SettingsParameterValue items (например СтильГраницы.Сверху/.Снизу/.Слева/.Справа).
-	# Эмитим как siblings <dcscor:item> внутри родительского <dcscor:item>.
+
+
 	if ($nestedItems) {
 		$niProps = if ($nestedItems -is [PSCustomObject]) { $nestedItems.PSObject.Properties } else { $null }
 		if ($niProps) {
@@ -2825,12 +2823,12 @@ function Emit-ConditionalAppearance {
 	foreach ($ca in $items) {
 		X "$indent`t<dcsset:item>"
 
-		# use=false — отключённое правило (эмитим до selection — XML-порядок)
+
 		if ($ca.use -eq $false) {
 			X "$indent`t`t<dcsset:use>false</dcsset:use>"
 		}
 
-		# Selection (which fields to apply to; empty = all)
+
 		if ($ca.selection -and $ca.selection.Count -gt 0) {
 			X "$indent`t`t<dcsset:selection>"
 			foreach ($sel in $ca.selection) {
@@ -2843,15 +2841,15 @@ function Emit-ConditionalAppearance {
 			X "$indent`t`t<dcsset:selection/>"
 		}
 
-		# Filter (reuse existing Emit-Filter logic)
+
 		if ($ca.filter -and $ca.filter.Count -gt 0) {
 			Emit-Filter -items $ca.filter -indent "$indent`t`t"
 		} else {
-			# Платформа эмитит пустой <dcsset:filter/> на каждом condApp item
+
 			X "$indent`t`t<dcsset:filter/>"
 		}
 
-		# Appearance (parameter-value pairs)
+
 		if ($ca.appearance) {
 			X "$indent`t`t<dcsset:appearance>"
 			foreach ($prop in $ca.appearance.PSObject.Properties) {
@@ -2860,9 +2858,9 @@ function Emit-ConditionalAppearance {
 			X "$indent`t`t</dcsset:appearance>"
 		}
 
-		# Presentation
+
 		if ($ca.presentation) {
-			# Multilang dict {ru, en, ...} → LocalStringType; иначе — xs:string
+
 			if ($ca.presentation -is [hashtable] -or $ca.presentation -is [System.Collections.IDictionary] -or $ca.presentation -is [PSCustomObject]) {
 				Emit-MLText -tag "dcsset:presentation" -text $ca.presentation -indent "$indent`t`t"
 			} else {
@@ -2874,7 +2872,7 @@ function Emit-ConditionalAppearance {
 			X "$indent`t`t<dcsset:viewMode>$(Esc-XmlText "$($ca.viewMode)")</dcsset:viewMode>"
 		}
 
-		# UserSettingID
+
 		if ($ca.userSettingID) {
 			$uid = if ("$($ca.userSettingID)" -eq "auto") { New-Guid-String } else { "$($ca.userSettingID)" }
 			X "$indent`t`t<dcsset:userSettingID>$(Esc-XmlText $uid)</dcsset:userSettingID>"
@@ -2884,8 +2882,8 @@ function Emit-ConditionalAppearance {
 			Emit-MLText -tag "dcsset:userSettingPresentation" -text $ca.userSettingPresentation -indent "$indent`t`t"
 		}
 
-		# useInXxx — список областей где правило НЕ применяется (DontUse).
-		# Порядок имитирует платформенный (group → hierarchicalGroup → overall → ...).
+
+
 		if ($ca.useInDontUse -and $ca.useInDontUse.Count -gt 0) {
 			$useInOrder = @('group','hierarchicalGroup','overall',
 				'fieldsHeader','header','parameters','filter',
@@ -2912,10 +2910,10 @@ function Emit-ConditionalAppearance {
 	X "$indent</dcsset:conditionalAppearance>"
 }
 
-# Эмиссия nested sub-item внутри SettingsParameterValue (chart-параметры типа
-# ТипДиаграммы.СоединениеЗначенийПоСериям). Поддерживает use=false и valueType
-# либо строкой ("xs:string", "dN:Foo" если префикс известен в корне), либо
-# объектом {uri, name} — эмитим локальный xmlns на value.
+
+
+
+
 function Emit-OutputParametersSubItem {
 	param([string]$subName, $subWrap, [string]$indent)
 	$subVal = $subWrap
@@ -2971,8 +2969,8 @@ function Emit-OutputParameters {
 	foreach ($prop in $params.PSObject.Properties) {
 		$key = $prop.Name
 		$rawVal = $prop.Value
-		# Распознаём wrapper {value, valueType?, use?, items?, viewMode?, userSettingID?, userSettingPresentation?}
-		# отличая от multilang dict ({ru, en, ...}). Wrapper всегда имеет ключ 'value'.
+
+
 		$useFalse = $false
 		$wrapVM = $null
 		$wrapUSID = $null
@@ -2999,7 +2997,7 @@ function Emit-OutputParameters {
 			if ($rawVal.Contains('userSettingPresentation')) { $wrapUSP = $rawVal['userSettingPresentation'] }
 			$rawVal = $rawVal['value']
 		}
-		# Font dict внутри значения
+
 		$isFontDict = $false
 		if ($rawVal -is [PSCustomObject]) {
 			$tProp = $rawVal.PSObject.Properties['@type']
@@ -3007,13 +3005,13 @@ function Emit-OutputParameters {
 		} elseif ($rawVal -is [System.Collections.IDictionary]) {
 			if ($rawVal.Contains('@type') -and "$($rawVal['@type'])" -eq 'Font') { $isFontDict = $true }
 		}
-		# Приоритет: явный wrapVT > известный тип ключа > xs:string
+
 		if ($wrapVT) { $ptype = $wrapVT }
 		else {
 			$ptype = $script:outputParamTypes[$key]
 			if (-not $ptype) { $ptype = "xs:string" }
 		}
-		# Auto-promote to mltext if value is a multilang dict (но не Font/wrapper)
+
 		if (-not $isFontDict -and ($rawVal -is [System.Management.Automation.PSCustomObject] -or $rawVal -is [hashtable] -or $rawVal -is [System.Collections.IDictionary])) {
 			$ptype = "mltext"
 		}
@@ -3038,12 +3036,12 @@ function Emit-OutputParameters {
 		} elseif ($ptype -eq "mltext") {
 			Emit-MLText -tag "dcscor:value" -text $rawVal -indent "$indent`t`t"
 		} else {
-			# JSON-булево: "$rawVal" даёт True/False, а xs:boolean — только true/false
+
 			$rawStr = if ($rawVal -is [bool]) { "$rawVal".ToLower() } else { "$rawVal" }
 			X "$indent`t`t<dcscor:value xsi:type=`"$ptype`">$(Esc-XmlText $rawStr)</dcscor:value>"
 		}
-		# Nested sub-параметры (ТипДиаграммы.ВидПодписей и т.п.) — эмитим между value и extras.
-		# valueType: строка → xsi:type=string, объект {uri, name} → локальный xmlns:dN + xsi:type=dN:name.
+
+
 		if ($wrapItems) {
 			$itemProps = if ($wrapItems -is [PSCustomObject]) { $wrapItems.PSObject.Properties } else { $null }
 			if ($itemProps) {
@@ -3079,7 +3077,7 @@ function Emit-DataParameters {
 
 	X "$indent<dcsset:dataParameters>"
 	foreach ($dp in $items) {
-		# Support string shorthand
+
 		if ($dp -is [string]) {
 			$parsed = Parse-DataParamShorthand $dp
 			$dpObj = New-Object PSObject
@@ -3107,7 +3105,7 @@ function Emit-DataParameters {
 
 		X "$indent`t`t<dcscor:parameter>$(Esc-XmlText "$($dp.parameter)")</dcscor:parameter>"
 
-		# Value
+
 		if ($dp.nilValue -eq $true) {
 			X "$indent`t`t<dcscor:value xsi:nil=`"true`"/>"
 		} elseif (Test-EmptyValue $dp.value) {
@@ -3115,10 +3113,10 @@ function Emit-DataParameters {
 		} elseif ($null -ne $dp.value) {
 			$vtype = "$($dp.valueType)"
 			if (($dp.value -is [PSCustomObject] -or $dp.value -is [hashtable]) -and ($dp.value.variant)) {
-				# Standard{Period,BeginningDate} — различаем по форме value:
-				#  {variant, date}         → SBD
-				#  {variant, startDate, endDate} → SP с датами
-				#  {variant} only          → инференс по имени (BeginningOf* → SBD, иначе SP)
+
+
+
+
 				$_hasDate = $false; $_hasSD = $false
 				if ($dp.value -is [PSCustomObject]) {
 					$_hasDate = [bool]$dp.value.PSObject.Properties['date']
@@ -3141,7 +3139,7 @@ function Emit-DataParameters {
 					}
 					X "$indent`t`t</dcscor:value>"
 				} else {
-					# StandardPeriod — platform-pattern: startDate/endDate ТОЛЬКО для variant=Custom.
+
 					$_sd = $null; $_ed = $null
 					if ($dp.value -is [PSCustomObject]) {
 						if ($dp.value.PSObject.Properties['startDate']) { $_sd = "$($dp.value.startDate)" }
@@ -3161,7 +3159,7 @@ function Emit-DataParameters {
 					X "$indent`t`t</dcscor:value>"
 				}
 			} elseif ($vtype -match '^[a-zA-Z]+:') {
-				# Полный xsi:type из decompile (например "xs:boolean", "dcscor:DesignTimeValue").
+
 				$vStr = if ($dp.value -is [bool]) { "$($dp.value)".ToLower() } else { "$($dp.value)" }
 				X "$indent`t`t<dcscor:value xsi:type=`"$vtype`">$(Esc-XmlText $vStr)</dcscor:value>"
 			} elseif ($vtype -eq 'boolean' -or $dp.value -is [bool]) {
@@ -3201,7 +3199,7 @@ function Emit-DataParameters {
 	X "$indent</dcsset:dataParameters>"
 }
 
-# === Structure items (recursive) ===
+
 
 function Emit-GroupItems {
 	param($groupBy, [string]$indent)
@@ -3212,7 +3210,7 @@ function Emit-GroupItems {
 	foreach ($field in $groupBy) {
 		if ($field -is [string]) {
 			if ($field -eq 'Auto') {
-				# Auto-группировка (по аналогии с "Auto" в selection)
+
 				X "$indent`t<dcsset:item xsi:type=`"dcsset:GroupItemAuto`"/>"
 				continue
 			}
@@ -3224,14 +3222,14 @@ function Emit-GroupItems {
 			X "$indent`t`t<dcsset:periodAdditionEnd xsi:type=`"xs:dateTime`">0001-01-01T00:00:00</dcsset:periodAdditionEnd>"
 			X "$indent`t</dcsset:item>"
 		} else {
-			# Object form
+
 			X "$indent`t<dcsset:item xsi:type=`"dcsset:GroupItemField`">"
 			X "$indent`t`t<dcsset:field>$(Esc-XmlText "$($field.field)")</dcsset:field>"
 			$gt = if ($field.groupType) { "$($field.groupType)" } else { "Items" }
 			X "$indent`t`t<dcsset:groupType>$(Esc-XmlText $gt)</dcsset:groupType>"
 			$pat = if ($field.periodAdditionType) { "$($field.periodAdditionType)" } else { "None" }
 			X "$indent`t`t<dcsset:periodAdditionType>$(Esc-XmlText $pat)</dcsset:periodAdditionType>"
-			# Auto-detect: ISO date → xs:dateTime, иначе → dcscor:Field (path).
+
 			$pab = if ($field.periodAdditionBegin) { "$($field.periodAdditionBegin)" } else { '0001-01-01T00:00:00' }
 			$pae = if ($field.periodAdditionEnd)   { "$($field.periodAdditionEnd)"   } else { '0001-01-01T00:00:00' }
 			$pabT = if ($pab -match '^\d{4}-\d{2}-\d{2}T') { 'xs:dateTime' } else { 'dcscor:Field' }
@@ -3244,14 +3242,14 @@ function Emit-GroupItems {
 	X "$indent</dcsset:groupItems>"
 }
 
-# Parse structure string shorthand: "Организация > Номенклатура > details"
+
 function Parse-StructureShorthand {
 	param([string]$s)
 
 	$segments = $s -split '\s*>\s*'
 	$result = @()
 
-	# Build nested groups from right to left
+
 	$innermost = $null
 	for ($i = $segments.Count - 1; $i -ge 0; $i--) {
 		$seg = $segments[$i].Trim()
@@ -3259,18 +3257,18 @@ function Parse-StructureShorthand {
 		$group | Add-Member -NotePropertyName "type" -NotePropertyValue "group"
 
 		if ($seg -match '^(?i)(details|детали)$') {
-			# Empty groupBy = detailed records
+
 			$group | Add-Member -NotePropertyName "groupBy" -NotePropertyValue @()
 		} elseif ($seg -match '^(.+)\[(.+)\]$') {
-			# Named group: "ИмяГруппы[Поле]"
+
 			$group | Add-Member -NotePropertyName "name" -NotePropertyValue $Matches[1].Trim()
 			$group | Add-Member -NotePropertyName "groupBy" -NotePropertyValue @($Matches[2].Trim())
 		} else {
 			$group | Add-Member -NotePropertyName "groupBy" -NotePropertyValue @($seg)
 		}
 
-		# Платформа в каждую группировку кладёт авто-поле выбора и авто-порядок;
-		# shorthand должен соответствовать ручному добавлению группировки в конфигураторе.
+
+
 		$group | Add-Member -NotePropertyName "selection" -NotePropertyValue @("Auto")
 		$group | Add-Member -NotePropertyName "order" -NotePropertyValue @("Auto")
 
@@ -3289,7 +3287,7 @@ function Emit-UserFields {
 	if (-not $items -or $items.Count -eq 0) { return }
 	X "$indent<dcsset:userFields>"
 	foreach ($uf in $items) {
-		# Type detection: cases → UserFieldCase, otherwise UserFieldExpression
+
 		$uType = if ($uf.cases) { "UserFieldCase" } else { "UserFieldExpression" }
 		X "$indent`t<dcsset:item xsi:type=`"dcsset:$uType`">"
 		if ($uf.dataPath) {
@@ -3324,7 +3322,7 @@ function Emit-UserFields {
 				}
 			}
 		} else {
-			# UserFieldCase
+
 			if ($uf.cases.Count -eq 0) {
 				X "$indent`t`t<dcsset:cases/>"
 			} else {
@@ -3357,11 +3355,11 @@ function Emit-UserFields {
 	X "$indent</dcsset:userFields>"
 }
 
-# Shared emitter for table column/row and chart point/series.
-# Emits name?, groupItems, filter, order, selection, outputParameters, viewMode?,
-# userSettingID?, userSettingPresentation? — каждое условно по присутствию в JSON.
-# Параметр $emitName управляет тем, эмитить ли <name> внутри блока: для row caller
-# уже эмитит name отдельно (исторический порядок), для остальных — здесь.
+
+
+
+
+
 function Emit-TableAxisBlock {
 	param($block, [string]$indent, [bool]$emitName = $true)
 	if ($emitName -and $block.name) {
@@ -3372,9 +3370,9 @@ function Emit-TableAxisBlock {
 	if ($block.filter) {
 		Emit-Filter -items $block.filter -indent $indent
 	}
-	# Платформа на осях (column/row/point/series) всегда пишет order+selection; при отсутствии
-	# ключа кладёт Auto (как ручное добавление оси в конфигураторе). Ключ присутствует (в т.ч.
-	# пустой [] ) — уважаем как задано.
+
+
+
 	$hasOrderKey = $block.PSObject.Properties.Match('order').Count -gt 0
 	$orderItems = if ($hasOrderKey) { $block.order } else { @('Auto') }
 	Emit-Order -items $orderItems -indent $indent
@@ -3387,8 +3385,8 @@ function Emit-TableAxisBlock {
 	if ($block.outputParameters) {
 		Emit-OutputParameters -params $block.outputParameters -indent $indent
 	}
-	# nested children (StructureItemGroup внутри table row/column или chart axis).
-	# Platform-pattern: items внутри row/column/points/series — ВСЕГДА short form (без xsi:type).
+
+
 	if ($block.children) {
 		foreach ($child in $block.children) {
 			Emit-StructureItem -item $child -indent $indent -shortGroup
@@ -3415,15 +3413,15 @@ function Emit-StructureItem {
 	$type = if ($item.type) { "$($item.type)" } else { "group" }
 
 	if ($type -eq "group") {
-		# Platform пишет короткую форму (без xsi:type) для groups внутри table row/column,
-		# explicit StructureItemGroup в остальных случаях.
+
+
 		if ($shortGroup) {
 			X "$indent<dcsset:item>"
 		} else {
 			X "$indent<dcsset:item xsi:type=`"dcsset:StructureItemGroup`">"
 		}
 
-		# use=false — отключённая ветка структуры
+
 		if ($item.use -eq $false) {
 			X "$indent`t<dcsset:use>false</dcsset:use>"
 		}
@@ -3435,10 +3433,10 @@ function Emit-StructureItem {
 		$gb = if ($item.groupBy) { $item.groupBy } else { $item.groupFields }
 		Emit-GroupItems -groupBy $gb -indent "$indent`t"
 
-		# Платформа на группировке (плоской и вложенной в ось, short/explicit) всегда пишет
-		# order+selection; при отсутствии ключа кладёт Auto. Ключ присутствует (в т.ч. пустой [])
-		# — уважаем как задано (blockViewMode/userSettingID имеют смысл только при явном order).
-		# filter — до order/selection (порядок XSD StructureItemGroup: groupItems filter order selection)
+
+
+
+
 		Emit-Filter -items $item.filter -indent "$indent`t"
 
 		$hasGrpOrderKey = $item.PSObject.Properties.Match('order').Count -gt 0
@@ -3456,8 +3454,8 @@ function Emit-StructureItem {
 			Emit-OutputParameters -params $item.outputParameters -indent "$indent`t"
 		}
 
-		# Nested children — наследуем shortGroup от родителя (если родитель в short form,
-		# то и дети остаются short, как делает platform внутри row/column).
+
+
 		if ($item.children) {
 			foreach ($child in $item.children) {
 				if ($shortGroup) {
@@ -3468,8 +3466,8 @@ function Emit-StructureItem {
 			}
 		}
 
-		# viewMode/itemsViewMode/userSettingID/userSettingPresentation on
-		# StructureItemGroup are context-dependent — emit only when explicitly set.
+
+
 		if ($item.viewMode) {
 			X "$indent`t<dcsset:viewMode>$(Esc-XmlText "$($item.viewMode)")</dcsset:viewMode>"
 		}
@@ -3489,7 +3487,7 @@ function Emit-StructureItem {
 	elseif ($type -eq "table") {
 		X "$indent<dcsset:item xsi:type=`"dcsset:StructureItemTable`">"
 
-		# use=false — отключённая таблица
+
 		if ($item.use -eq $false) {
 			X "$indent`t<dcsset:use>false</dcsset:use>"
 		}
@@ -3498,7 +3496,7 @@ function Emit-StructureItem {
 			X "$indent`t<dcsset:name>$(Esc-XmlText "$($item.name)")</dcsset:name>"
 		}
 
-		# Columns
+
 		if ($item.columns) {
 			foreach ($col in $item.columns) {
 				X "$indent`t<dcsset:column>"
@@ -3507,7 +3505,7 @@ function Emit-StructureItem {
 			}
 		}
 
-		# Rows
+
 		if ($item.rows) {
 			foreach ($row in $item.rows) {
 				X "$indent`t<dcsset:row>"
@@ -3516,7 +3514,7 @@ function Emit-StructureItem {
 			}
 		}
 
-		# Top-level: selection / conditionalAppearance / outputParameters на самой таблице
+
 		if ($item.selection) {
 			Emit-Selection -items $item.selection -indent "$indent`t"
 		}
@@ -3526,7 +3524,7 @@ function Emit-StructureItem {
 		if ($item.outputParameters) {
 			Emit-OutputParameters -params $item.outputParameters -indent "$indent`t"
 		}
-		# viewMode / userSettingID / userSettingPresentation / itemsViewMode на самой таблице
+
 		if ($item.viewMode) {
 			X "$indent`t<dcsset:viewMode>$(Esc-XmlText "$($item.viewMode)")</dcsset:viewMode>"
 		}
@@ -3537,7 +3535,7 @@ function Emit-StructureItem {
 		if ($item.userSettingPresentation) {
 			Emit-MLText -tag "dcsset:userSettingPresentation" -text $item.userSettingPresentation -indent "$indent`t"
 		}
-		# columnsViewMode / rowsViewMode — axis-level режим доступности: после viewMode/userSettingID (порядок XSD и платформы)
+
 		if ($item.columnsViewMode) {
 			X "$indent`t<dcsset:columnsViewMode>$(Esc-XmlText "$($item.columnsViewMode)")</dcsset:columnsViewMode>"
 		}
@@ -3553,7 +3551,7 @@ function Emit-StructureItem {
 	elseif ($type -eq "chart") {
 		X "$indent<dcsset:item xsi:type=`"dcsset:StructureItemChart`">"
 
-		# use=false — отключённая диаграмма
+
 		if ($item.use -eq $false) {
 			X "$indent`t<dcsset:use>false</dcsset:use>"
 		}
@@ -3562,12 +3560,12 @@ function Emit-StructureItem {
 			X "$indent`t<dcsset:name>$(Esc-XmlText "$($item.name)")</dcsset:name>"
 		}
 
-		# Points — single object или массив (multi-series диаграмма)
+
 		if ($item.points) {
 			$pBlocks = if ($item.points -is [array] -or ($item.points -is [System.Collections.IList] -and $item.points -isnot [string])) {
 				@($item.points)
 			} else { @($item.points) }
-			# Эвристика: если это массив объектов (а не одиночный объект-с-полями) → multi.
+
 			$isPointsArray = ($item.points -is [array]) -or ($item.points -is [System.Collections.IList] -and $item.points -isnot [string] -and $item.points -isnot [System.Collections.IDictionary] -and $item.points -isnot [PSCustomObject])
 			if ($isPointsArray) {
 				foreach ($pb in $pBlocks) {
@@ -3582,7 +3580,7 @@ function Emit-StructureItem {
 			}
 		}
 
-		# Series — single object или массив
+
 		if ($item.series) {
 			$isSeriesArray = ($item.series -is [array]) -or ($item.series -is [System.Collections.IList] -and $item.series -isnot [string] -and $item.series -isnot [System.Collections.IDictionary] -and $item.series -isnot [PSCustomObject])
 			if ($isSeriesArray) {
@@ -3598,8 +3596,8 @@ function Emit-StructureItem {
 			}
 		}
 
-		# Selection (chart values) — платформа всегда пишет chart-level selection; при отсутствии
-		# ключа кладёт Auto.
+
+
 		$hasChartSelKey = $item.PSObject.Properties.Match('selection').Count -gt 0
 		$chartSelItems = if ($hasChartSelKey) { $item.selection } else { @('Auto') }
 		Emit-Selection -items $chartSelItems -indent "$indent`t"
@@ -3608,7 +3606,7 @@ function Emit-StructureItem {
 			Emit-OutputParameters -params $item.outputParameters -indent "$indent`t"
 		}
 
-		# viewMode / userSettingID / userSettingPresentation / itemsViewMode на самой диаграмме
+
 		if ($item.viewMode) {
 			X "$indent`t<dcsset:viewMode>$(Esc-XmlText "$($item.viewMode)")</dcsset:viewMode>"
 		}
@@ -3619,7 +3617,7 @@ function Emit-StructureItem {
 		if ($item.userSettingPresentation) {
 			Emit-MLText -tag "dcsset:userSettingPresentation" -text $item.userSettingPresentation -indent "$indent`t"
 		}
-		# pointsViewMode / seriesViewMode — axis-level режим доступности: после viewMode/userSettingID (порядок XSD и платформы)
+
 		if ($item.pointsViewMode) {
 			X "$indent`t<dcsset:pointsViewMode>$(Esc-XmlText "$($item.pointsViewMode)")</dcsset:pointsViewMode>"
 		}
@@ -3649,14 +3647,14 @@ function Emit-StructureItem {
 	}
 }
 
-# --- Достройка настроек варианта ---
-# Чего нет в определении (ключа нет) — достраиваем и сообщаем подсказкой; что задано, даже
-# пустым ([] / ["Auto"]), — решение автора, не трогаем. Корневой Auto раскрывать не из чего:
-# вариант без явных полей выводит пустой отчёт (#115).
+
+
+
+
 
 $script:hints = New-Object System.Collections.Generic.List[string]
 
-# Объявленные поля набора; у объединения без своих полей — поля его частей
+
 function Get-DatasetDeclaredFields($ds) {
 	if (-not $ds) { return ,@() }
 	if ($ds.fields) { return ,@($ds.fields) }
@@ -3665,13 +3663,13 @@ function Get-DatasetDeclaredFields($ds) {
 	return ,$acc
 }
 
-# Поля для выбора по умолчанию: объявленные поля наборов верхнего уровня, затем вычисляемые.
-# Без запрета на выбор и папок; путь с точкой — реквизит, если перед точкой не объявленная папка
-# (поля папки — «Папка.Поле»); повторы — по dataPath. Возвращает поля и признак «что-то объявлено».
+
+
+
 function Get-DefaultSelectionFields {
 	$result = New-Object System.Collections.Generic.List[string]
 	$seen = @{}
-	# Путь с точкой — реквизит, если перед точкой не объявленная папка: поля папки — «Папка.Поле»
+
 	$folders = @{}
 	foreach ($ds in @($def.dataSets)) {
 		foreach ($fd in (Get-DatasetDeclaredFields $ds)) {
@@ -3734,7 +3732,7 @@ function Test-SelectionHasFields($items) {
 	foreach ($it in @($items)) {
 		if ($null -eq $it) { continue }
 		if ($it -is [string]) { if ($it -ne 'Auto') { return $true }; continue }
-		# Папка — как её выводит эмиттер: use у папки не пишется, собственное field выводится
+
 		if (Has-JsonProp $it 'folder') {
 			if ($it.field -or (Test-SelectionHasFields $it.items)) { return $true }
 			continue
@@ -3745,8 +3743,8 @@ function Test-SelectionHasFields($items) {
 	return $false
 }
 
-# Группировки, у которых выбор пуст по всей цепочке до корня (Auto наследует выбор родителя).
-# Явный [] у группировки — решение автора, ветку не проверяем. Таблицы и диаграммы не обходим.
+
+
 function Find-GroupsWithoutFields($items, [bool]$inherited, $out) {
 	foreach ($it in @($items)) {
 		if ($null -eq $it) { continue }
@@ -3847,7 +3845,7 @@ function Emit-SettingsVariants {
 
 		$s = Complete-VariantSettings $v $autoVariant
 
-		# Helper: resolve XViewMode/XUserSettingID from settings — emit only if explicitly set
+
 		function Get-BlockVM([string]$key) {
 			$prop = "${key}ViewMode"
 			if ($s.PSObject.Properties[$prop]) { return "$($s.$prop)" }
@@ -3859,30 +3857,30 @@ function Emit-SettingsVariants {
 			return $null
 		}
 
-		# userFields — пользовательские вычисляемые поля (Expression / Case)
+
 		if ($s.userFields -and $s.userFields.Count -gt 0) {
 			Emit-UserFields -items $s.userFields -indent "`t`t`t"
 		}
 
-		# Selection — эмитим даже если items пустые, но есть block-level viewMode/userSettingID.
-		# Platform может содержать Auto-items на top-level (вместе с явными полями).
+
+
 		$svm = Get-BlockVM 'selection';  $susid = Get-BlockUSID 'selection'
 		if ($s.selection -or $null -ne $svm -or $null -ne $susid) {
 			Emit-Selection -items $s.selection -indent "`t`t`t" -blockViewMode $svm -blockUserSettingID $susid
 		}
 
-		# Filter
+
 		$fvm = Get-BlockVM 'filter';  $fusid = Get-BlockUSID 'filter'
 		if ($s.filter -or $null -ne $fvm -or $null -ne $fusid) {
 			Emit-Filter -items $s.filter -indent "`t`t`t" -blockViewMode $fvm -blockUserSettingID $fusid
 		}
 
-		# DataParameters — сразу после filter, до order (порядок XSD Settings; иначе XDTO: «нарушен порядок»)
+
 		if ($s.dataParameters -eq 'auto') {
-			# Auto-generate dataParameters for all non-hidden params.
-			# Pattern follows 1C Designer / ERP persistence:
-			#   - value set (non-default)     → emit value, use=true (implicit)
-			#   - value missing / Custom period → <use>false</use> + <value xsi:nil="true"/>
+
+
+
+
 			$autoDP = @()
 			foreach ($ap in $script:allParams) {
 				if ($ap.hidden) { continue }
@@ -3893,7 +3891,7 @@ function Emit-SettingsVariants {
 				$hasMeaningfulValue = $false
 
 				if ($ap.type -eq 'StandardPeriod') {
-					# Inherit variant; Custom is treated as "empty"
+
 					$variant = 'Custom'
 					$av = $ap.value
 					if ($null -ne $av) {
@@ -3926,24 +3924,24 @@ function Emit-SettingsVariants {
 			Emit-DataParameters -items $s.dataParameters -indent "`t`t`t"
 		}
 
-		# Order
+
 		$ovm = Get-BlockVM 'order';  $ousid = Get-BlockUSID 'order'
 		if ($s.order -or $null -ne $ovm -or $null -ne $ousid) {
 			Emit-Order -items $s.order -indent "`t`t`t" -blockViewMode $ovm -blockUserSettingID $ousid
 		}
 
-		# ConditionalAppearance
+
 		$cavm = Get-BlockVM 'conditionalAppearance';  $causid = Get-BlockUSID 'conditionalAppearance'
 		if ($s.conditionalAppearance -or $null -ne $cavm -or $null -ne $causid) {
 			Emit-ConditionalAppearance -items $s.conditionalAppearance -indent "`t`t`t" -blockViewMode $cavm -blockUserSettingID $causid
 		}
 
-		# OutputParameters (platform does NOT emit <viewMode> on this block)
+
 		if ($s.outputParameters) {
 			Emit-OutputParameters -params $s.outputParameters -indent "`t`t`t"
 		}
 
-		# Structure (supports string shorthand: "Организация > details")
+
 		if ($s.structure) {
 			$structItems = $s.structure
 			if ($structItems -is [string]) {
@@ -3954,7 +3952,7 @@ function Emit-SettingsVariants {
 			}
 		}
 
-		# <dcsset:additionalProperties> — key/value свойства варианта; до itemsViewMode (порядок XSD)
+
 		if ($s.additionalProperties) {
 			X "`t`t`t<dcsset:additionalProperties>"
 			foreach ($prop in $s.additionalProperties.PSObject.Properties) {
@@ -3965,7 +3963,7 @@ function Emit-SettingsVariants {
 			X "`t`t`t</dcsset:additionalProperties>"
 		}
 
-		# <dcsset:itemsViewMode> on <dcsset:settings> — emit only if explicitly set
+
 		if ($s.itemsViewMode) {
 			X "`t`t`t<dcsset:itemsViewMode>$(Esc-XmlText "$($s.itemsViewMode)")</dcsset:itemsViewMode>"
 		}
@@ -3975,7 +3973,7 @@ function Emit-SettingsVariants {
 	}
 }
 
-# --- 12. Assemble XML ---
+
 
 X "<?xml version=`"1.0`" encoding=`"UTF-8`"?>"
 X ("<DataCompositionSchema xmlns=`"http://v8.1c.ru/8.1/data-composition-system/schema`"" +
@@ -4000,7 +3998,7 @@ Emit-SettingsVariants
 
 X '</DataCompositionSchema>'
 
-# --- 13. Write output ---
+
 
 Assert-EditAllowed $OutputPath 'editable'
 
@@ -4013,7 +4011,7 @@ $content = $script:xml.ToString()
 $utf8Bom = New-Object System.Text.UTF8Encoding $true
 [System.IO.File]::WriteAllText($OutputPath, $content.TrimEnd("`r", "`n"), $utf8Bom)
 
-# --- 14. Statistics ---
+
 
 $dsCount = $def.dataSets.Count
 $fieldCount = 0

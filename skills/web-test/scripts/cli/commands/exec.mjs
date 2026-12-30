@@ -1,5 +1,3 @@
-// web-test cli/commands/exec v1.0 — send script to running server
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import http from 'http';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';

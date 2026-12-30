@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# form-validate v1.24 — Validate 1C managed form
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -8,8 +8,8 @@ import re
 import sys
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -17,7 +17,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -73,8 +73,8 @@ VALID_CFG_PREFIXES = {
 }
 
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья
-# support-guard: is_external_root, авторитет — cf-edit).
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -88,8 +88,8 @@ def _sg_is_external_root(xml_path):
     return False
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -104,8 +104,8 @@ def root_version(xml_path):
     return None
 
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 def find_dump_anchor(start_dir):
     d = start_dir
     for _ in range(15):
@@ -123,8 +123,8 @@ def find_dump_anchor(start_dir):
     return None
 
 
-# Владелец тела X/Ext/<файл>.xml — дескриптор X.xml рядом с каталогом X. У тел конфигурации (и
-# расширения) соседа-дескриптора нет, владелец — Configuration.xml внутри X. Иначе — не определён.
+
+
 def ext_body_owner(body_path):
     ext_dir = os.path.dirname(body_path)
     if os.path.basename(ext_dir) != "Ext":
@@ -138,11 +138,11 @@ def ext_body_owner(body_path):
     return None
 
 
-# ── Format version ───────────────────────────────────────────
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 FORMAT_VERIFIED_MIN = "2.17"
 FORMAT_VERIFIED_MAX = "2.21"
 
@@ -157,10 +157,10 @@ def localname(el):
     return etree.QName(el.tag).localname
 
 
-# --- Перечисления свойств формы (генерируется) ---
-# Значения свойств-перечислений элементов формы и корня (ключ «Тип.Свойство» или общий «Свойство»).
-# Источник — XSD xcf-logform 2.10–2.21, сверено с корпусом БП/ERP 8.3.24 (17036 форм, расхождений нет)
-# и загрузкой в 8.3.24. Перегенерировать: python debug/form-dsl-revision/gen_enum_table.py
+
+
+
+
 valid_enum_values = {
     "AppearanceInCard": ["Auto", "Extended"],
     "AppearanceMode": ["Auto", "CommandBar", "UsualGroup"],
@@ -362,7 +362,7 @@ valid_enum_values = {
     "WidthInCard": ["Auto", "Full", "Half"],
     "WindowOpeningMode": ["Auto", "DontBlock", "LockOwner", "LockWholeInterface", "Independent", "LockOwnerWindow"],
 }
-# Старые имена значений, которые платформа принимает и переводит в современные (замер выгрузки 8.3.24)
+
 enum_value_aliases = {
     "TitlesLeftDataLeft": "ItemsLeftTitlesLeft",
     "TitlesLeftDataRight": "ItemsRightTitlesLeft",
@@ -372,8 +372,8 @@ enum_value_aliases = {
     "Margin": "NormalSeparation",
     "Square": "Rect",
 }
-# Умолчания: значение, которое платформа у этого типа не пишет (выброшено при загрузке-выгрузке 8.3.24
-# и ни разу не встречается в корпусе) — тег с ним не пишется
+
+
 enum_default_values = {
     "AutoCommandBar.GroupHorizontalAlign": "Auto",
     "AutoCommandBar.GroupVerticalAlign": "Auto",
@@ -790,9 +790,9 @@ enum_default_values = {
     "UsualGroup.VerticalSpacing": "Auto",
     "UsualGroup.VerticalStretch": "auto",
 }
-# --- /Перечисления свойств формы ---
 
-# Порядок дочерних тегов элемента (копия form-compile; держат check-enum-drift и check-inline-drift)
+
+
 CHILD_TAG_ORDER = {
     "AutoCommandBar": "HorizontalAlign Autofill ChildItems",
     "Button": "Type Visible TitleHeight UserVisible Representation DefaultButton SkipOnInput Enabled DefaultItem Width AutoMaxWidth MaxWidth Height AutoMaxHeight HorizontalStretch MaxHeight VerticalStretch GroupHorizontalAlign Check GroupVerticalAlign CommandName Parameter DataPath TextColor BackColor BorderColor Font Picture Title Shape ToolTipRepresentation RepresentationInContextMenu ShapeRepresentation PictureLocation LocationInCommandBar CommandUniqueness ExtendedTooltip",
@@ -847,17 +847,17 @@ def main():
     if not os.path.isabs(form_path):
         form_path = os.path.join(os.getcwd(), form_path)
 
-    # A: Directory → Ext/Form.xml
+
     if os.path.isdir(form_path):
         form_path = os.path.join(form_path, 'Ext', 'Form.xml')
-    # B1: Missing Ext/ (e.g. Forms/Форма/Form.xml → Forms/Форма/Ext/Form.xml)
+
     if not os.path.exists(form_path):
         fn = os.path.basename(form_path)
         if fn == 'Form.xml':
             c = os.path.join(os.path.dirname(form_path), 'Ext', fn)
             if os.path.exists(c):
                 form_path = c
-    # B2: Descriptor (Forms/Форма.xml → Forms/Форма/Ext/Form.xml)
+
     if not os.path.exists(form_path) and form_path.endswith('.xml'):
         stem = os.path.splitext(os.path.basename(form_path))[0]
         parent = os.path.dirname(form_path)
@@ -869,7 +869,7 @@ def main():
         print(f"File not found: {form_path}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Load XML ---
+
     try:
         xml_parser = etree.XMLParser(remove_blank_text=True)
         tree = etree.parse(form_path, xml_parser)
@@ -882,11 +882,11 @@ def main():
 
     root = tree.getroot()
 
-    # Detect context: config vs EPF/ERF
-    # Ближайший якорь выгрузки вверх от формы. Configuration.xml → конфигурация; корень EPF/ERF → внешняя
-    # обработка/отчёт. Ближайший побеждает: автономная обработка остаётся автономной, даже если её
-    # исходники лежат внутри дерева с Configuration.xml (типовая раскладка проекта: src/cf рядом с
-    # src/epf). Иначе её собственные External*-типы считались бы ошибкой.
+
+
+
+
+
     dump_anchor = find_dump_anchor(os.path.dirname(os.path.abspath(form_path)))
     is_config_context = bool(dump_anchor) and os.path.basename(dump_anchor) == 'Configuration.xml'
 
@@ -914,7 +914,7 @@ def main():
         warnings += 1
         output_lines.append(f"[WARN]  {msg}")
 
-    # --- Form name from path ---
+
     form_name = os.path.splitext(os.path.basename(form_path))[0]
     parent_dir = os.path.dirname(form_path)
     if parent_dir:
@@ -927,10 +927,10 @@ def main():
     output_lines.append(f"=== Validation: Form.{form_name} ===")
     output_lines.append("")
 
-    # Early BaseForm detection
+
     has_base_form = root.find(f"{{{F_NS}}}BaseForm") is not None
 
-    # --- Check 1: Root element and version ---
+
     if localname(root) != "Form":
         report_error(f"Root element is '{localname(root)}', expected 'Form'")
     else:
@@ -949,15 +949,15 @@ def main():
         else:
             report_ok(f"Root element: Form version={version}")
 
-    # --- Check 2: AutoCommandBar ---
+
     if not stopped:
         acb = root.find(f"{{{F_NS}}}AutoCommandBar")
         if acb is not None:
             acb_name = acb.get("name", "")
             acb_id = acb.get("id", "")
-            # id=-1 — соглашение, а не требование: в корпусе УТ/БП/ERP так у 21 094 форм из 21 097,
-            # но три формы платформа выгружает с обычным id и грузит их без нареканий. Поэтому
-            # предупреждение; ошибка — только если id вовсе не число.
+
+
+
             if acb_id == "-1":
                 report_ok(f"AutoCommandBar: name='{acb_name}', id={acb_id}")
             elif re.match(r'^-?\d+$', acb_id):
@@ -967,10 +967,10 @@ def main():
         else:
             report_error("AutoCommandBar element missing")
 
-    # --- Collect all elements with IDs ---
-    element_ids = {}    # id -> name
-    element_names = {}  # name -> id (имена элементов уникальны в пределах формы)
-    all_elements = []  # list of dicts {Name, Tag, Id, ParentName, Node}
+
+    element_ids = {}
+    element_names = {}
+    all_elements = []
 
     def collect_elements(node, parent_name):
         nonlocal stopped
@@ -998,7 +998,7 @@ def main():
                     else:
                         element_ids[eid] = name
 
-                    # Имена элементов уникальны (требование 1С)
+
                     if name in element_names:
                         report_error(f"Duplicate element name '{name}': id={eid} and id={element_names[name]}")
                     else:
@@ -1018,9 +1018,9 @@ def main():
         if acb_children is not None:
             collect_elements(acb_children, "\u0424\u043e\u0440\u043c\u0430\u041a\u043e\u043c\u0430\u043d\u0434\u043d\u0430\u044f\u041f\u0430\u043d\u0435\u043b\u044c")
 
-    # --- Check 3: Unique element IDs ---
+
     if not stopped:
-        # Duplicates already reported during collection
+
         dup_count = 0
         id_counts = {}
         for el in all_elements:
@@ -1032,9 +1032,9 @@ def main():
         if dup_count == 0:
             report_ok(f"Unique element IDs: {len(element_ids)} elements")
 
-    # --- Collect attributes (separate ID pool) ---
-    attr_map = {}   # name -> node
-    attr_ids = {}   # id -> name
+
+    attr_map = {}
+    attr_ids = {}
 
     attr_nodes_parent = root.find(f"{{{F_NS}}}Attributes")
     attr_nodes = []
@@ -1045,7 +1045,7 @@ def main():
         attr_name = attr.get("name", "")
         attr_id = attr.get("id", "")
         if attr_name:
-            # Имена реквизитов уникальны среди реквизитов (отдельный неймспейс от элементов)
+
             if attr_name in attr_map:
                 report_error(f"Duplicate attribute name '{attr_name}': id={attr_id} and id={attr_map[attr_name].get('id', '')}")
             attr_map[attr_name] = attr
@@ -1055,9 +1055,9 @@ def main():
             else:
                 attr_ids[attr_id] = attr_name
 
-        # Column IDs uniqueness within parent
+
         col_ids = {}
-        col_names = {}  # имена колонок уникальны в пределах своего реквизита
+        col_names = {}
         columns = attr.find(f"{{{F_NS}}}Columns")
         if columns is not None:
             for col in columns.findall(f"{{{F_NS}}}Column"):
@@ -1078,9 +1078,9 @@ def main():
         if attr_ids:
             report_ok(f"Unique attribute IDs: {len(attr_ids)} entries")
 
-    # --- Collect commands (separate ID pool) ---
-    cmd_map = {}   # name -> node
-    cmd_ids = {}   # id -> name
+
+    cmd_map = {}
+    cmd_ids = {}
 
     cmd_nodes_parent = root.find(f"{{{F_NS}}}Commands")
     cmd_nodes = []
@@ -1091,7 +1091,7 @@ def main():
         cmd_name = cmd.get("name", "")
         cmd_id = cmd.get("id", "")
         if cmd_name:
-            # Имена команд уникальны среди команд (отдельный неймспейс)
+
             if cmd_name in cmd_map:
                 report_error(f"Duplicate command name '{cmd_name}': id={cmd_id} and id={cmd_map[cmd_name].get('id', '')}")
             cmd_map[cmd_name] = cmd
@@ -1105,8 +1105,8 @@ def main():
         if cmd_ids:
             report_ok(f"Unique command IDs: {len(cmd_ids)} entries")
 
-    # --- Collect parameters (separate name pool, без id) ---
-    param_names = {}  # name -> True (имена параметров уникальны среди параметров)
+
+    param_names = {}
     params_parent = root.find(f"{{{F_NS}}}Parameters")
     if params_parent is not None:
         for param in params_parent.findall(f"{{{F_NS}}}Parameter"):
@@ -1117,7 +1117,7 @@ def main():
                 else:
                     param_names[param_name] = True
 
-    # --- Check 4: Companion elements ---
+
     companion_rules = {
         "InputField": ["ContextMenu", "ExtendedTooltip"],
         "CheckBoxField": ["ContextMenu", "ExtendedTooltip"],
@@ -1159,13 +1159,13 @@ def main():
         if companion_errors == 0 and companion_checked > 0:
             report_ok(f"Companion elements: {companion_checked} elements checked")
 
-    # --- Check 5: DataPath -> Attribute references ---
+
     if not stopped:
         path_errors = 0
         path_checked = 0
         path_base_skipped = 0
 
-        # All data-binding tags whose value is an attribute path (root must exist in <Attributes>).
+
         binding_tags = ["DataPath", "TitleDataPath", "FooterDataPath", "HeaderDataPath",
                         "MultipleValueDataPath", "MultipleValuePresentDataPath", "RowPictureDataPath", "MultipleValuePictureDataPath"]
 
@@ -1200,30 +1200,30 @@ def main():
                 if not data_path:
                     continue
 
-                # Opaque platform-internal shapes — not validatable from Form.xml alone:
-                #   - bare numeric (e.g. "10", "1000003") — internal index
-                #   - "N/M:<uuid>" — metadata reference by UUID
+
+
+
                 if re.match(r'^\d+$', data_path) or re.match(r'^\d+/\d+:[0-9a-fA-F-]+$', data_path):
                     continue
 
                 path_checked += 1
 
                 clean_path = re.sub(r'\[\d+\]', '', data_path)
-                # Strip leading '~' (current row of DynamicList: ~Список.Поле)
+
                 if clean_path.startswith('~'):
                     clean_path = clean_path[1:]
                 segments = clean_path.split(".")
                 root_attr = segments[0]
 
-                # Resolve Items.<TableName>.CurrentData.<Field>... — table element, not attribute.
-                # Разрешаем ЦЕПОЧКОЙ: таблица во вложенной таблице сама привязана через Items.*, и один
-                # шаг оставлял корнем литерал «Items» — форма платформы объявлялась битой (типовые
-                # НастройкаПравилОбработкиЗаявокСотрудников в БП и ERP).
+
+
+
+
                 items_hops = 0
                 items_broken = False
                 while root_attr == 'Items':
                     items_hops += 1
-                    if items_hops > 10:          # страховка от кольца ссылок
+                    if items_hops > 10:
                         items_broken = True
                         break
                     if len(segments) < 3 or segments[2] != 'CurrentData':
@@ -1268,7 +1268,7 @@ def main():
         elif path_errors == 0:
             report_ok("Data bindings: none")
 
-    # --- Check 6: Button command references ---
+
     if not stopped:
         cmd_errors = 0
         cmd_checked = 0
@@ -1304,12 +1304,12 @@ def main():
         elif cmd_checked == 0:
             report_ok("Command references: none")
 
-    # --- Check 7: Events have handler names ---
+
     if not stopped:
         event_errors = 0
         event_checked = 0
 
-        # Form-level events
+
         form_events = root.find(f"{{{F_NS}}}Events")
         if form_events is not None:
             for evt in form_events.findall(f"{{{F_NS}}}Event"):
@@ -1320,7 +1320,7 @@ def main():
                     report_error(f"Form event '{evt_name}': empty handler name")
                     event_errors += 1
 
-        # Element-level events
+
         for el in all_elements:
             if stopped:
                 break
@@ -1345,16 +1345,16 @@ def main():
         elif event_checked == 0:
             report_ok("Event handlers: none")
 
-    # --- Check 8: Command actions ---
+
     if not stopped:
         action_errors = 0
         action_checked = 0
 
-        # Предупреждение, а не ошибка: <Action> может назначаться в рантайме
-        # (`Команда.Действие = "Подключаемый_…"` в ПриСозданииНаСервере) — приём типовых конфигураций
-        # там, где обработчик существует не во всякой сборке. Назначать может и чужой модуль
-        # (переопределяемый слой, подключаемые команды), так что по одному Form.xml не решить.
-        # Корпус УТ/БП/ERP: 406 таких команд на 275 формах, произведённых платформой.
+
+
+
+
+
         for cmd in cmd_nodes:
             if stopped:
                 break
@@ -1370,7 +1370,7 @@ def main():
         elif action_checked == 0:
             report_ok("Command actions: none")
 
-    # --- Check 9: MainAttribute count ---
+
     if not stopped:
         main_count = 0
         for attr in attr_nodes:
@@ -1384,7 +1384,7 @@ def main():
         else:
             report_error(f"Multiple MainAttribute=true ({main_count} found, expected 0 or 1)")
 
-    # --- Check 10: Title must be multilingual XML ---
+
     if not stopped:
         title_node = root.find(f"{{{F_NS}}}Title")
         if title_node is not None:
@@ -1394,19 +1394,19 @@ def main():
             else:
                 report_ok("Title: multilingual XML")
 
-    # --- Check 11: Extension-specific validations ---
+
     base_form_node = root.find(f"{{{F_NS}}}BaseForm")
     is_extension = base_form_node is not None
 
     if not stopped and is_extension:
-        # 11a. BaseForm version
+
         bf_version = base_form_node.get("version", "")
         if bf_version:
             report_ok(f"BaseForm: version={bf_version}")
         else:
             report_warn("BaseForm: version attribute missing")
 
-        # 11b. callType values validation
+
         valid_call_types = {"Before", "After", "Override"}
         ct_errors = 0
         ct_checked = 0
@@ -1450,7 +1450,7 @@ def main():
         if not stopped and ct_errors == 0 and ct_checked > 0:
             report_ok(f"callType values: {ct_checked} checked")
 
-        # 11c. Extension ID ranges
+
         base_attr_names = set()
         base_cmd_names = set()
 
@@ -1499,14 +1499,14 @@ def main():
             if (ext_attr_count + ext_cmd_count) > 0:
                 report_ok(f"Extension ID ranges: {ext_attr_count} attr(s), {ext_cmd_count} cmd(s) \u2014 all >= 1000000")
 
-        # 11d. \u041f\u0443\u0442\u0438 \u043d\u0430 \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0439 \u0440\u0435\u043a\u0432\u0438\u0437\u0438\u0442, \u043a\u043e\u0442\u043e\u0440\u043e\u0433\u043e \u0444\u043e\u0440\u043c\u0430 \u043d\u0435 \u043e\u0431\u044a\u044f\u0432\u043b\u044f\u0435\u0442.
-        # Check 5 \u0442\u0430\u043a\u043e\u0435 \u043f\u0440\u043e\u043f\u0443\u0441\u043a\u0430\u0435\u0442: \u0443 \u0437\u0430\u0438\u043c\u0441\u0442\u0432\u043e\u0432\u0430\u043d\u043d\u043e\u0439 \u0444\u043e\u0440\u043c\u044b \u043e\u043d \u043d\u0435 \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u0431\u0430\u0437\u043e\u0432\u044b\u0435 \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u044b (id < 1000000),
-        # \u0430 \u043f\u0440\u0438\u0432\u044f\u0437\u043a\u0438 \u0432 <xr:Link> \u0432\u043e\u043e\u0431\u0449\u0435 \u0432\u043d\u0435 \u0435\u0433\u043e \u0441\u043f\u0438\u0441\u043a\u0430 \u0442\u0435\u0433\u043e\u0432. \u041c\u0435\u0436\u0434\u0443 \u0442\u0435\u043c \u044d\u0442\u043e \u0440\u043e\u0432\u043d\u043e \u0442\u043e\u0442 \u0441\u043b\u0443\u0447\u0430\u0439, \u043d\u0430 \u043a\u043e\u0442\u043e\u0440\u043e\u043c
-        # \u043f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430 \u043e\u0442\u0432\u0435\u0440\u0433\u0430\u0435\u0442 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0443: \u00ab\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u043f\u0443\u0442\u044c \u043a \u043f\u043e\u043b\u044e - \u041e\u0431\u044a\u0435\u043a\u0442.X\u00bb. \u041f\u0440\u0430\u0432\u0438\u043b\u043e: \u0435\u0441\u043b\u0438 \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0439 \u0440\u0435\u043a\u0432\u0438\u0437\u0438\u0442
-        # \u043d\u0435 \u043e\u0431\u044a\u044f\u0432\u043b\u0435\u043d \u0432 <Attributes> \u0444\u043e\u0440\u043c\u044b, \u043b\u044e\u0431\u043e\u0439 \u043f\u0443\u0442\u044c \u0441 \u0435\u0433\u043e \u043a\u043e\u0440\u043d\u0435\u043c \u043d\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u0441\u044f.
-        # \u041a\u043e\u0440\u0435\u043d\u044c \u0431\u0435\u0440\u0451\u0442\u0441\u044f \u0438\u0437 \u043e\u0441\u043d\u043e\u0432\u043d\u043e\u0433\u043e \u0440\u0435\u043a\u0432\u0438\u0437\u0438\u0442\u0430 BaseForm: \u00ab\u041e\u0431\u044a\u0435\u043a\u0442\u00bb \u043e\u043d \u0442\u043e\u043b\u044c\u043a\u043e \u0443 \u0444\u043e\u0440\u043c\u044b \u043e\u0431\u044a\u0435\u043a\u0442\u0430, \u0443 \u0444\u043e\u0440\u043c\u044b
-        # \u0441\u043f\u0438\u0441\u043a\u0430 \u044d\u0442\u043e \u00ab\u0421\u043f\u0438\u0441\u043e\u043a\u00bb, \u0443 \u0444\u043e\u0440\u043c\u044b \u0437\u0430\u043f\u0438\u0441\u0438 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430 \u00ab\u0417\u0430\u043f\u0438\u0441\u044c\u00bb. \u0421 \u0437\u0430\u0448\u0438\u0442\u044b\u043c \u00ab\u041e\u0431\u044a\u0435\u043a\u0442\u00bb \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u043d\u0430 \u0442\u0430\u043a\u0438\u0445
-        # \u0444\u043e\u0440\u043c\u0430\u0445 \u043c\u043e\u043b\u0447\u0430 \u043d\u0435 \u0441\u0440\u0430\u0431\u0430\u0442\u044b\u0432\u0430\u043b\u0430.
+
+
+
+
+
+
+
+
         main_attr_declared = False
         for attr in attr_nodes:
             ma_node = attr.find(f"{{{F_NS}}}MainAttribute")
@@ -1515,8 +1515,8 @@ def main():
                 break
 
         if not main_attr_declared:
-            # \u0417\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u043f\u0440\u0438\u0432\u044f\u0437\u043e\u043a \u0438\u0449\u0435\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c: \u0438\u043d\u0442\u0435\u0440\u0435\u0441\u0443\u044e\u0442 \u0438 \u043e\u0431\u044b\u0447\u043d\u044b\u0435 \u0442\u0435\u0433\u0438, \u0438 <xr:DataPath> \u0432\u043d\u0443\u0442\u0440\u0438
-            # <ChoiceParameterLinks>, \u0430 \u0442\u0435 \u0436\u0438\u0432\u0443\u0442 \u0432 \u0447\u0443\u0436\u043e\u043c \u043f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u0435 \u0438\u043c\u0451\u043d.
+
+
             with open(form_path, "r", encoding="utf-8-sig") as fh:
                 raw_form = fh.read()
             main_base = base_form_node.find(f"{{{F_NS}}}Attributes/{{{F_NS}}}Attribute[{{{F_NS}}}MainAttribute='true']")
@@ -1532,7 +1532,7 @@ def main():
             elif main_base is not None:
                 report_ok("Object paths: none dangling (MainAttribute not declared)")
 
-    # Check callType without BaseForm
+
     if not stopped and not is_extension:
         call_type_without_base = False
         fe_node = root.find(f"{{{F_NS}}}Events")
@@ -1552,7 +1552,7 @@ def main():
         if call_type_without_base:
             report_warn("callType attributes found but no BaseForm \u2014 possible incorrect structure")
 
-    # --- Check 12: Type validation ---
+
     if not stopped:
         type_nodes = root.xpath('//v8:Type', namespaces={'v8': V8_NS})
         type_error_count = 0
@@ -1570,14 +1570,14 @@ def main():
                 report_error(f'12. Type "{tv}": invalid runtime/UI type (not valid in XDTO schema)')
                 type_error_count += 1
             elif tv in VALID_CLOSED_TYPES:
-                pass  # OK
+                pass
             elif tv.startswith("cfg:"):
-                suffix = tv[4:]  # after "cfg:"
+                suffix = tv[4:]
                 prefix = suffix.split(".")[0]
-                # Тип без имени объекта: динамический список, набор констант, любой отчёт — ровно те три,
-                # что встречаются в формах корпуса (УТ, ERP, БП, УНФ); иное без имени — вероятная опечатка
+
+
                 if ("." in suffix and prefix in VALID_CFG_PREFIXES) or suffix in ("DynamicList", "ConstantsSet", "ReportObject"):
-                    # ExternalDataProcessorObject/ExternalReportObject valid only in EPF/ERF context
+
                     if is_config_context and prefix in ('ExternalDataProcessorObject', 'ExternalReportObject'):
                         report_error(f'12. Type "{tv}": External* type in configuration context (use DataProcessorObject/ReportObject instead)')
                         type_error_count += 1
@@ -1585,7 +1585,7 @@ def main():
                     report_warn(f'12. Type "{tv}": unrecognized cfg prefix')
                     type_warn_count += 1
             elif ":" in tv:
-                pass  # unknown namespace, pass through
+                pass
             else:
                 report_warn(f'12. Type "{tv}": bare type without namespace prefix')
                 type_warn_count += 1
@@ -1596,11 +1596,11 @@ def main():
             else:
                 report_ok('12. Types: no type values to check')
 
-    # --- Check 13: префиксы в значениях объявлены в самом файле ---
-    # `cfg:DataProcessorObject.X` в <v8:Type> при незадекларированном xmlns:cfg — валидный XML, который
-    # платформа не читает вовсе: «Исключение XDTO произошло при чтении файла». Ошибка типична для
-    # рукописного XML: префикс скопирован из чужой формы, а объявление в корне забыто. Область видимости
-    # считаем по узлу (nsmap элемента), а не по корню: локальная xmlns на элементе законна.
+
+
+
+
+
     if not stopped:
         prefix_errors = 0
         prefix_checked = 0
@@ -1635,18 +1635,18 @@ def main():
         elif prefix_errors == 0:
             report_ok(f'13. Namespace prefixes: {prefix_checked} values, all declared')
 
-    # --- Check 14: версия формата формы — как у её дескриптора; сверка с выгрузкой ---
-    # Тело формы и дескриптор Forms/<Имя>.xml (у общей формы — CommonForms/<Имя>.xml) платформа загружает
-    # только в одной версии: «Версия формата загружаемого файла … отличается от версии формата ранее
-    # загруженных файлов». С остальной выгрузкой форма может расходиться — платформа такое грузит, это
-    # лишь неоднородность выгрузки (типично после мержа веток, выгруженных разными платформами).
+
+
+
+
+
     if not stopped:
         form_ver = root.get('version', '')
         owner_path = ext_body_owner(os.path.abspath(form_path))
         owner_ver = root_version(owner_path) if owner_path else None
         dump_ver = root_version(dump_anchor) if dump_anchor else None
 
-        # У заимствованной формы расширения второй штамп — <BaseForm version=…>; платформа сверяет с дескриптором и его.
+
         base_form_ver = ''
         for ch in root:
             if isinstance(ch.tag, str) and etree.QName(ch.tag).localname == 'BaseForm':
@@ -1669,7 +1669,7 @@ def main():
         elif owner_ver or dump_ver:
             report_ok(f'14. Format version: {form_ver}, matches the descriptor and the dump')
 
-    # Элементы формы, которые сверяются: корень и элементы известных типов (вне <BaseForm> — его пишет платформа)
+
     def enum_check_nodes():
         out = [(root, 'Form')]
         for n in root.iter():
@@ -1683,9 +1683,9 @@ def main():
             out.append((n, q.localname))
         return out
 
-    # --- Check 15: значения свойств-перечислений ---
-    # Платформа читает перечисление по точному имени: значение в другом регистре или вне списка — ошибка
-    # загрузки XDTO. Старое имя (синоним) платформа примет и переведёт в современное — предупреждение.
+
+
+
     if not stopped:
         enum_checked = 0
         check15_ok = True
@@ -1716,9 +1716,9 @@ def main():
         if check15_ok:
             report_ok(f'15. Enum values: {enum_checked} checked')
 
-    # --- Check 16: порядок свойств элемента ---
-    # Платформа пишет дочерние теги в своём порядке (таблица — по корпусу выгрузок). Чужой порядок она
-    # принимает и переставляет при выгрузке — предупреждение, а не ошибка.
+
+
+
     if not stopped:
         order_bad = 0
         for node, typ in enum_check_nodes():
@@ -1739,7 +1739,7 @@ def main():
         if order_bad == 0:
             report_ok('16. Property order: matches the platform')
 
-    # --- Finalize ---
+
     checks = ok_count + errors + warnings
     if errors == 0 and warnings == 0 and not detailed:
         result = f"=== Validation OK: Form.{form_name} ({checks} checks) ==="

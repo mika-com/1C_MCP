@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Тесты аргументов инструментов 1c-search (mcp/code-search.mjs): синонимы главного аргумента
-// (find_object {"name": …} вместо {"query": …} и т. п.), схема не отклоняет синоним на стороне клиента,
-// понятная ошибка без аргумента, MCP stdio.
-//   node tests/mcp/args.mjs
+
+
+
+
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,8 +55,6 @@ console.log('args: normalizeArgs');
   ok(normalizeArgs('find_usages', { query: 'ПриЗаписи' }).name === 'ПриЗаписи', 'find_usages: query → name');
   ok(normalizeArgs('module_methods', { object: 'Документ.Задача' }).module === 'Документ.Задача', 'module_methods: object → module');
   ok(normalizeArgs('search_code', { query: 'Записать(' }).pattern === 'Записать(', 'search_code: query → pattern');
-  ok(normalizeArgs('semantic_search', { text: 'где лимит', object: 'ОбщийМодуль.Продажи' }).object === 'ОбщийМодуль.Продажи',
-    'semantic_search: object не считается синонимом query');
   ok(normalizeArgs('index_status', { refresh: true }).refresh === true, 'index_status: аргументы без изменений');
   const e = throws(() => normalizeArgs('find_object', {}));
   ok(e && /find_object/.test(e) && /«query»/.test(e) && /ЗадачиМне/.test(e), 'find_object без аргумента — понятная ошибка с примером', e);
@@ -67,9 +65,9 @@ console.log('args: normalizeArgs');
 console.log('args: MCP stdio');
 {
   const root = makeProject();
-  const p = spawn(process.execPath, [SERVER], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, SEMANTIC_SEARCH: '0' } });
+  const p = spawn(process.execPath, [SERVER], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
-  createInterface({ input: p.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch { /* не JSON */ } });
+  createInterface({ input: p.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch {   } });
   const send = (m) => p.stdin.write(JSON.stringify(m) + '\n');
   const wait = async (id, ms = 15000) => { const t = Date.now() + ms; while (Date.now() < t) { const m = lines.find((x) => x.id === id); if (m) return m; await sleep(30); } return null; };
   let id = 10;
@@ -81,7 +79,7 @@ console.log('args: MCP stdio');
   send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   const tools = (await wait(2))?.result?.tools || [];
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-  // клиент (OpenCode) проверяет аргументы по схеме до вызова: синоним не должен падать на required
+
   for (const [tool, spec] of Object.entries(ARG_ALIASES)) {
     const sch = byName[tool]?.inputSchema;
     ok(!!sch, `${tool}: есть в tools/list`);

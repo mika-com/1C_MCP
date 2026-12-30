@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Поддельный BSL LS для тестов: порождает «внука» (как bsl-language-server.exe → java), пишет PID-ы в файл,
-// отвечает на MCP по stdio. tools/call slow — отвечает через 8 с; при initialize спрашивает у клиента roots/list.
+
+
 import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -20,5 +20,5 @@ createInterface({ input: process.stdin }).on('line', (l) => {
     setTimeout(() => send({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: `ok ${m.params.name}` }] } }), delay);
   }
 });
-// stdin закрыт — НЕ выходим (как зависший BSL LS): дерево должен погасить прокси
+
 setInterval(() => {}, 1000);

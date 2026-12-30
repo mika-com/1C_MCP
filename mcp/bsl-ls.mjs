@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// bsl-ls.mjs — MCP-сервер 1c-bsl: прокси к `bsl-language-server mcp` для OpenCode.
-// Инструменты BSL LS: analyze_file, document_symbols, definition, find_references, call_hierarchy, hover,
-// type_info, global_member_info, register_workspace_folder и др.
-//
-// Защита от зависаний на больших конфигурациях (тысячи .bsl):
-//   * Область индексации. BSL LS индексирует каждую рабочую папку целиком (на 6–7 тыс. модулей — 15–30 мин).
-//     По умолчанию прокси НЕ отдаёт ему корень проекта (запрос roots/list отвечается пустым списком), и папку
-//     нужно зарегистрировать явно — `register_workspace_folder` с узким каталогом (расширение, обработка).
-//     BSL_LS_ROOT=<каталог>[;<каталог>] — отдать эти папки сразу; BSL_LS_ROOT=auto — старое поведение (корни клиента).
-//   * Таймаут вызова. Если BSL LS не ответил за BSL_LS_TIMEOUT_MS (по умолчанию 90000), клиент сразу получает
-//     понятную ошибку, а поздний ответ отбрасывается. Агент не висит.
-//   * Дерево процессов. При EOF stdin, SIGTERM/SIGINT, смерти родителя или выходе убивается всё дерево
-//     BSL LS (Windows — taskkill /T /F). Один экземпляр на каталог проекта: предыдущий (или осиротевший) гасится
-//     (BSL_LS_SINGLETON=0 — отключить).
-//   * Память JVM: BSL_LS_XMX (например 4g) — передаётся как -Xmx.
-// BSL_LS_MCP=off или BSL LS не установлен — маленький сервер-заглушка с подсказкой.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve, basename, relative, sep } from 'node:path';
@@ -34,10 +34,10 @@ async function loadLocator() {
   return existsSync(p) ? import(pathToFileURL(p).href) : null;
 }
 
-// ---- один экземпляр на каталог проекта ----
-// Каталог lock-файлов — у каждого пользователя свой: %LOCALAPPDATA%\1c-opencode\bsl-ls (Windows),
-// $XDG_RUNTIME_DIR или /tmp/1c-bsl-ls-<uid> (POSIX). Ключ — пользователь + корень проекта, поэтому один и тот же
-// проект, открытый двумя пользователями (RDP), не конфликтует.
+
+
+
+
 export function lockDir() {
   if (env.BSL_LS_LOCK_DIR) return env.BSL_LS_LOCK_DIR;
   if (process.platform === 'win32') return join(env.LOCALAPPDATA || tmpdir(), '1c-opencode', 'bsl-ls');
@@ -60,45 +60,45 @@ export function takeOverLock(root, { log = () => {} } = {}) {
   if (existsSync(file)) {
     try {
       const old = JSON.parse(readFileSync(file, 'utf8'));
-      // Гасим, только если процесс жив, это наш прокси / BSL LS (PID мог достаться другому) и он принадлежит
-      // ТЕКУЩЕМУ пользователю в ТЕКУЩЕМ сеансе — процессы других пользователей RDP не трогаем никогда.
+
+
       const ours = (pid, re) => isAlive(pid) && re.test(processCommandLine(pid)) && isOwnProcess(pid);
       if (old.pid && old.pid !== process.pid && ours(old.pid, /bsl-ls\.mjs/i)) {
         log(`гашу предыдущий экземпляр (pid ${old.pid})`);
-        killTree(old.pid, { graceMs: 3000 });   // даём ему погасить своё дерево, затем добиваем
+        killTree(old.pid, { graceMs: 3000 });
       }
       if (old.childPid && ours(old.childPid, /bsl-language-server|bsl-ls|java/i)) {
         log(`гашу осиротевший BSL LS (pid ${old.childPid})`);
         killTree(old.childPid);
       }
-    } catch { /* битый lock — перезапишем */ }
+    } catch {   }
   }
   return file;
 }
 
 function writeLock(file, data) {
-  try { writeFileSync(file, JSON.stringify({ ...data, root: process.cwd(), started: new Date().toISOString() })); } catch { /* */ }
+  try { writeFileSync(file, JSON.stringify({ ...data, root: process.cwd(), started: new Date().toISOString() })); } catch {   }
 }
 
 function releaseLock(file) {
   try {
     const cur = JSON.parse(readFileSync(file, 'utf8'));
     if (cur.pid === process.pid) rmSync(file, { force: true });
-  } catch { /* */ }
+  } catch {   }
 }
 
-// ---- область индексации ----
+
 export function configuredRoots(value = env.BSL_LS_ROOT) {
   if (!value) return [];
-  if (value.trim().toLowerCase() === 'auto') return null;   // null — пропускать запрос к клиенту
+  if (value.trim().toLowerCase() === 'auto') return null;
   return value.split(/[;\n]/).map((s) => s.trim()).filter(Boolean).map((p) => resolve(p))
     .filter((p) => existsSync(p)).map((p) => ({ uri: pathToFileURL(p).href, name: basename(p) }));
 }
 
-// Определяет узкую рабочую папку для автоматической регистрации при обращении к файлу:
-// - для расширения (CFE) или компактной конфигурации (< 300 объектов) — корень конфигурации/расширения (где Configuration.xml);
-// - для гигантской типовой конфигурации (ERP/ДО/КА) — папку конкретного объекта метаданных (<Cfg>/<Class>/<Obj>), чтобы не подвесить BSL LS индексацией 60 тыс. модулей;
-// - иначе — директорию самого файла.
+
+
+
+
 export function findNarrowWorkspaceDir(absFilePath) {
   let fileDir = absFilePath;
   try {
@@ -121,21 +121,21 @@ export function findNarrowWorkspaceDir(absFilePath) {
 
   if (!cfgDir) return fileDir;
 
-  // Проверяем, является ли cfgDir расширением или компактной выгрузкой
+
   let isCompactOrExt = false;
   const cfgXml = join(cfgDir, 'Configuration.xml');
   if (existsSync(cfgXml)) {
     try {
       const head = readFileSync(cfgXml, 'utf8').slice(0, 8192);
       if (/<ConfigurationExtensionPurpose>|<ObjectPrefix>/i.test(head)) isCompactOrExt = true;
-    } catch { /* */ }
+    } catch {   }
   }
   if (!isCompactOrExt) {
     let objCount = 0;
     for (const sub of ['CommonModules', 'Documents', 'Catalogs', 'InformationRegisters', 'AccumulationRegisters', 'DataProcessors', 'Reports']) {
       const d = join(cfgDir, sub);
       if (existsSync(d)) {
-        try { objCount += readdirSync(d).length; } catch { /* */ }
+        try { objCount += readdirSync(d).length; } catch {   }
       }
       if (objCount > 300) break;
     }
@@ -144,7 +144,7 @@ export function findNarrowWorkspaceDir(absFilePath) {
 
   if (isCompactOrExt) return cfgDir;
 
-  // Огромная конфигурация: берём папку объекта метаданных (<cfgDir>/<ClassFolder>/<ObjectName>)
+
   const relParts = relative(cfgDir, fileDir).split(sep).filter(Boolean);
   if (relParts.length >= 2) {
     const candidate = relParts[0] === 'mdClasses' && relParts.length >= 3
@@ -167,7 +167,7 @@ function normalizeAndExtractFileArg(args, baseDir) {
       try {
         const p = fileURLToPath(val);
         if (existsSync(p)) extractedPath = p;
-      } catch { /* */ }
+      } catch {   }
     } else {
       const resolved = resolve(baseDir, val);
       if (existsSync(resolved)) {
@@ -179,10 +179,10 @@ function normalizeAndExtractFileArg(args, baseDir) {
   return extractedPath;
 }
 
-// ---- прокси JSON-RPC (по строке на сообщение) с таймаутами и авто-регистрацией узких папок ----
+
 export function createProxy({ toChild, toClient, timeoutMs, roots, baseDir = process.cwd(), log = () => {} }) {
-  const pending = new Map();   // id запроса клиента → { timer, method, tool }
-  const dropped = new Set();   // id, по которым клиент уже получил ошибку таймаута
+  const pending = new Map();
+  const dropped = new Set();
   const activeRoots = Array.isArray(roots) ? [...roots] : null;
   const activeRootPaths = new Set((activeRoots || []).map((r) => {
     try { return resolve(fileURLToPath(r.uri)); } catch { return ''; }
@@ -251,7 +251,7 @@ export function createProxy({ toChild, toClient, timeoutMs, roots, baseDir = pro
   function fromChild(line) {
     let msg;
     try { msg = JSON.parse(line); } catch { toClient(line); return; }
-    // запрос сервера к клиенту за корнями — отвечаем сами, если область задана не auto
+
     if (msg && msg.method === 'roots/list' && msg.id !== undefined && activeRoots !== null) {
       log(`roots/list → ${activeRoots.length ? activeRoots.map((r) => r.uri).join(', ') : 'пусто'}`);
       toChild(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { roots: activeRoots } }));
@@ -315,7 +315,7 @@ async function main() {
   });
   createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (l) => { if (l.trim()) proxy.fromClient(l); });
   createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (l) => { if (l.trim()) proxy.fromChild(l); });
-  child.stdin.on('error', () => { /* ребёнок умер — обработает exit */ });
+  child.stdin.on('error', () => {   });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

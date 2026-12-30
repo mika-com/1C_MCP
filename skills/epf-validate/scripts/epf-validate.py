@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# epf-validate v1.9 — Validate 1C external data processor / report structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# Works for both EPF (ExternalDataProcessor) and ERF (ExternalReport) — auto-detects
+
+
+
 
 import argparse
 import os
@@ -10,8 +10,8 @@ import sys
 from io import StringIO
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -49,7 +49,7 @@ CLASS_IDS = {
     "ExternalReport": "e41aff26-25cf-4bb6-b6c1-3f478a75f374",
 }
 
-# Команд объекта у внешней обработки/отчёта нет: платформа выбрасывает их при сборке (#108).
+
 ALLOWED_CHILD_TYPES = {"Attribute", "TabularSection", "Form", "Template"}
 
 CHILD_TYPE_ORDER = {
@@ -60,11 +60,11 @@ CHILD_TYPE_ORDER = {
 }
 
 
-# ── Format version ───────────────────────────────────────────
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 FORMAT_VERIFIED_MIN = "2.17"
 FORMAT_VERIFIED_MAX = "2.21"
 
@@ -75,8 +75,8 @@ def format_rank(ver):
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -107,7 +107,7 @@ def main():
 
     max_errors = args.MaxErrors
 
-    # --- Resolve path ---
+
     object_path = args.ObjectPath
     if not os.path.isabs(object_path):
         object_path = os.path.join(os.getcwd(), object_path)
@@ -144,7 +144,7 @@ def main():
     resolved_path = os.path.abspath(object_path)
     src_dir = os.path.dirname(resolved_path)
 
-    # --- Output infrastructure ---
+
     detailed = args.Detailed
     errors = 0
     warnings = 0
@@ -187,7 +187,7 @@ def main():
                 fh.write(result)
             print(f"Written to: {args.OutFile}")
 
-    # --- 1. Parse XML ---
+
     out_line("")
 
     try:
@@ -202,7 +202,7 @@ def main():
 
     root = tree.getroot()
 
-    # --- Check 1: Root structure ---
+
     check1_ok = True
 
     if localname(root) != "MetaDataObject":
@@ -228,7 +228,7 @@ def main():
         report_warn(f"1. Format version '{version}' is above the tested range "
                     f"{FORMAT_VERIFIED_MIN}-{FORMAT_VERIFIED_MAX} — skills were not verified on it")
 
-    # Detect type
+
     child_elements = []
     for child in root:
         if isinstance(child.tag, str) and child.tag.startswith(f"{{{expected_ns}}}"):
@@ -272,7 +272,7 @@ def main():
         finalize()
         sys.exit(1)
 
-    # --- Check 2: InternalInfo ---
+
     internal_info = type_node.find(f"{{{MD_NS}}}InternalInfo")
     if internal_info is None:
         report_error("2. InternalInfo block missing")
@@ -331,7 +331,7 @@ def main():
         finalize()
         sys.exit(1)
 
-    # --- Check 3: Properties ---
+
     if props_node is None:
         report_error("3. Properties block missing")
     else:
@@ -381,7 +381,7 @@ def main():
         finalize()
         sys.exit(1)
 
-    # --- Check 4: ChildObjects ---
+
     child_obj_node = type_node.find(f"{{{MD_NS}}}ChildObjects")
     form_names = []
     template_names = []
@@ -426,13 +426,13 @@ def main():
             else:
                 report_ok("4. ChildObjects: empty")
     else:
-        pass  # no ChildObjects — nothing to check
+        pass
 
     if stopped:
         finalize()
         sys.exit(1)
 
-    # --- Check 5: DefaultForm / MainDCS cross-references ---
+
     check5_ok = True
 
     if default_form_val:
@@ -474,13 +474,13 @@ def main():
         if refs:
             report_ok(f"5. Cross-references: {', '.join(refs)} valid")
         else:
-            pass  # no cross-references to check
+            pass
 
     if stopped:
         finalize()
         sys.exit(1)
 
-    # --- Check 6: Attributes ---
+
     def check_attribute(node, context):
         uuid = node.get("uuid", "")
         if not uuid:
@@ -535,15 +535,15 @@ def main():
             if check6_ok:
                 report_ok(f"6. Attributes: {attr_count} checked (UUID, Name, Type)")
         else:
-            pass  # no attributes
+            pass
     else:
-        pass  # no ChildObjects
+        pass
 
     if stopped:
         finalize()
         sys.exit(1)
 
-    # --- Check 7: TabularSections ---
+
     if child_obj_node is not None:
         ts_sections = child_obj_node.findall(f"{{{MD_NS}}}TabularSection")
         if ts_sections:
@@ -601,15 +601,15 @@ def main():
             if check7_ok:
                 report_ok(f"7. TabularSections: {ts_count} sections, {ts_attr_total} inner attributes")
         else:
-            pass  # no tabular sections
+            pass
     else:
-        pass  # no ChildObjects
+        pass
 
     if stopped:
         finalize()
         sys.exit(1)
 
-    # --- Check 8: Name uniqueness ---
+
     check8_ok = True
     all_names = {}
 
@@ -653,7 +653,7 @@ def main():
         finalize()
         sys.exit(1)
 
-    # --- Check 9: File existence ---
+
     check9_ok = True
     files_checked = 0
     obj_dir = os.path.join(src_dir, obj_name)
@@ -697,7 +697,7 @@ def main():
     if os.path.isfile(obj_module):
         files_checked += 1
 
-    # Модуля менеджера у внешней обработки/отчёта нет: платформа выбрасывает файл без сообщения.
+
     mgr_module = os.path.join(obj_dir, "Ext", "ManagerModule.bsl")
     if os.path.isfile(mgr_module):
         report_error("9. Ext/ManagerModule.bsl — у внешней обработки/отчёта нет модуля менеджера, платформа выбросит его молча")
@@ -707,13 +707,13 @@ def main():
         if files_checked > 0:
             report_ok(f"9. File existence: {files_checked} files verified")
         else:
-            pass  # no forms/templates to check
+            pass
 
     if stopped:
         finalize()
         sys.exit(1)
 
-    # --- Check 10: Form descriptors structure ---
+
     check10_ok = True
     forms_checked = 0
 
@@ -763,14 +763,14 @@ def main():
         if forms_checked > 0:
             report_ok(f"10. Form descriptors: {forms_checked} checked")
         else:
-            pass  # no form descriptors to check
+            pass
 
-    # --- Check 11: версия формата согласована внутри объектов обработки; сверка с корнем ---
-    # Корень обработки и его штампованные тела (Ext/Help.xml), дескриптор формы/макета и его тело платформа
-    # загружает только в одной версии: «Версия формата загружаемого файла … отличается от версии формата
-    # ранее загруженных файлов» — сборка отменяется. Форма или макет целиком в другой версии, чем корень,
-    # собирается — это лишь неоднородность исходников (типично после мержа веток, выгруженных разными
-    # платформами), поэтому такое расхождение только предупреждение.
+
+
+
+
+
+
     if version:
         ver_obj_dir = os.path.join(src_dir, os.path.splitext(os.path.basename(resolved_path))[0])
         ver_descriptors = [resolved_path]
@@ -824,7 +824,7 @@ def main():
         elif ver_errors == 0 and ver_bodies_ok > 0:
             report_ok(f"11. Format version: {ver_bodies_ok} stamped part(s) agree with their descriptors and the root")
 
-    # --- Final output ---
+
     finalize()
 
     if errors > 0:

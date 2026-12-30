@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# skd-info v1.12 — Analyze 1C DCS structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import os
@@ -9,8 +9,8 @@ import sys
 from collections import OrderedDict
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -18,7 +18,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -67,7 +67,7 @@ def get_ml_text(node):
     text = (node.text or "").strip()
     if text:
         return text
-    # Also check inner text (all text content)
+
     all_text = "".join(node.itertext()).strip()
     if all_text:
         return all_text
@@ -108,7 +108,7 @@ def get_compact_type(value_type_node):
         elif raw == "v8:Null":
             types.append("Null")
         else:
-            # Strip namespace prefixes like d4p1: cfg:
+
             clean = re.sub(r'^[a-zA-Z0-9]+:', '', raw)
             types.append(clean)
     if not types:
@@ -250,7 +250,7 @@ def build_structure_tree(item_node, prefix, is_last, out_lines):
     if sel_str and item_type == "Group":
         out_lines.append(f"{prefix}      {sel_str}")
 
-    # For Table, show columns and rows
+
     if item_type == "Table":
         columns = item_node.findall("dcsset:column", NSMAP)
         rows = item_node.findall("dcsset:row", NSMAP)
@@ -275,7 +275,7 @@ def build_structure_tree(item_node, prefix, is_last, out_lines):
             if row_sel_str:
                 out_lines.append(f"{prefix}      {row_sel_str}")
 
-    # Recurse into nested structure items (for Group)
+
     if item_type == "Group":
         children = item_node.findall("dcsset:item", NSMAP)
         for i, child in enumerate(children):
@@ -312,7 +312,7 @@ def get_support_status_for_path(target_path):
                 return False
             return False
         rp = os.path.abspath(target_path)
-        # The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
         elem_uuid = root_uuid(rp)
         if _sg_is_external_root(rp):
             return None
@@ -386,7 +386,7 @@ def main():
     parser.add_argument("-Raw", action="store_true")
     args = ci_parse_args(parser)
 
-    # --- Resolve path ---
+
     original_path = args.TemplatePath
     template_path = original_path
     if not template_path.endswith(".xml"):
@@ -394,7 +394,7 @@ def main():
         if os.path.isfile(candidate):
             template_path = candidate
 
-    # If still not found, try resolving from object directory (Reports/X, DataProcessors/X)
+
     if not os.path.isfile(template_path) and not template_path.endswith(".xml"):
         templates_dir = os.path.join(original_path, "Templates")
         if os.path.isdir(templates_dir):
@@ -438,15 +438,15 @@ def main():
 
     resolved_path = os.path.abspath(template_path)
 
-    # --- Load XML ---
+
     xml_parser = etree.XMLParser(remove_blank_text=True)
     tree = etree.parse(resolved_path, xml_parser)
     root = tree.getroot()
 
-    # --- Output collector ---
+
     lines = []
 
-    # Determine template name from path
+
     path_parts = re.split(r'[/\\]', resolved_path)
     template_name = resolved_path
     for i in range(len(path_parts) - 1, -1, -1):
@@ -457,7 +457,7 @@ def main():
     with open(resolved_path, "r", encoding="utf-8-sig") as fh:
         total_xml_lines = len(fh.readlines())
 
-    # === Helper functions that use root/lines/NSMAP ===
+
 
     def show_overview():
         lines.append(f"=== DCS: {template_name} ({total_xml_lines} lines) ===")
@@ -466,7 +466,7 @@ def main():
             lines.append(f"Поддержка: {_support}")
         lines.append("")
 
-        # Sources
+
         sources = []
         for ds in root.findall("s:dataSource", NSMAP):
             ds_name_node = ds.find("s:name", NSMAP)
@@ -477,7 +477,7 @@ def main():
         lines.append("Sources: " + ", ".join(sources))
         lines.append("")
 
-        # Datasets (recursive for Union)
+
         lines.append("Datasets:")
         for ds in root.findall("s:dataSet", NSMAP):
             ds_type = get_dataset_type(ds)
@@ -509,7 +509,7 @@ def main():
                     else:
                         lines.append(f"    \u251C\u2500 [{sub_type}] {sub_name_str}  {sub_fields} fields")
 
-        # Links -- only dataset pairs (not field-level)
+
         link_nodes = root.findall("s:dataSetLink", NSMAP)
         if link_nodes:
             link_pairs = OrderedDict()
@@ -528,12 +528,12 @@ def main():
                     link_strs.append(key)
             lines.append("Links: " + ", ".join(link_strs))
 
-        # Calculated fields -- count only
+
         calc_fields = root.findall("s:calculatedField", NSMAP)
         if calc_fields:
             lines.append(f"Calculated: {len(calc_fields)}")
 
-        # Totals -- count + group flag
+
         total_fields = root.findall("s:totalField", NSMAP)
         if total_fields:
             has_grouped = False
@@ -549,7 +549,7 @@ def main():
             else:
                 lines.append(f"Resources: {len(total_fields)} ({len(unique_paths)} fields{group_note})")
 
-        # Templates -- count with binding types
+
         tpl_defs = root.findall("s:template", NSMAP)
         field_tpls = root.findall("s:fieldTemplate", NSMAP)
         group_tpls = root.findall("s:groupTemplate", NSMAP)
@@ -567,7 +567,7 @@ def main():
             else:
                 lines.append(f"Templates: {len(tpl_defs)} defined")
 
-        # Parameters -- split visible/hidden
+
         params = root.findall("s:parameter", NSMAP)
         if params:
             visible_names = []
@@ -593,7 +593,7 @@ def main():
 
         lines.append("")
 
-        # Variants
+
         variants = root.findall("s:settingsVariant", NSMAP)
         if variants:
             lines.append("Variants:")
@@ -615,7 +615,7 @@ def main():
                         g_str = "(" + ",".join(gf) + ")" if gf else "(detail)"
                         struct_items.append(f"{si_type}{g_str}")
 
-                # Compact: if many identical items, show count
+
                 if len(struct_items) > 3:
                     from collections import Counter
                     counted = Counter(struct_items)
@@ -639,7 +639,7 @@ def main():
     def show_overview_hints():
         lines.append("")
         hints = []
-        # Collect query dataset names for hint
+
         query_ds_names = []
         for ds in root.findall("s:dataSet", NSMAP):
             ds_type = get_dataset_type(ds)
@@ -683,13 +683,13 @@ def main():
             lines.append(f"  {h}")
 
     def show_query():
-        # Find dataset
+
         data_sets = root.findall("s:dataSet", NSMAP)
         target_ds = None
 
         if args.Name:
-            # Search by name: prefer nested Query items over parent Union
-            # Pass 1: search nested items first
+
+
             for ds in data_sets:
                 for sub_ds in ds.findall("s:item", NSMAP):
                     sub_name_node = sub_ds.find("s:name", NSMAP)
@@ -698,7 +698,7 @@ def main():
                         break
                 if target_ds is not None:
                     break
-            # Pass 2: search top-level
+
             if target_ds is None:
                 for ds in data_sets:
                     ds_name_node = ds.find("s:name", NSMAP)
@@ -709,7 +709,7 @@ def main():
                 print(f"Dataset '{args.Name}' not found", file=sys.stderr)
                 sys.exit(1)
         else:
-            # Take first Query dataset
+
             for ds in data_sets:
                 ds_type = get_dataset_type(ds)
                 if ds_type == "Query":
@@ -728,7 +728,7 @@ def main():
 
         query_node = target_ds.find("s:query", NSMAP)
         if query_node is None:
-            # If this is a Union, list nested query datasets
+
             ds_type = get_dataset_type(target_ds)
             if ds_type == "Union":
                 sub_names = []
@@ -744,7 +744,7 @@ def main():
 
         raw_query = unescape_xml("".join(query_node.itertext()))
 
-        # Raw mode: emit verbatim query text only (no headers/TOC/batch split) for round-trip
+
         if args.Raw:
             for ql in raw_query.strip().split("\n"):
                 lines.append(ql.rstrip())
@@ -752,7 +752,7 @@ def main():
 
         ds_name_str = (target_ds.find("s:name", NSMAP).text or "")
 
-        # Split into batches
+
         batches = []
         batch_texts = re.split(r';\s*\r?\n\s*/{16,}\s*\r?\n', raw_query)
         for bt in batch_texts:
@@ -763,7 +763,7 @@ def main():
         total_query_lines = len(raw_query.split("\n"))
 
         if len(batches) <= 1:
-            # Single query
+
             lines.append(f"=== Query: {ds_name_str} ({total_query_lines} lines) ===")
             lines.append("")
             for ql in raw_query.strip().split("\n"):
@@ -772,12 +772,12 @@ def main():
             lines.append(f"=== Query: {ds_name_str} ({total_query_lines} lines, {len(batches)} batches) ===")
 
             if args.Batch == 0:
-                # Show TOC
+
                 line_num = 1
                 for bi in range(len(batches)):
                     batch_lines = batches[bi].split("\n")
                     end_line = line_num + len(batch_lines) - 1
-                    # Detect target
+
                     target = ""
                     for bl in batch_lines:
                         m = re.match(r'^\s*(?:\u041F\u041E\u041C\u0415\u0421\u0422\u0418\u0422\u042C|INTO)\s+(\S+)', bl)
@@ -785,18 +785,18 @@ def main():
                             target = "\u2192 " + m.group(1)
                             break
                     lines.append(f"  Batch {bi + 1}: lines {line_num}-{end_line}  {target}")
-                    line_num = end_line + 3  # +separator
+                    line_num = end_line + 3
 
                 lines.append("")
 
-                # Show all batches
+
                 for bi in range(len(batches)):
                     lines.append(f"--- Batch {bi + 1} ---")
                     for ql in batches[bi].split("\n"):
                         lines.append(ql.rstrip())
                     lines.append("")
             else:
-                # Show specific batch
+
                 if args.Batch > len(batches):
                     print(f"Batch {args.Batch} not found (total: {len(batches)})", file=sys.stderr)
                     sys.exit(1)
@@ -825,7 +825,7 @@ def main():
                 if not title_str:
                     title_str = "-"
 
-                # Role
+
                 role = f.find("s:role", NSMAP)
                 role_str = "-"
                 if role is not None:
@@ -836,7 +836,7 @@ def main():
                     if role_parts:
                         role_str = ",".join(role_parts)
 
-                # UseRestriction
+
                 restrict = f.find("s:useRestriction", NSMAP)
                 restrict_str = "-"
                 if restrict is not None:
@@ -848,7 +848,7 @@ def main():
                     if restrict_parts:
                         restrict_str = ",".join(restrict_parts)
 
-                # Appearance format
+
                 format_str = "-"
                 appearance = f.find("s:appearance", NSMAP)
                 if appearance is not None:
@@ -860,7 +860,7 @@ def main():
                             if param_text in ("\u0424\u043E\u0440\u043C\u0430\u0442", "Format"):
                                 format_str = (val_node.text or "").strip()
 
-                # presentationExpression
+
                 pres_expr = f.find("s:presentationExpression", NSMAP)
                 pres_str = "  presExpr" if pres_expr is not None else ""
 
@@ -884,11 +884,11 @@ def main():
                 title_node = f.find("s:title", NSMAP)
                 info["title"] = get_ml_text(title_node) if title_node is not None else ""
 
-                # ValueType
+
                 vt = f.find("s:valueType", NSMAP)
                 info["type"] = get_compact_type(vt) if vt is not None else ""
 
-                # Role
+
                 role = f.find("s:role", NSMAP)
                 role_parts = []
                 if role is not None:
@@ -904,7 +904,7 @@ def main():
                             role_parts.append(f"{localname(child)}={txt}")
                 info["role"] = ", ".join(role_parts)
 
-                # UseRestriction
+
                 restrict = f.find("s:useRestriction", NSMAP)
                 restrict_parts = []
                 if restrict is not None:
@@ -913,7 +913,7 @@ def main():
                             restrict_parts.append(localname(child))
                 info["restrict"] = ", ".join(restrict_parts)
 
-                # Format
+
                 format_str = ""
                 appearance = f.find("s:appearance", NSMAP)
                 if appearance is not None:
@@ -926,7 +926,7 @@ def main():
                                 format_str = (vn.text or "").strip()
                 info["format"] = format_str
 
-                # PresentationExpression
+
                 pres_expr = f.find("s:presentationExpression", NSMAP)
                 info["presExpr"] = "".join(pres_expr.itertext()) if pres_expr is not None else ""
 
@@ -934,7 +934,7 @@ def main():
             return None
 
         if args.Name:
-            # Detail for specific field by dataPath -- search all datasets
+
             field_infos = []
             for ds in data_sets:
                 info = collect_field_info(ds)
@@ -951,13 +951,13 @@ def main():
                 print(f"Field '{args.Name}' not found in any dataset", file=sys.stderr)
                 sys.exit(1)
 
-            # Use first match for detail
+
             first = field_infos[0]
             title_str = f' "{first["title"]}"' if first["title"] else ""
             lines.append(f"=== Field: {args.Name}{title_str} ===")
             lines.append("")
 
-            # Datasets
+
             ds_list = ", ".join(fi["dataset"] for fi in field_infos)
             lines.append(f"Dataset: {ds_list}")
 
@@ -974,7 +974,7 @@ def main():
                 for el in first["presExpr"].split("\n"):
                     lines.append(f"  {el.rstrip()}")
         else:
-            # Compact map: field names per dataset
+
             lines.append("=== Fields map ===")
 
             def show_dataset_field_map(ds_node, indent):
@@ -1008,7 +1008,7 @@ def main():
         else:
             lines.append(f"=== Links ({len(link_nodes)}) ===")
             lines.append("")
-            # Group by source->dest pair
+
             current_pair = ""
             for lnk in link_nodes:
                 src_ds = (lnk.find("s:sourceDataSet", NSMAP).text or "")
@@ -1068,7 +1068,7 @@ def main():
                 print(f"Calculated field '{args.Name}' not found", file=sys.stderr)
                 sys.exit(1)
         else:
-            # Map
+
             lines.append(f"=== Calculated fields ({len(calc_fields)}) ===")
             for cf in calc_fields:
                 cf_path = (cf.find("s:dataPath", NSMAP).text or "")
@@ -1105,7 +1105,7 @@ def main():
                     group_str = (tf_group.text or "")
                 lines.append(f"  [{group_str}] {tf_expr}")
         else:
-            # Map
+
             lines.append(f"=== Resources ({len(total_fields)}) ===")
             res_map = OrderedDict()
             for tf in total_fields:
@@ -1134,7 +1134,7 @@ def main():
             if not p_type:
                 p_type = "-"
 
-            # Default value
+
             val_node = p.find("s:value", NSMAP)
             val_str = "-"
             if val_node is not None:
@@ -1146,7 +1146,7 @@ def main():
                     if raw == "0001-01-01T00:00:00":
                         val_str = "-"
                     elif raw:
-                        # Check for StandardPeriod variant
+
                         variant = val_node.find("v8:variant", NSMAP)
                         if variant is not None:
                             val_str = (variant.text or "")
@@ -1155,7 +1155,7 @@ def main():
                             if len(val_str) > 15:
                                 val_str = val_str[:12] + "..."
 
-            # Visibility
+
             use_restrict = p.find("s:useRestriction", NSMAP)
             vis_str = "yes"
             if use_restrict is not None:
@@ -1165,7 +1165,7 @@ def main():
                 elif ur_text == "false":
                     vis_str = "yes"
 
-            # Expression
+
             expr_node = p.find("s:expression", NSMAP)
             expr_str = "-"
             if expr_node is not None:
@@ -1173,7 +1173,7 @@ def main():
                 if expr_text:
                     expr_str = unescape_xml(expr_text)
 
-            # availableAsField
+
             avail_field = p.find("s:availableAsField", NSMAP)
             avail_str = ""
             if avail_field is not None and (avail_field.text or "").strip() == "false":
@@ -1190,7 +1190,7 @@ def main():
         variants = root.findall("s:settingsVariant", NSMAP)
 
         if not args.Name:
-            # --- Variant list (map) ---
+
             if not variants:
                 lines.append("=== Variants: (none) ===")
             else:
@@ -1229,7 +1229,7 @@ def main():
                         filter_count = len(settings.findall("dcsset:filter/dcsset:item", NSMAP))
                     filter_str = f"  {filter_count} filters" if filter_count > 0 else ""
 
-                    # Selection fields
+
                     sel_fields = []
                     if settings is not None:
                         sel_fields = get_selection_fields(settings)
@@ -1239,7 +1239,7 @@ def main():
                     if sel_str:
                         lines.append(f"        {sel_str}")
         else:
-            # --- Variant detail ---
+
             target_variant = None
             match_idx = 0
             for var_idx, v in enumerate(variants, 1):
@@ -1266,13 +1266,13 @@ def main():
             if settings is None:
                 lines.append("  (empty settings)")
             else:
-                # Selection at settings level
+
                 top_sel = get_selection_fields(settings)
                 if top_sel:
                     lines.append("")
                     lines.append("Selection: " + ", ".join(top_sel))
 
-                # Structure
+
                 struct_items = settings.findall("dcsset:item", NSMAP)
                 has_struct = False
                 for si in struct_items:
@@ -1289,7 +1289,7 @@ def main():
                         if "StructureItem" in si_xsi_type:
                             build_structure_tree(si, "  ", False, lines)
 
-                # Filter
+
                 filters = get_filter_summary(settings)
                 if filters:
                     lines.append("")
@@ -1297,7 +1297,7 @@ def main():
                     for f in filters:
                         lines.append(f"  {f}")
 
-                # Data parameters
+
                 data_params = settings.findall("dcsset:dataParameters/dcsset:item", NSMAP)
                 if data_params:
                     dp_strs = []
@@ -1310,7 +1310,7 @@ def main():
                         lines.append("")
                         lines.append("DataParams: " + ", ".join(dp_strs))
 
-                # Output parameters
+
                 out_params = settings.findall("dcsset:outputParameters/dcscor:item", NSMAP)
                 if out_params:
                     op_strs = []
@@ -1320,7 +1320,7 @@ def main():
                         if op_param is not None and op_val is not None:
                             param_name = (op_param.text or "")
                             param_val = (op_val.text or "")
-                            # Shorten known long names
+
                             short_map = {
                                 "\u041C\u0430\u043A\u0435\u0442\u041E\u0444\u043E\u0440\u043C\u043B\u0435\u043D\u0438\u044F": "style",
                                 "\u0420\u0430\u0441\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435\u041F\u043E\u043B\u0435\u0439\u0413\u0440\u0443\u043F\u043F\u0438\u0440\u043E\u0432\u043A\u0438": "groups",
@@ -1345,13 +1345,13 @@ def main():
             print("Trace mode requires -Name <field_name_or_title>", file=sys.stderr)
             sys.exit(1)
 
-        # --- Build field index ---
-        ds_fields = {}     # dataPath -> { "datasets": [], "title": "" }
-        calc_fields_map = {}   # dataPath -> { "expression": "", "title": "" }
-        res_fields = {}    # dataPath -> [{ "expression": "", "group": "" }]
-        title_map = {}     # title -> dataPath
 
-        # Scan dataset fields (including nested Union items)
+        ds_fields = {}
+        calc_fields_map = {}
+        res_fields = {}
+        title_map = {}
+
+
         data_sets = root.findall("s:dataSet", NSMAP)
         for ds in data_sets:
             ds_name = (ds.find("s:name", NSMAP).text or "")
@@ -1395,7 +1395,7 @@ def main():
                                 if t not in title_map:
                                     title_map[t] = dp_str
 
-        # Scan calculated fields
+
         for cf in root.findall("s:calculatedField", NSMAP):
             dp_str = (cf.find("s:dataPath", NSMAP).text or "")
             expr = "".join(cf.find("s:expression", NSMAP).itertext())
@@ -1407,7 +1407,7 @@ def main():
             if t and t not in title_map:
                 title_map[t] = dp_str
 
-        # Scan resources
+
         for tf in root.findall("s:totalField", NSMAP):
             dp_str = (tf.find("s:dataPath", NSMAP).text or "")
             expr = (tf.find("s:expression", NSMAP).text or "")
@@ -1419,7 +1419,7 @@ def main():
                 res_fields[dp_str] = []
             res_fields[dp_str].append({"expression": expr, "group": group_str})
 
-        # --- Resolve name: try dataPath, then exact title, then substring title ---
+
         target_path = args.Name
         known_paths = set()
         known_paths.update(ds_fields.keys())
@@ -1431,7 +1431,7 @@ def main():
             if args.Name in title_map:
                 target_path = title_map[args.Name]
             else:
-                # Substring match in titles
+
                 matched_title = None
                 for key in title_map:
                     if args.Name in key:
@@ -1443,7 +1443,7 @@ def main():
                     print(f"Field '{args.Name}' not found by dataPath or title", file=sys.stderr)
                     sys.exit(1)
 
-        # --- Build output ---
+
         title = ""
         if target_path in calc_fields_map and calc_fields_map[target_path]["title"]:
             title = calc_fields_map[target_path]["title"]
@@ -1454,14 +1454,14 @@ def main():
         lines.append(f"=== Trace: {target_path}{title_str} ===")
         lines.append("")
 
-        # Dataset origin
+
         if target_path in ds_fields:
             unique_ds = list(dict.fromkeys(ds_fields[target_path]["datasets"]))
             lines.append(f"Dataset: {', '.join(unique_ds)}")
         else:
             lines.append("Dataset: (schema-level only, not in dataset fields)")
 
-        # Calculated field
+
         if target_path in calc_fields_map:
             cf = calc_fields_map[target_path]
             lines.append("")
@@ -1469,13 +1469,13 @@ def main():
             for el in cf["expression"].split("\n"):
                 lines.append(f"  {el.rstrip()}")
 
-            # Extract operands: find known field names in expression
+
             operands = []
             all_known = set()
             all_known.update(ds_fields.keys())
             all_known.update(calc_fields_map.keys())
             all_known.discard(target_path)
-            # Sort by length descending to match longer names first
+
             all_known_sorted = sorted(all_known, key=len, reverse=True)
 
             for field_name in all_known_sorted:
@@ -1495,32 +1495,32 @@ def main():
                     else:
                         lines.append(f"    {op}")
 
-        # Resource
+
         if target_path in res_fields:
             lines.append("")
             lines.append("Resource:")
             for r in res_fields[target_path]:
                 lines.append(f"  [{r['group']}] {r['expression']}")
 
-        # Simple dataset field, no calc/resource
+
         if target_path not in calc_fields_map and target_path not in res_fields:
             if target_path in ds_fields:
                 lines.append("")
                 lines.append("(direct dataset field, no calculated expression or resource)")
 
     def show_templates():
-        # --- Helper: check if expression is trivial ---
+
         def is_trivial_expr(param_name, expr):
             e = expr.strip()
             n = param_name.strip()
             if e == n:
                 return True
-            # Представление(...)
+
             if e == f"\u041F\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u0438\u0435({n})":
                 return True
             return False
 
-        # --- Helper: parse template content (rows/cells) ---
+
         def get_template_content(tpl_node):
             inner_t = tpl_node.find("s:template", NSMAP)
             if inner_t is None:
@@ -1553,7 +1553,7 @@ def main():
                         row_cells.append("(?)")
                 cell_data.append({"row": row_idx, "cells": row_cells})
 
-            # Parameters
+
             param_nodes = tpl_node.findall("s:parameter", NSMAP)
             param_list = []
             non_trivial_list = []
@@ -1574,15 +1574,15 @@ def main():
                 "nonTrivial": non_trivial_list,
             }
 
-        # --- Build template name -> node index ---
+
         tpl_index = {}
         for t in root.findall("s:template", NSMAP):
             tn = t.find("s:name", NSMAP)
             if tn is not None:
                 tpl_index[(tn.text or "")] = t
 
-        # --- Parse bindings ---
-        # Group bindings: groupTemplate + groupHeaderTemplate + groupFooterTemplate
+
+
         group_bindings = OrderedDict()
 
         for gt in root.findall("s:groupTemplate", NSMAP):
@@ -1620,7 +1620,7 @@ def main():
                 group_bindings[gn_str] = []
             group_bindings[gn_str].append({"type": "GroupFooter", "tplName": tn_str})
 
-        # Field bindings: fieldTemplate
+
         field_bindings = OrderedDict()
         field_non_trivial = []
 
@@ -1631,7 +1631,7 @@ def main():
                 f_name = (fn.text or "")
                 t_name = (tn.text or "")
                 field_bindings[f_name] = t_name
-                # Check params for non-trivial expressions
+
                 if t_name in tpl_index:
                     content = get_template_content(tpl_index[t_name])
                     for nt in content["nonTrivial"]:
@@ -1647,10 +1647,10 @@ def main():
         group_bind_count = sum(len(v) for v in group_bindings.values())
 
         if not args.Name:
-            # --- MAP mode ---
+
             lines.append(f"=== Templates ({total_tpl} defined: {field_count} field, {group_bind_count} group) ===")
 
-            # Field bindings
+
             if field_bindings:
                 lines.append("")
                 if not field_non_trivial:
@@ -1667,7 +1667,7 @@ def main():
                     for nt in field_non_trivial:
                         lines.append(f"  {nt['field']}: {nt['name']} = {nt['expression']}")
 
-            # Group bindings
+
             if group_bindings:
                 lines.append("")
                 lines.append(f"Group bindings ({group_bind_count}):")
@@ -1677,7 +1677,7 @@ def main():
                         info = f"{b['type']} -> {b['tplName']}"
                         if b["tplName"] in tpl_index:
                             content = get_template_content(tpl_index[b["tplName"]])
-                            # Check if any cell has content
+
                             has_content = False
                             for r in content["cells"]:
                                 for c in r["cells"]:
@@ -1704,10 +1704,10 @@ def main():
                 lines.append("")
                 lines.append("Use -Name <group|field> for template details.")
         else:
-            # --- DETAIL mode ---
+
             found = False
 
-            # Check group bindings first
+
             if args.Name in group_bindings:
                 found = True
                 bindings = group_bindings[args.Name]
@@ -1731,7 +1731,7 @@ def main():
                         for nt in content["nonTrivial"]:
                             lines.append(f"    {nt['name']} = {nt['expression']}")
 
-            # Check field bindings
+
             if args.Name in field_bindings:
                 if found:
                     lines.append("")
@@ -1758,7 +1758,7 @@ def main():
                 print(f"Group or field '{args.Name}' not found in template bindings", file=sys.stderr)
                 sys.exit(1)
 
-    # === Execute mode ===
+
 
     mode = args.Mode
 
@@ -1813,25 +1813,25 @@ def main():
         lines.append("")
         show_variant()
 
-    # --- Output ---
+
 
     result = lines
     total_lines = len(result)
 
-    # OutFile
+
     if args.OutFile:
         out_path = args.OutFile
         if not os.path.isabs(out_path):
             out_path = os.path.join(os.getcwd(), out_path)
         with open(out_path, "w", encoding="utf-8-sig") as fh:
-            # Хвостовой перевод строки — как у PS-порта (WriteAllLines его добавляет).
-            # Это текстовый отчёт, а не XML метаданных: канон Конфигуратора сюда не
-            # относится, важен лишь паритет портов.
+
+
+
             fh.write("\n".join(result) + "\n")
         print(f"Written {total_lines} lines to {args.OutFile}")
         sys.exit(0)
 
-    # Pagination
+
     if args.Offset > 0:
         if args.Offset >= total_lines:
             print(f"[INFO] Offset {args.Offset} exceeds total lines ({total_lines}). Nothing to show.")

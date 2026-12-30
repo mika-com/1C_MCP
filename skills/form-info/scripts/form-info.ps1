@@ -1,6 +1,4 @@
-﻿# form-info v1.10 — Analyze 1C managed form structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)]
 	[Alias('Path')]
@@ -9,7 +7,7 @@ param(
 	[int]$Offset = 0,
 	[string]$Expand
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -20,15 +18,15 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve FormPath ---
+
 if (-not [System.IO.Path]::IsPathRooted($FormPath)) {
 	$FormPath = Join-Path (Get-Location).Path $FormPath
 }
-# A: Directory → Ext/Form.xml
+
 if (Test-Path $FormPath -PathType Container) {
 	$FormPath = Join-Path (Join-Path $FormPath "Ext") "Form.xml"
 }
-# B1: Missing Ext/ (Forms/Форма/Form.xml → Forms/Форма/Ext/Form.xml)
+
 if (-not (Test-Path $FormPath)) {
 	$fn = [System.IO.Path]::GetFileName($FormPath)
 	if ($fn -eq "Form.xml") {
@@ -36,7 +34,7 @@ if (-not (Test-Path $FormPath)) {
 		if (Test-Path $c) { $FormPath = $c }
 	}
 }
-# B2: Descriptor (Forms/Форма.xml → Forms/Форма/Ext/Form.xml)
+
 if (-not (Test-Path $FormPath) -and $FormPath.EndsWith(".xml")) {
 	$stem = [System.IO.Path]::GetFileNameWithoutExtension($FormPath)
 	$dir = Split-Path $FormPath
@@ -49,7 +47,7 @@ if (-not (Test-Path $FormPath)) {
 	exit 1
 }
 
-# --- Load XML ---
+
 
 $xmlDoc = New-Object System.Xml.XmlDocument
 $xmlDoc.PreserveWhitespace = $false
@@ -67,11 +65,11 @@ $ns.AddNamespace("dcsset", "http://v8.1c.ru/8.1/data-composition-system/settings
 
 $root = $xmlDoc.DocumentElement
 
-# --- Detect extension (BaseForm) ---
+
 $baseFormNode = $root.SelectSingleNode("d:BaseForm", $ns)
 $isExtension = ($baseFormNode -ne $null)
 
-# --- Helper: extract multilang text ---
+
 
 function Get-MLText($node) {
 	if (-not $node) { return "" }
@@ -82,7 +80,7 @@ function Get-MLText($node) {
 	return ""
 }
 
-# --- Helper: format type compactly ---
+
 
 function Format-Type($typeNode) {
 	if (-not $typeNode -or -not $typeNode.HasChildNodes) { return "" }
@@ -90,7 +88,7 @@ function Format-Type($typeNode) {
 	$typeSet = $typeNode.SelectSingleNode("v8:TypeSet", $ns)
 	if ($typeSet) {
 		$val = $typeSet.InnerText
-		# Strip cfg:/d5p1: prefix for DefinedType, keep as-is
+
 		$val = $val -replace '^(cfg|d\d+p\d+):', ''
 		return $val
 	}
@@ -155,21 +153,21 @@ function Format-Type($typeNode) {
 	return ($parts -join " | ")
 }
 
-# --- Helper: check if title differs from name ---
+
 
 function Test-TitleDiffers($node, [string]$name) {
 	$titleNode = $node.SelectSingleNode("d:Title", $ns)
 	if (-not $titleNode) { return $null }
 	$titleText = Get-MLText $titleNode
 	if (-not $titleText) { return $null }
-	# Normalize: remove spaces, lowercase
+
 	$normTitle = ($titleText -replace '\s', '').ToLower()
 	$normName = $name.ToLower()
 	if ($normTitle -eq $normName) { return $null }
 	return $titleText
 }
 
-# --- Helper: get events as compact string ---
+
 
 function Get-EventsStr($node) {
 	$eventsNode = $node.SelectSingleNode("d:Events", $ns)
@@ -185,7 +183,7 @@ function Get-EventsStr($node) {
 	return " {$($evts -join ', ')}"
 }
 
-# --- Helper: get flags ---
+
 
 function Get-Flags($node) {
 	$flags = @()
@@ -199,7 +197,7 @@ function Get-Flags($node) {
 	return " [$($flags -join ',')]"
 }
 
-# --- Element type abbreviations ---
+
 
 $skipElements = @{
 	"ExtendedTooltip" = $true
@@ -250,7 +248,7 @@ function Get-ElementTag($node) {
 	}
 }
 
-# --- Count significant children (for Page summary) ---
+
 
 function Count-SignificantChildren($childItemsNode) {
 	if (-not $childItemsNode) { return 0 }
@@ -263,13 +261,13 @@ function Count-SignificantChildren($childItemsNode) {
 	return $count
 }
 
-# --- Build element tree recursively ---
+
 
 $treeLines = [System.Collections.Generic.List[string]]::new()
 $script:hasCollapsed = $false
 
-# Командная панель и контекстное меню элемента — в дереве, только если в них есть своё:
-# кнопки, подменю или отключённое автозаполнение. Стандартные пустые не шумят.
+
+
 function Get-OwnPanels($node) {
 	$out = @()
 	foreach ($c in $node.ChildNodes) {
@@ -315,7 +313,7 @@ function Build-TreeNodes($children, [string]$prefix) {
 			if ($af -and $af.InnerText -eq "false") { $flags += " [autofill:false]" }
 		}
 
-		# DataPath or CommandName
+
 		$binding = ""
 		$dp = $child.SelectSingleNode("d:DataPath", $ns)
 		if ($dp) {
@@ -336,13 +334,13 @@ function Build-TreeNodes($children, [string]$prefix) {
 			}
 		}
 
-		# Title differs?
+
 		$titleStr = ""
 		$diffTitle = Test-TitleDiffers $child $name
 		if ($diffTitle) { $titleStr = " [title:$diffTitle]" }
 
 		$panels = @(Get-OwnPanels $child)
-		# Панель таблицы с нестандартным именем — имя в строке таблицы (нужно для правки формы)
+
 		$panelStr = ""
 		if ($localName -eq "Table") {
 			$acb = $child.SelectSingleNode("d:AutoCommandBar", $ns)
@@ -354,7 +352,7 @@ function Build-TreeNodes($children, [string]$prefix) {
 		$line = "$prefix$connector $tag $name$binding$flags$titleStr$panelStr$events"
 		$treeLines.Add($line)
 
-		# Recurse into containers (but not Page — show summary unless expanded)
+
 		if ($localName -eq "Page") {
 			$ci = $child.SelectSingleNode("d:ChildItems", $ns)
 			$pageName = $child.GetAttribute("name")
@@ -378,7 +376,7 @@ function Build-TreeNodes($children, [string]$prefix) {
 	}
 }
 
-# --- Determine form name and object from path ---
+
 
 $resolvedPath = (Resolve-Path $FormPath).Path
 $parts = $resolvedPath -split '[/\\]'
@@ -386,7 +384,7 @@ $parts = $resolvedPath -split '[/\\]'
 $formName = ""
 $objectContext = ""
 
-# Look for /Forms/<FormName>/Ext/Form.xml pattern
+
 $formsIdx = -1
 for ($i = $parts.Count - 1; $i -ge 0; $i--) {
 	if ($parts[$i] -eq "Forms") { $formsIdx = $i; break }
@@ -394,14 +392,14 @@ for ($i = $parts.Count - 1; $i -ge 0; $i--) {
 
 if ($formsIdx -ge 0 -and ($formsIdx + 1) -lt $parts.Count) {
 	$formName = $parts[$formsIdx + 1]
-	# Object is 2 levels up: .../<ObjectType>/<ObjectName>/Forms/...
+
 	if ($formsIdx -ge 2) {
 		$objType = $parts[$formsIdx - 2]
 		$objName = $parts[$formsIdx - 1]
 		$objectContext = "$objType.$objName"
 	}
 } else {
-	# CommonForms pattern: .../<ObjectType>/<FormName>/Ext/Form.xml
+
 	$extIdx = -1
 	for ($i = $parts.Count - 1; $i -ge 0; $i--) {
 		if ($parts[$i] -eq "Ext") { $extIdx = $i; break }
@@ -415,10 +413,10 @@ if ($formsIdx -ge 0 -and ($formsIdx + 1) -lt $parts.Count) {
 	}
 }
 
-# --- Support status (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Walks up from the target path, taking the
-# uuid of the nearest element meta-xml (form/template/etc.) and the config root
-# bin. Never throws — degrades to "не на поддержке".
+
+
+
+
 function Test-ExternalObjectRoot([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $false }
 	try {
@@ -434,7 +432,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 		$rp = (Resolve-Path $targetPath).Path
 		$elemUuid = $null
 		$binPath = $null
-		# Reads the uuid of the first metadata element in an .xml file (or $null).
+
 		function Get-RootUuid([string]$xmlPath) {
 			if (-not (Test-Path $xmlPath)) { return $null }
 			try {
@@ -445,7 +443,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 			} catch {}
 			return $null
 		}
-		# The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
 		$elemUuid = Get-RootUuid $rp
 		if (Test-ExternalObjectRoot $rp) { return $null }
 		$d = [System.IO.Path]::GetDirectoryName($rp)
@@ -490,11 +488,11 @@ function Get-SupportStatusForPath([string]$targetPath) {
 	} catch { return "не на поддержке" }
 }
 
-# --- Collect output ---
+
 
 $lines = @()
 
-# Header — include Title if present
+
 $titleNode = $root.SelectSingleNode("d:Title", $ns)
 $formTitle = $null
 if ($titleNode) {
@@ -510,7 +508,7 @@ $lines += $header
 $support = Get-SupportStatusForPath $FormPath
 if ($null -ne $support) { $lines += "Поддержка: $support" }
 
-# --- Form properties (Title excluded — shown in header) ---
+
 
 $propNames = @(
 	"Width", "Height", "Group",
@@ -538,14 +536,14 @@ if ($props.Count -gt 0) {
 	$lines += "Properties: $($props -join ', ')"
 }
 
-# --- Excluded commands ---
+
 
 $excludedCmds = @()
 foreach ($ec in $root.SelectNodes("d:CommandSet/d:ExcludedCommand", $ns)) {
 	$excludedCmds += $ec.InnerText
 }
 
-# --- Form events ---
+
 
 $formEvents = $root.SelectSingleNode("d:Events", $ns)
 if ($formEvents -and $formEvents.HasChildNodes) {
@@ -560,7 +558,7 @@ if ($formEvents -and $formEvents.HasChildNodes) {
 	}
 }
 
-# --- Main AutoCommandBar (form's id=-1 panel) ---
+
 
 function Format-MainAcb($acbNode) {
 	if (-not $acbNode) { return @() }
@@ -594,7 +592,7 @@ function Format-MainAcb($acbNode) {
 		}
 	}
 	if ($buttons.Count -eq 0 -and $autofill -and -not $halignNode) {
-		# Default empty panel — terse one-liner
+
 		return @("AutoCommandBar $acbName [autofill]")
 	}
 	$result += $header
@@ -602,7 +600,7 @@ function Format-MainAcb($acbNode) {
 	return $result
 }
 
-# Determine position from CommandBarLocation form property
+
 $cbLocNode = $root.SelectSingleNode("d:CommandBarLocation", $ns)
 $cbLoc = if ($cbLocNode) { $cbLocNode.InnerText } else { "Auto" }
 $mainAcbNode = $root.SelectSingleNode("d:AutoCommandBar", $ns)
@@ -611,13 +609,13 @@ if ($cbLoc -ne "None" -and $mainAcbNode) {
 	$acbLines = Format-MainAcb $mainAcbNode
 }
 
-# AutoCommandBar above Elements (Auto/Top)
+
 if ($acbLines.Count -gt 0 -and ($cbLoc -eq "Auto" -or $cbLoc -eq "Top")) {
 	$lines += ""
 	$lines += $acbLines
 }
 
-# --- Element tree ---
+
 
 $childItems = $root.SelectSingleNode("d:ChildItems", $ns)
 if ($childItems) {
@@ -627,13 +625,13 @@ if ($childItems) {
 	$lines += $treeLines.ToArray()
 }
 
-# AutoCommandBar below Elements (Bottom)
+
 if ($acbLines.Count -gt 0 -and $cbLoc -eq "Bottom") {
 	$lines += ""
 	$lines += $acbLines
 }
 
-# --- Attributes ---
+
 
 $attrsNode = $root.SelectSingleNode("d:Attributes", $ns)
 if ($attrsNode) {
@@ -649,7 +647,7 @@ if ($attrsNode) {
 		$prefix = if ($isMain) { "*" } else { " " }
 		$mainSuffix = if ($isMain) { " (main)" } else { "" }
 
-		# DynamicList: show MainTable
+
 		$settings = $attr.SelectSingleNode("d:Settings", $ns)
 		$dynTable = ""
 		if ($settings -and $typeStr -eq "DynamicList") {
@@ -657,7 +655,7 @@ if ($attrsNode) {
 			if ($mt) { $dynTable = " -> $($mt.InnerText)" }
 		}
 
-		# ValueTable/ValueTree columns
+
 		$colStr = ""
 		$columns = $attr.SelectSingleNode("d:Columns", $ns)
 		if ($columns -and ($typeStr -eq "ValueTable" -or $typeStr -eq "ValueTree")) {
@@ -686,7 +684,7 @@ if ($attrsNode) {
 	}
 }
 
-# --- Parameters ---
+
 
 $paramsNode = $root.SelectSingleNode("d:Parameters", $ns)
 if ($paramsNode) {
@@ -713,7 +711,7 @@ if ($paramsNode) {
 	}
 }
 
-# --- Commands ---
+
 
 $cmdsNode = $root.SelectSingleNode("d:Commands", $ns)
 if ($cmdsNode) {
@@ -723,7 +721,7 @@ if ($cmdsNode) {
 		$shortcut = $cmd.SelectSingleNode("d:Shortcut", $ns)
 		$scStr = if ($shortcut) { " [$($shortcut.InnerText)]" } else { "" }
 
-		# Collect all Action elements (may have multiple with callType)
+
 		$actions = $cmd.SelectNodes("d:Action", $ns)
 		if ($actions.Count -gt 1) {
 			$actParts = @()
@@ -750,7 +748,7 @@ if ($cmdsNode) {
 	}
 }
 
-# --- BaseForm footer ---
+
 
 if ($isExtension) {
 	$bfVersion = $baseFormNode.GetAttribute("version")
@@ -759,14 +757,14 @@ if ($isExtension) {
 	$lines += "BaseForm: $bfStr"
 }
 
-# --- Expand hint ---
+
 
 if ($script:hasCollapsed) {
 	$lines += ""
 	$lines += "Hint: use -Expand <name> to expand a collapsed section, -Expand * for all"
 }
 
-# --- Truncation protection ---
+
 
 $totalLines = $lines.Count
 
@@ -784,7 +782,7 @@ if ($lines.Count -gt $Limit) {
 	$remaining = $totalLines - $Offset - $Limit
 	Write-Host ""
 	Write-Host "[TRUNCATED] Shown $Limit of $totalLines lines. Use -Offset $($Offset + $Limit) to continue."
-	# Подсказка про свёрнутые секции стоит в конце вывода — при обрезке повторяем её здесь
+
 	if ($script:hasCollapsed) { Write-Host "Hint: use -Expand <name> to expand a collapsed section, -Expand * for all" }
 } else {
 	foreach ($l in $lines) { Write-Host $l }

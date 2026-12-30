@@ -32,7 +32,7 @@ GLOBAL_DIR = os.path.join('.config', 'opencode')
 PROJECT_DIR = '.opencode'
 GLOBAL_NODE_PREFIX = '"$HOME/.config/opencode"'
 PROJECT_NODE_PREFIX = f'"{core.SKILL_DIR}/../.."'
-MARKER = '.1c-opencode'   # список установленных файлов агентов/команд
+MARKER = '.1c-opencode'
 
 
 def repo_root():
@@ -86,7 +86,7 @@ def copy_md_dir(kind, oc_dir):
 
 PLUGIN_FILE = 'bsl-autocheck.js'
 SHELL_GUARD_FILE = 'shell-guard.js'
-# (файл в plugins/ репозитория, имя переходника, комментарий в установленном файле)
+
 _PLUGIN_SHIMS = (
     ('bsl-autocheck.mjs', PLUGIN_FILE,
      'Создано scripts/opencode_port.py install — проверка BSL после каждой правки (1C-Agent).'),

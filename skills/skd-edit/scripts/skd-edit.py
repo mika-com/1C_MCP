@@ -1,5 +1,3 @@
-# skd-edit v1.42 — Atomic 1C DCS editor (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import json
 import os
@@ -12,8 +10,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -21,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -34,11 +32,11 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# Dirty flag — set to True by every successful mutation. If still False at save time,
-# the file is left untouched (NO-OP operations like [WARN] not found don't rewrite).
+
+
 dirty = False
 
-# ── arg parsing ──────────────────────────────────────────────
+
 
 VALID_OPS = [
     "add-field", "add-total", "add-calculated-field", "add-parameter", "add-filter",
@@ -67,7 +65,7 @@ data_set_arg = args.DataSet
 variant_arg = args.Variant
 no_selection = args.NoSelection
 
-# ── namespaces ───────────────────────────────────────────────
+
 
 SCH_NS = "http://v8.1c.ru/8.1/data-composition-system/schema"
 SET_NS = "http://v8.1c.ru/8.1/data-composition-system/settings"
@@ -100,10 +98,10 @@ def local_name(node):
     return etree.QName(node.tag).localname
 
 
-# ── helpers ──────────────────────────────────────────────────
+
 
 def esc_xml(s):
-    # Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 
@@ -134,7 +132,7 @@ def new_uuid():
     return str(uuid.uuid4())
 
 
-# ── 1. Resolve path ─────────────────────────────────────────
+
 
 if not template_path.endswith(".xml"):
     candidate = os.path.join(template_path, "Ext", "Template.xml")
@@ -148,12 +146,12 @@ if not os.path.exists(template_path):
 resolved_path = os.path.abspath(template_path)
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -219,7 +217,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -328,7 +326,7 @@ assert_edit_allowed(resolved_path, "editable")
 
 query_base_dir = os.path.dirname(resolved_path)
 
-# ── 2. Type system ──────────────────────────────────────────
+
 
 type_synonyms = {
     "\u0447\u0438\u0441\u043b\u043e": "decimal",
@@ -363,33 +361,33 @@ output_param_types = {
 }
 
 
-# Алиас на локальный словарь: тело resolve_type_str ниже — общая реализация,
-# одинаковая во всех навыках (реестр в tests/skills/check-inline-drift.mjs).
+
+
 TYPE_SYNONYMS = type_synonyms
 
 
 def resolve_type_str(type_str):
     if not type_str:
         return type_str
-    # Прощающий ввод: ведущий префикс приходит копипастой из выгрузки. Без срезания он ломает
-    # поиск в словаре — русское имя типа остаётся непереведённым, и платформа отвечает
-    # «Неизвестное имя типа». cfg: снимаем всегда — он однозначно означает текущую конфигурацию.
-    # Сгенерированный dNpM: (в корпусе на этом URI встречаются d4p1, d5p1, d6p1 — имя префикса
-    # платформа выдаёт по порядку объявления) снимаем ТОЛЬКО у ссылочных типов, с точкой:
-    # сам по себе префикс многозначен — в формах d5p1:Chart, d5p1:TextDocument,
-    # d5p1:GeographicalSchema адресуют чужие пространства имён, и там он часть значения.
+
+
+
+
+
+
+
     if type_str.startswith('cfg:'):
         type_str = type_str[4:]
     elif '.' in type_str and re.match(r'^d\d+p\d+:', type_str):
         type_str = type_str[type_str.index(':') + 1:]
-    # Хвосты, которые дописывает вывод meta-info к множествам типов: суффикс обобщённого метатипа
-    # и счётчик состава. Копипаста строки оттуда — обычный путь, поэтому хвост снимаем молча.
-    # Срезаем ТОЛЬКО эти известные формы: круглые скобки заняты параметризованными типами
-    # (Число(15,2)), слепой срез скобок сломал бы их.
+
+
+
+
     type_str = re.sub(r'\s*\((?:все|all)\)\s*$', '', type_str, flags=re.IGNORECASE).strip()
     type_str = re.sub(r'\s*[—-]\s*(?:типов|types):\s*\d+\s*$', '', type_str, flags=re.IGNORECASE).strip()
     type_str = re.sub(r'\s*\((?:типов|types):\s*\d+\)\s*$', '', type_str, flags=re.IGNORECASE).strip()
-    # Параметризованные типы: Number(15,2), Строка(100)
+
     m = re.match(r'^([^(]+)\((.+)\)$', type_str)
     if m:
         base_name = m.group(1).strip()
@@ -398,21 +396,21 @@ def resolve_type_str(type_str):
         if resolved:
             return f'{resolved}({params})'
         return type_str
-    # Ссылочные типы: СправочникСсылка.Организации -> CatalogRef.Организации
+
     if '.' in type_str:
         dot_idx = type_str.index('.')
         prefix = type_str[:dot_idx]
-        suffix = type_str[dot_idx:]  # includes the dot
+        suffix = type_str[dot_idx:]
         resolved = TYPE_SYNONYMS.get(prefix.lower())
         if resolved:
             return f'{resolved}{suffix}'
         return type_str
-    # Простое имя
+
     resolved = TYPE_SYNONYMS.get(type_str.lower())
     if resolved:
         return resolved
     return type_str
-# ── 3. Parsers ──────────────────────────────────────────────
+
 
 def parse_field_shorthand(s):
     result = {"dataPath": "", "field": "", "title": "", "type": "", "roles": [], "restrict": []}
@@ -442,20 +440,20 @@ def parse_field_shorthand(s):
     return result
 
 
-# lxml отдаёт фрагмент через tostring как самостоятельный документ и переобъявляет на нём каждый
-# префикс, который был в области видимости. Такие объявления избыточны: родительский контекст в точке
-# вставки их уже даёт. Но объявление, которого в корне НЕТ, значимо — например xmlns:d5p1 на <v8:Type>:
-# только оно связывает префикс, которым квалифицировано значение узла (d5p1:CatalogRef.X). Срезать его
-# нельзя, иначе отказ будет тихим: XML останется well-formed (префикс в тексте парсер не проверяет), а
-# 1С отвергнет тип. Поэтому выбрасываем лишь унаследованное — префикс, объявленный в корне с тем же URI.
+
+
+
+
+
+
 def strip_inherited_xmlns(raw):
     if not raw:
         return raw
-    # Корень не распознан — сохраняем прежнее поведение, чтобы не менять статус-кво.
+
     if not raw_root_opening:
         return re.sub(r' xmlns(?::\w+)?="[^"]*"', "", raw)
     root_ns = {}
-    # В корне атрибуты бывают разложены по строкам — разделитель \s+, а не пробел.
+
     for m in re.finditer(r'\s+xmlns(?::(\w+))?="([^"]*)"', raw_root_opening):
         root_ns[m.group(1) or ""] = m.group(2)
 
@@ -479,7 +477,7 @@ def read_field_properties(field_el):
         elif ln == "field":
             props["field"] = (ch.text or "").strip()
         elif ln == "title":
-            # Preserve full multi-lang title OuterXml; also extract ru content for compat.
+
             raw = etree.tostring(ch, encoding="unicode", with_tail=False)
             raw = strip_inherited_xmlns(raw)
             props["_rawTitle"] = raw
@@ -495,10 +493,10 @@ def read_field_properties(field_el):
                     if lang == "ru" and content is not None:
                         props["title"] = content
         elif ln == "valueType":
-            # Preserve full <valueType> serialization so rebuild can re-emit qualifiers
-            # (StringQualifiers, NumberQualifiers, DateQualifiers, …) that aren't
-            # expressible via shorthand. Strip xmlns declarations that lxml re-emits when
-            # serializing a sub-element (parent context already provides them).
+
+
+
+
             raw = etree.tostring(ch, encoding="unicode", with_tail=False)
             raw = strip_inherited_xmlns(raw)
             props["_rawValueType"] = raw
@@ -522,8 +520,8 @@ def read_field_properties(field_el):
                     if mapped:
                         props["restrict"].append(mapped)
         else:
-            # Defense in depth: preserve OuterXml of unknown children so rebuild
-            # doesn't silently drop them (custom <editFormat>, <appearance>, etc.).
+
+
             raw = etree.tostring(ch, encoding="unicode", with_tail=False)
             raw = strip_inherited_xmlns(raw)
             props["_unknownChildren"].append(raw)
@@ -531,7 +529,7 @@ def read_field_properties(field_el):
 
 
 def parse_total_shorthand(s):
-    # "DataPath: Func" or "DataPath: Func(expr)" or "DataPath: ИмяРесурса" (identity)
+
     parts = s.split(":", 1)
     data_path = parts[0].strip()
     func_part = parts[1].strip()
@@ -549,12 +547,12 @@ def parse_total_shorthand(s):
 
 
 def parse_calc_shorthand(s):
-    # Pattern: "Name [Title]: type = Expression #noField #noFilter ...".
-    # - `[Title]` is extracted only from the LHS of '=' so that `[...]` inside
-    #   an expression (e.g. index access) isn't interpreted as a title.
-    # - `#restrict` flags use a known-names pattern and are extracted globally —
-    #   the docs put them after `=`, and the closed flag set avoids matching
-    #   `#word` that happens to appear inside a string literal.
+
+
+
+
+
+
     restrict_pattern = r'#(noField|noFilter|noCondition|noGroup|noOrder)\b'
 
     restrict_matches = re.findall(restrict_pattern, s)
@@ -590,7 +588,7 @@ def parse_calc_shorthand(s):
 def parse_param_shorthand(s):
     result = {"name": "", "type": "", "value": None, "autoDates": False, "title": None, "hidden": False, "always": False, "availableValues": [], "valueListAllowed": False}
 
-    # Extract availableValue=... (must be before main parse — captures to end of string)
+
     m_av = re.search(r'\s*availableValue=(.+)$', s)
     if m_av:
         result["availableValues"] = parse_available_value_list(m_av.group(1).strip())
@@ -612,13 +610,13 @@ def parse_param_shorthand(s):
         result["always"] = True
         s = re.sub(r'\s*@always\b', '', s)
 
-    # Extract optional [Title] (mirrors parse_field_shorthand)
+
     m = re.search(r'\[([^\]]*)\]', s)
     if m:
         result["title"] = m.group(1).strip()
         s = re.sub(r'\s*\[[^\]]*\]\s*', ' ', s).strip()
 
-    # Allow empty RHS (`= ` / `=`) as empty-value sentinel
+
     m = re.match(r'^([^:]+):\s*(\S+)(\s*=\s*(.*))?$', s)
     if m:
         result["name"] = m.group(1).strip()
@@ -628,11 +626,11 @@ def parse_param_shorthand(s):
             if rhs and rhs.strip():
                 items = parse_value_list(rhs.strip())
                 if len(items) >= 2:
-                    # Multi-value default → list; valueListAllowed implied
+
                     result["value"] = items
                     result["valueListAllowed"] = True
                 else:
-                    # Scalar (single item, quotes stripped) or empty sentinel
+
                     result["value"] = items[0] if len(items) == 1 else ""
             else:
                 result["value"] = ""
@@ -643,8 +641,8 @@ def parse_param_shorthand(s):
 
 
 def parse_filter_shorthand(s):
-    # use is tristate: None = not specified (modify-* won't touch),
-    # False = @off (explicit), True = @on (explicit). add-* writes <use>false</use> only when False.
+
+
     result = {"field": "", "op": "Equal", "value": None, "use": None, "userSettingID": None, "viewMode": None}
 
     if re.search(r'@user', s):
@@ -713,8 +711,8 @@ def parse_filter_shorthand(s):
 
 
 def parse_data_param_shorthand(s):
-    # use is tristate: None = not specified (modify-* won't touch),
-    # False = @off (explicit), True = @on (explicit). add-* writes <use>false</use> only when False.
+
+
     result = {"parameter": "", "value": None, "use": None, "userSettingID": None, "viewMode": None}
 
     if re.search(r'@user', s):
@@ -749,7 +747,7 @@ def parse_data_param_shorthand(s):
             "TillEndOfThisWeek", "TillEndOfThisTenDays", "TillEndOfThisMonth",
             "TillEndOfThisQuarter", "TillEndOfThisHalfYear", "TillEndOfThisYear",
         ]
-        # Empty / sentinel — record as "" so caller emits xsi:nil
+
         if val_str == "" or val_str == "_" or val_str.lower() == "null":
             result["value"] = ""
         elif val_str in period_variants:
@@ -955,7 +953,7 @@ def parse_available_value_list(s):
         item = raw.strip()
         if not item:
             continue
-        # Find first ':' outside quotes
+
         colon_idx = -1
         q = None
         for j, c in enumerate(item):
@@ -997,13 +995,13 @@ def build_available_value_fragment(item, declared_type, indent):
     return lines
 
 
-# ── 4. Build-* functions (XML fragment generators) ──────────
+
 
 def build_value_type_xml(type_str, indent):
     if not type_str:
         return ""
 
-    # Composite: list/tuple → concatenate per-type fragments
+
     if isinstance(type_str, (list, tuple)):
         parts = []
         for t in type_str:
@@ -1019,7 +1017,7 @@ def build_value_type_xml(type_str, indent):
         lines.append(f"{indent}<v8:Type>xs:boolean</v8:Type>")
         return "\n".join(lines)
 
-    # string, string(N), string(N,fix) — fix → AllowedLength=Fixed
+
     m = re.match(r'^string(\((\d+)(,(fix|fixed))?\))?$', type_str)
     if m:
         length = m.group(2) if m.group(2) else "0"
@@ -1031,7 +1029,7 @@ def build_value_type_xml(type_str, indent):
         lines.append(f"{indent}</v8:StringQualifiers>")
         return "\n".join(lines)
 
-    # decimal — bare = 10,2; decimal(N) = N,0
+
     m = re.match(r'^decimal(\((\d+)(,(\d+))?(,nonneg)?\))?$', type_str)
     if m:
         if not m.group(1):
@@ -1048,7 +1046,7 @@ def build_value_type_xml(type_str, indent):
         lines.append(f"{indent}</v8:NumberQualifiers>")
         return "\n".join(lines)
 
-    # date / dateTime / time — all xs:dateTime
+
     m = re.match(r'^(date|dateTime|time)$', type_str)
     if m:
         fractions = {"date": "Date", "dateTime": "DateTime", "time": "Time"}[type_str]
@@ -1093,7 +1091,7 @@ def build_empty_value_xml(type_str, indent, tag_prefix="", tag_name="value", val
     if value_list_allowed:
         return None
     t = "" if type_str is None else str(type_str)
-    # Strip well-known XML schema prefixes so callers can pass raw <v8:Type> text
+
     t = re.sub(r'^xs:', '', t)
     t = re.sub(r'^v8:', '', t)
     t = re.sub(r'^d\d+p\d+:', '', t)
@@ -1163,7 +1161,7 @@ def build_restriction_xml(restrict, indent):
     if not restrict:
         return ""
     restrict_map = {"noField": "field", "noFilter": "condition", "noCondition": "condition", "noGroup": "group", "noOrder": "order"}
-    # Флаги — в порядке XSD FieldUseRestriction (field condition group order), не в порядке ввода
+
     given = [restrict_map.get(r) for r in restrict]
     lines = [f"{indent}<useRestriction>"]
     for xml_name in ("field", "condition", "group", "order"):
@@ -1179,9 +1177,9 @@ def build_field_fragment(parsed, indent):
     lines.append(f"{i}\t<dataPath>{esc_xml_text(parsed['dataPath'])}</dataPath>")
     lines.append(f"{i}\t<field>{esc_xml_text(parsed['field'])}</field>")
 
-    # Title: prefer raw multi-lang OuterXml (preserves en/uk/etc.). When shorthand
-    # provides a new ru text different from existing, patch the ru content. Otherwise
-    # emit raw as-is or build ru-only from shorthand if there was no prior title.
+
+
+
     if parsed.get("_rawTitle"):
         if parsed.get("title") and parsed["title"] != parsed.get("_existingTitleRu"):
             lines.append(f"{i}\t" + patch_mltext_ru(parsed["_rawTitle"], parsed["title"], f"{i}\t"))
@@ -1190,9 +1188,9 @@ def build_field_fragment(parsed, indent):
     elif parsed.get("title"):
         lines.append(build_mltext_xml("title", parsed["title"], f"{i}\t"))
 
-    # Остальные части собираем как (место по XSD, xml) и выводим по месту: сохранённые как есть
-    # узлы (attributeUseRestriction, presentationExpression, orderExpression, appearance, …)
-    # встают на своё место, а не в хвост после valueType. Незнакомые — в конец, как раньше.
+
+
+
     field_order = XSD_CHILD_ORDER['DataSetFieldField']
     parts = []
     if parsed.get("restrict"):
@@ -1204,19 +1202,19 @@ def build_field_fragment(parsed, indent):
 
     vt_rank = field_order.index('valueType')
     if parsed.get("rawValueType"):
-        # Preserve original <valueType> verbatim — keeps qualifiers (StringQualifiers,
-        # NumberQualifiers, DateQualifiers, …) that aren't expressible via shorthand.
+
+
         parts.append((vt_rank, f"{i}\t" + parsed["rawValueType"]))
     elif parsed.get("type"):
         vt = [f"{i}\t<valueType>", build_value_type_xml(parsed["type"], f"{i}\t\t"), f"{i}\t</valueType>"]
         parts.append((vt_rank, "\n".join(vt)))
 
-    # Defense in depth: re-emit OuterXml of unknown children captured by Read.
+
     for raw in (parsed.get("_unknownChildren") or []):
         m = re.match(r'^<(?:[\w.-]+:)?([\w.-]+)', raw)
         r = field_order.index(m.group(1)) if m and m.group(1) in field_order else len(field_order)
         parts.append((r, f"{i}\t" + raw))
-    # Устойчивая сортировка по месту: при равенстве — порядок добавления
+
     for _, x in sorted(parts, key=lambda t: t[0]):
         lines.append(x)
 
@@ -1311,7 +1309,7 @@ def build_param_fragment(parsed, indent):
 
     vla = bool(parsed.get("valueListAllowed"))
     if isinstance(parsed["value"], list):
-        # Multi-value default (value-list): one <value> per item
+
         for v in parsed["value"]:
             for vl in build_param_value_xml(parsed.get("type", ""), v, f"{i}\t"):
                 lines.append(vl)
@@ -1343,9 +1341,9 @@ def build_param_fragment(parsed, indent):
 
     if parsed.get("autoDates"):
         param_name = parsed["name"]
-        # Canonical БСП pattern: title + valueType + value + useRestriction + expression
-        # NB: expr автодат собираем в переменную (не в f-string): бэкслеш в \uXXXX
-        # внутри {} f-строки — SyntaxError на python < 3.12 (PEP 701). Совместимость с 3.9.
+
+
+
         expr_start = esc_xml_text('&' + param_name + '.\u0414\u0430\u0442\u0430\u041d\u0430\u0447\u0430\u043b\u0430')
         b_lines = [
             f"{i}<parameter>",
@@ -1571,7 +1569,7 @@ def build_conditional_appearance_item_fragment(parsed, indent):
         flt = parsed["filter"]
         lines.append(f"{i}\t<dcsset:filter>")
         if isinstance(flt, list):
-            # OrGroup
+
             lines.append(f'{i}\t\t<dcsset:item xsi:type="dcsset:FilterItemGroup">')
             lines.append(f"{i}\t\t\t<dcsset:groupType>OrGroup</dcsset:groupType>")
             for f in flt:
@@ -1583,7 +1581,7 @@ def build_conditional_appearance_item_fragment(parsed, indent):
     else:
         lines.append(f"{i}\t<dcsset:filter/>")
 
-    # appearance
+
     lines.append(f"{i}\t<dcsset:appearance>")
     val = parsed["value"]
     lines.append(f'{i}\t\t<dcscor:item xsi:type="dcsset:SettingsParameterValue">')
@@ -1670,7 +1668,7 @@ def build_output_param_fragment(parsed, indent):
     return "\n".join(lines)
 
 
-# ── 5. XML helpers ──────────────────────────────────────────
+
 
 def import_fragment(doc_root, xml_string):
     wrapper = f"<_W {WRAPPER_NS}>{xml_string}</_W>"
@@ -1690,7 +1688,7 @@ def get_child_indent(container):
             m = re.search(r'\n(\t+)$', txt)
             if m:
                 return m.group(1)
-    # Fallback: count depth
+
     depth = 0
     current = container
     while current is not None:
@@ -1716,7 +1714,7 @@ def insert_before_element(container, new_node, ref_node, child_indent):
             container.insert(idx, new_node)
             new_node.tail = "\n" + child_indent
     else:
-        # Append at end
+
         children = list(container)
         if children:
             last = children[-1]
@@ -1740,10 +1738,10 @@ def clear_container_children(container):
 def remove_node_with_whitespace(node):
     parent = node.getparent()
     idx = list(parent).index(node)
-    # Remove the node and adjust whitespace
+
     if idx > 0:
         prev = parent[idx - 1]
-        # Preserve the tail of the removed node's predecessor
+
         prev.tail = node.tail
     elif idx == 0:
         parent.text = node.tail
@@ -1883,7 +1881,7 @@ def find_longest_prefix_match(haystack, needle):
 def format_patch_query_not_found(old_str, query_text, current_ds_node, ds_name):
     lines = [f"Substring not found in query of dataset '{ds_name}'."]
 
-    # Step 1 — cross-dataset probe
+
     for ds in get_all_data_sets():
         if ds is current_ds_node:
             continue
@@ -1896,12 +1894,12 @@ def format_patch_query_not_found(old_str, query_text, current_ds_node, ds_name):
             lines.append(f"Found in dataset '{other}' instead — wrong -DataSet?")
             return "\n".join(lines)
 
-    # Step 2 — tolerant probe
+
     norm_needle = collapse_whitespace(old_str)
     norm_hay = collapse_whitespace(query_text)
     tolerant = bool(norm_needle) and (norm_needle in norm_hay)
 
-    # Step 3 — divergence
+
     matched, off = find_longest_prefix_match(query_text, old_str)
     divergence = None
     if 0 < matched < len(old_str):
@@ -1997,9 +1995,9 @@ def resolve_variant_settings():
     sys.exit(1)
 
 
-# Порядок детей по XSD схемы компоновки: чтение по схеме (XDTO) отвергает нарушенный порядок,
-# поэтому новый узел встаёт перед первым соседом, который по схеме идёт позже. Ключ — вид
-# контейнера: settings, поле набора или xsi:type элемента структуры (без xsi:type — группа).
+
+
+
 XSD_CHILD_ORDER = {
     'settings': ['userFields', 'selection', 'filter', 'dataParameters', 'order', 'conditionalAppearance', 'outputParameters',
                  'item', 'additionalProperties', 'itemsViewMode', 'itemsUserSettingID', 'itemsUserSettingPresentation'],
@@ -2089,20 +2087,20 @@ def get_container_child_indent(container):
         return parent_indent + "\t"
 
 
-# ── 6. Load XML ─────────────────────────────────────────────
 
-# Capture raw original BEFORE parse — needed at save time to restore exact root
-# <DataCompositionSchema xmlns=...> opening tag (lxml's tostring() collapses multi-line
-# xmlns into one line) and to detect NO-OP via byte-equality as a safety net.
+
+
+
+
 with open(resolved_path, "rb") as _f:
     raw_original_bytes = _f.read()
 raw_original_text = raw_original_bytes.lstrip(b"\xef\xbb\xbf").decode("utf-8")
 _root_open_m = re.search(r"<DataCompositionSchema\b[^>]*>", raw_original_text, re.DOTALL)
 raw_root_opening = _root_open_m.group(0) if _root_open_m else None
 
-# Detect line ending convention so save can normalize back to whatever the source used.
+
 line_ending = "\r\n" if "\r\n" in raw_original_text else "\n"
-# Round-trip: сохранить BOM / регистр encoding / финальный перенос как в оригинале.
+
 _skd_had_bom = raw_original_bytes.startswith(b"\xef\xbb\xbf")
 _skd_body = raw_original_bytes[3:] if _skd_had_bom else raw_original_bytes
 _skd_enc_m = re.search(rb'encoding="([^"]+)"', _skd_body[:200])
@@ -2113,7 +2111,7 @@ xml_parser = etree.XMLParser(remove_blank_text=False)
 tree = etree.parse(resolved_path, xml_parser)
 xml_doc = tree.getroot()
 
-# ── 7. Batch value splitting ────────────────────────────────
+
 
 if operation in ("set-query", "set-structure", "modify-structure", "add-dataSet"):
     values = [value_arg]
@@ -2127,7 +2125,7 @@ elif operation == "add-drilldown":
 else:
     values = [v.strip() for v in value_arg.split(";;") if v.strip()]
 
-# ── 8. Main logic ───────────────────────────────────────────
+
 
 if operation == "add-field":
     ds_node = resolve_data_set()
@@ -2181,7 +2179,7 @@ elif operation == "add-total":
 
         last_total = find_last_element(xml_doc, "totalField", SCH_NS)
         if last_total is not None:
-            # Insert after last totalField - find next element
+
             ref_node = None
             found = False
             for ch in xml_doc:
@@ -2280,7 +2278,7 @@ elif operation == "add-parameter":
 
 elif operation == "modify-parameter":
     for val in values:
-        # Extract optional [Title] first (mirrors parse_field_shorthand)
+
         title_val = None
         m_title = re.search(r'\[([^\]]*)\]', val)
         if m_title:
@@ -2307,11 +2305,11 @@ elif operation == "modify-parameter":
 
         child_indent = get_child_indent(param_el)
 
-        # Set/replace title (must come right after <name>, before <valueType>)
+
         if title_val is not None:
             existing_title = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "title"), None)
-            # If existing title is multi-lang (has >1 <v8:item>), patch ru content
-            # while preserving other languages. Otherwise rebuild as ru-only.
+
+
             title_frag = None
             if existing_title is not None:
                 raw_title = etree.tostring(existing_title, encoding="unicode", with_tail=False)
@@ -2321,13 +2319,13 @@ elif operation == "modify-parameter":
                 remove_node_with_whitespace(existing_title)
             if title_frag is None:
                 title_frag = build_mltext_xml("title", title_val, child_indent)
-            # Insert before the first child after <name>
+
             title_ref = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) != "name"), None)
             for node in import_fragment(xml_doc, title_frag):
                 insert_before_element(param_el, node, title_ref, child_indent)
             dirty = True; print(f'[OK] Parameter "{param_name}": title set to "{title_val}"')
 
-        # Separate availableValue=... from simple kv pairs
+
         simple_rest = rest
         av_part = None
         av_idx = rest.find("availableValue=")
@@ -2335,8 +2333,8 @@ elif operation == "modify-parameter":
             simple_rest = rest[:av_idx].strip()
             av_part = rest[av_idx:]
 
-        # Separate a multi-value value=... (list) — kv-regex below grabs only a single
-        # \S+ token, so a comma-separated list (with spaces) wouldn't be captured.
+
+
         value_list_items = None
         vl_idx = simple_rest.find("value=")
         if vl_idx >= 0:
@@ -2346,14 +2344,14 @@ elif operation == "modify-parameter":
                 value_list_items = cand
                 simple_rest = simple_rest[:vl_idx].strip()
 
-        # Process simple key=value pairs (use, denyIncompleteValues, etc.)
+
         if simple_rest:
             for m in re.finditer(r'(\w+)=(\S+)', simple_rest):
                 key, value = m.group(1), m.group(2)
                 existing = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == key and etree.QName(ch.tag).namespace == SCH_NS), None)
 
                 if key == "value":
-                    # Rebuild <value> with correct xsi:type from <valueType>
+
                     declared_type = ""
                     vt_el = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "valueType" and etree.QName(ch.tag).namespace == SCH_NS), None)
                     if vt_el is not None:
@@ -2361,7 +2359,7 @@ elif operation == "modify-parameter":
                             if isinstance(tnode.tag, str) and local_name(tnode) == "Type":
                                 declared_type = re.sub(r'^d\d+p\d+:', '', (tnode.text or "").strip())
                                 break
-                    # Detect valueListAllowed — empty value should be omitted when set
+
                     vla_set = False
                     vla_el = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "valueListAllowed" and etree.QName(ch.tag).namespace == SCH_NS), None)
                     if vla_el is not None and (vla_el.text or "").strip() == "true":
@@ -2371,8 +2369,8 @@ elif operation == "modify-parameter":
                     else:
                         value_lines = build_param_value_xml(declared_type, value, child_indent)
                         frag_xml = "\n".join(value_lines)
-                    # Collect ALL existing <value> (a param may carry a value-list) — scalar
-                    # value= collapses them to one, so remove every <value>, not just the first.
+
+
                     all_value_els = [ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "value" and etree.QName(ch.tag).namespace == SCH_NS]
                     was_existing = len(all_value_els) > 0
                     if was_existing:
@@ -2392,7 +2390,7 @@ elif operation == "modify-parameter":
                     existing.text = value
                     dirty = True; print(f'[OK] Parameter "{param_name}": {key} updated to {value}')
                 else:
-                    # Schema order: ...value, useRestriction, availableValue*, denyIncompleteValues, use
+
                     ref_node = None
                     if key == "denyIncompleteValues":
                         ref_node = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "use"), None)
@@ -2402,7 +2400,7 @@ elif operation == "modify-parameter":
                         insert_before_element(param_el, node, ref_node, child_indent)
                     dirty = True; print(f'[OK] Parameter "{param_name}": {key}={value} added')
 
-        # Process multi-value list (value=v1, v2, ...) — replace ALL <value>, ensure valueListAllowed=true
+
         if value_list_items:
             declared_type = ""
             vt_el = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "valueType" and etree.QName(ch.tag).namespace == SCH_NS), None)
@@ -2411,7 +2409,7 @@ elif operation == "modify-parameter":
                     if isinstance(tnode.tag, str) and local_name(tnode) == "Type":
                         declared_type = re.sub(r'^d\d+p\d+:', '', (tnode.text or "").strip())
                         break
-            # Remove ALL existing <value>; capture insertion ref after the last one
+
             value_els = [ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "value" and etree.QName(ch.tag).namespace == SCH_NS]
             if value_els:
                 last_idx = list(param_el).index(value_els[-1])
@@ -2424,7 +2422,7 @@ elif operation == "modify-parameter":
                 frag_xml = "\n".join(build_param_value_xml(declared_type, v, child_indent))
                 for node in import_fragment(xml_doc, frag_xml):
                     insert_before_element(param_el, node, ref_node, child_indent)
-            # Ensure <valueListAllowed>true</valueListAllowed> (schema order: after useRestriction, before availableValue/use)
+
             vla_el = next((ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "valueListAllowed" and etree.QName(ch.tag).namespace == SCH_NS), None)
             if vla_el is not None:
                 if (vla_el.text or "").strip() != "true":
@@ -2435,12 +2433,12 @@ elif operation == "modify-parameter":
                     insert_before_element(param_el, node, ref_vla, child_indent)
             dirty = True; print(f'[OK] Parameter "{param_name}": value set to list of {len(value_list_items)} item(s)')
 
-        # Process availableValue
+
         if av_part:
             av_rest = av_part[len("availableValue="):].strip()
             av_items = parse_available_value_list(av_rest)
 
-            # Prefer declared <valueType> of the parameter; fall back to value pattern
+
             declared_type = ""
             vt_el = None
             for ch in param_el:
@@ -2453,12 +2451,12 @@ elif operation == "modify-parameter":
                         declared_type = re.sub(r'^d\d+p\d+:', '', (tnode.text or "").strip())
                         break
 
-            # Remove all existing <availableValue>
+
             to_remove = [ch for ch in param_el if isinstance(ch.tag, str) and local_name(ch) == "availableValue" and etree.QName(ch.tag).namespace == SCH_NS]
             for el in to_remove:
                 remove_node_with_whitespace(el)
 
-            # Insert each new <availableValue> before (denyIncompleteValues, use)
+
             ref_node = None
             for child in param_el:
                 if isinstance(child.tag, str) and local_name(child) in ("denyIncompleteValues", "use"):
@@ -2517,7 +2515,7 @@ elif operation == "rename-parameter":
             print('[WARN] rename-parameter: old and new names are equal — skipped')
             continue
 
-        # 1. Rename <parameter><name>OldName</name>
+
         param_el = find_element_by_child_value(root, "parameter", "name", old_name, SCH_NS)
         if param_el is None:
             print(f'[WARN] Parameter "{old_name}" not found -- skipped')
@@ -2527,9 +2525,9 @@ elif operation == "rename-parameter":
                 ch.text = new_name
                 break
 
-        # 2. Update <expression> in other <parameter> elements.
-        # Regex matches "&OldName" only when followed by a non-identifier char (or end),
-        # so "&Период" matches "&Период.ДатаНачала" but NOT "&ПериодОтчета".
+
+
+
         esc_old = re.escape(old_name)
         expr_regex = re.compile(rf'&{esc_old}(?=[^\w\u0400-\u04FF]|$)')
         expr_updated = 0
@@ -2544,7 +2542,7 @@ elif operation == "rename-parameter":
                         gc.text = new_expr
                         expr_updated += 1
 
-        # 3. Update <dcscor:parameter>OldName</dcscor:parameter> in dataParameters of all variants.
+
         dp_updated = 0
         for variant_node in root:
             if not (isinstance(variant_node.tag, str) and local_name(variant_node) == "settingsVariant" and etree.QName(variant_node.tag).namespace == SCH_NS):
@@ -2609,15 +2607,15 @@ elif operation == "reorder-parameters":
             if pe_name and pe_name not in used:
                 new_order.append(pe)
 
-        # Anchor: element right after the last parameter in original order
+
         last_param = all_params[-1]
         anchor = last_param.getnext()
 
-        # Remove all parameters with surrounding whitespace
+
         for pe in all_params:
             remove_node_with_whitespace(pe)
 
-        # Re-insert in new order before anchor
+
         for pe in new_order:
             insert_before_element(root, pe, anchor, child_indent)
 
@@ -2689,14 +2687,14 @@ elif operation == "add-selection":
         field_name = val.strip()
         group_name = None
 
-        # Extract @group=Name
+
         gm = re.search(r'\s*@group=(\S+)', field_name)
         if gm:
             group_name = gm.group(1)
             field_name = re.sub(r'\s*@group=\S+', '', field_name).strip()
 
         if group_name:
-            # Find named StructureItemGroup
+
             target_el = None
             for item in settings.iter(f"{{{SET_NS}}}item"):
                 xsi_type = item.get(f"{{{XSI_NS}}}type", "")
@@ -2713,7 +2711,7 @@ elif operation == "add-selection":
 
         selection = ensure_settings_child(target_el, "selection")
 
-        # Dedup: skip if SelectedItemAuto already exists
+
         if field_name == "Auto":
             is_dup = False
             for ch in selection:
@@ -2809,7 +2807,7 @@ elif operation == "set-structure":
     struct_items = parse_structure_shorthand(value_arg)
     settings_indent = get_child_indent(settings)
 
-    # Место по XSD: после outputParameters и прочих блоков, до additionalProperties/itemsViewMode
+
     ref_node = find_ordered_insert_ref(settings, "item")
 
     for struct_item in struct_items:
@@ -2826,7 +2824,7 @@ elif operation == "modify-structure":
 
     struct_items = parse_structure_shorthand(value_arg)
 
-    # Flatten parsed tree into (name, groupBy) targets
+
     targets = []
     stack = list(struct_items)
     while stack:
@@ -2857,7 +2855,7 @@ elif operation == "modify-structure":
 
         group_indent = get_child_indent(group_el)
         if gi_el is None:
-            # Insert <groupItems> after <name>, before first non-name sibling
+
             ref_after_name = None
             saw_name = False
             for ch in group_el:
@@ -3094,11 +3092,11 @@ elif operation == "modify-filter":
             vt = parsed.get("valueType", "xs:string")
             set_or_create_child_element_with_attr(filter_item, "right", SET_NS, str(parsed["value"]), vt, item_indent)
 
-        # Update use (only when explicitly set via @off / @on)
+
         if parsed.get("use") is False:
             set_or_create_child_element(filter_item, "use", SET_NS, "false", item_indent)
         elif parsed.get("use") is True:
-            # @on: remove existing use=false if any
+
             for ch in filter_item:
                 if isinstance(ch.tag, str) and local_name(ch) == "use" and etree.QName(ch.tag).namespace == SET_NS:
                     if (ch.text or "").strip() == "false":
@@ -3162,11 +3160,11 @@ elif operation == "modify-dataParameter":
             for node in val_nodes:
                 insert_before_element(dp_item, node, None, item_indent)
 
-        # Update use (only when explicitly set via @off / @on)
+
         if parsed.get("use") is False:
             set_or_create_child_element(dp_item, "use", COR_NS, "false", item_indent)
         elif parsed.get("use") is True:
-            # @on: remove existing use=false if any
+
             for ch in dp_item:
                 if isinstance(ch.tag, str) and local_name(ch) == "use" and etree.QName(ch.tag).namespace == COR_NS:
                     if (ch.text or "").strip() == "false":
@@ -3203,16 +3201,16 @@ elif operation == "modify-field":
             "type": parsed["type"] if parsed.get("type") else existing["type"],
             "roles": parsed["roles"] if parsed.get("roles") else existing["roles"],
             "restrict": parsed["restrict"] if parsed.get("restrict") else existing["restrict"],
-            # Preserve raw <valueType> only when user did NOT override type via shorthand.
+
             "rawValueType": None if parsed.get("type") else existing.get("_rawValueType"),
-            # Preserve raw multi-lang title; pass existing ru content for change detection.
+
             "_rawTitle": existing.get("_rawTitle"),
             "_existingTitleRu": existing.get("title"),
-            # Pass-through unknown children (e.g. <editFormat>, <appearance>, custom extensions).
+
             "_unknownChildren": existing.get("_unknownChildren"),
         }
 
-        # Find next element sibling for position
+
         next_sib = None
         found = False
         for ch in ds_node:
@@ -3262,8 +3260,8 @@ elif operation == "set-field-role":
 
         field_indent = get_child_indent(field_el)
 
-        # Remove existing <role> — but first capture OuterXml of sub-children that the
-        # rebuild won't re-emit (custom <dcscom:groupFields>, <dcscom:addition>, etc.).
+
+
         old_role = next((ch for ch in field_el if isinstance(ch.tag, str) and local_name(ch) == "role" and etree.QName(ch.tag).namespace == SCH_NS), None)
         known_role_children = {"periodNumber", "periodType", "dimension", "ignoreNullsInGroups",
                                "balance", "account", "accountTypeExpression", "additionType", "addition"}
@@ -3283,12 +3281,12 @@ elif operation == "set-field-role":
                 preserved_role_children.append(raw)
             remove_node_with_whitespace(old_role)
 
-        # Empty spec — remove only
+
         if not flags and not kv:
             dirty = True; print(f'[OK] Field "{data_path}" role cleared')
             continue
 
-        # Build new <role>
+
         lines = [f"{field_indent}<role>"]
         for flag in flags:
             if flag == "period":
@@ -3303,7 +3301,7 @@ elif operation == "set-field-role":
         lines.append(f"{field_indent}</role>")
         frag_xml = "\n".join(lines)
 
-        # Место по XSD: после attributeUseRestriction, до presentationExpression/orderExpression/valueType
+
         ref_node = find_ordered_insert_ref(field_el, "role")
         for node in import_fragment(xml_doc, frag_xml):
             insert_before_element(field_el, node, ref_node, field_indent)
@@ -3398,21 +3396,21 @@ elif operation == "remove-filter":
         dirty = True; print(f'[OK] Filter for "{field_name}" removed from variant "{var_name}"')
 
 elif operation == "add-drilldown":
-    # String-based manipulation — templates use dcsat namespace with inline xmlns
+
     with open(resolved_path, "r", encoding="utf-8-sig") as f:
         raw_text = f.read()
     nl = "\r\n"
     dcsat_ns_decl = 'xmlns:dcsat="http://v8.1c.ru/8.1/data-composition-system/area-template"'
 
-    # Find all outer <template> blocks by nesting-aware scan
+
     name_regex = re.compile(r'<template>\s*<name>([^<]+)</name>')
     tpl_starts = [(m.start(), m.group(1)) for m in name_regex.finditer(raw_text)]
 
-    # For each start, find closing </template> at nesting depth 0
+
     tpl_blocks = []
     for ts_pos, ts_name in tpl_starts:
         depth = 1
-        scan_pos = ts_pos + 10  # skip past opening <template>
+        scan_pos = ts_pos + 10
         while depth > 0 and scan_pos < len(raw_text):
             next_open = raw_text.find("<template", scan_pos)
             next_close = raw_text.find("</template>", scan_pos)
@@ -3431,7 +3429,7 @@ elif operation == "add-drilldown":
     if not tpl_blocks:
         print("[WARN] No named templates found in schema")
 
-    # Collect all insertions as (position, text) — apply in reverse order
+
     insertions = []
 
     expr_regex = re.compile(
@@ -3442,7 +3440,7 @@ elif operation == "add-drilldown":
 
     for tpl_name, tpl_start, tpl_text in tpl_blocks:
 
-        # Build map: expression → paramName from ExpressionAreaTemplateParameter
+
         expr_map = {}
         for em in expr_regex.finditer(tpl_text):
             p_name = em.group(1)
@@ -3452,12 +3450,12 @@ elif operation == "add-drilldown":
         for resource in values:
             drill_name = f"Расшифровка_{resource}"
 
-            # Idempotency: check if already exists
+
             if drill_name in tpl_text:
                 print(f"[INFO] {drill_name} already exists in {tpl_name} — skipped")
                 continue
 
-            # Find ExpressionAreaTemplateParameter by expression
+
             param_name = expr_map.get(resource)
             if param_name is None:
                 print(f'[WARN] Expression "{resource}" not found in template {tpl_name} — skipped')
@@ -3465,12 +3463,12 @@ elif operation == "add-drilldown":
 
             cell_count = 0
 
-            # Step 1: Insert DetailsAreaTemplateParameter after last </parameter> in template
+
             last_param_end_tag = "</parameter>"
             last_param_pos = tpl_text.rfind(last_param_end_tag)
             if last_param_pos >= 0:
                 insert_pos = tpl_start + last_param_pos + len(last_param_end_tag)
-                # Detect indent from context
+
                 prev_nl = tpl_text.rfind("\n", 0, last_param_pos)
                 indent = "\t\t"
                 if prev_nl >= 0:
@@ -3490,7 +3488,7 @@ elif operation == "add-drilldown":
                 )
                 insertions.append((insert_pos, details_xml))
 
-            # Step 2: Insert appearance binding in cells referencing this parameter
+
             cell_tag = f'<dcsat:value xsi:type="dcscor:Parameter">{param_name}</dcsat:value>'
             search_start = 0
             while True:
@@ -3505,7 +3503,7 @@ elif operation == "add-drilldown":
                     search_start = cell_end + 1
                     continue
 
-                # Detect indent for appearance items — insert after \n, before indent of </dcsat:appearance>
+
                 app_prev_nl = tpl_text.rfind("\n", 0, app_end)
                 app_indent = "\t\t\t\t\t\t"
                 if app_prev_nl >= 0:
@@ -3520,7 +3518,7 @@ elif operation == "add-drilldown":
                     f'{item_indent}\t<dcscor:value xsi:type="dcscor:Parameter">{drill_name}</dcscor:value>{nl}'
                     f'{item_indent}</dcscor:item>{nl}'
                 )
-                # Insert after \n (before indent of closing tag), not before the tag itself
+
                 insert_at = (tpl_start + app_prev_nl + 1) if app_prev_nl >= 0 else (tpl_start + app_end)
                 insertions.append((insert_at, appearance_xml))
                 cell_count += 1
@@ -3528,52 +3526,52 @@ elif operation == "add-drilldown":
 
             dirty = True; print(f"[OK] {drill_name} \u2192 {tpl_name} (param + {cell_count} cell(s))")
 
-    # Apply insertions in reverse order to preserve offsets.
-    # For same position: reverse insertion order so first resource ends up first in file.
+
+
     insertions = [(pos, text, seq) for seq, (pos, text) in enumerate(insertions)]
     insertions.sort(key=lambda x: (x[0], x[2]), reverse=True)
     for pos, text, _seq in insertions:
         raw_text = raw_text[:pos] + text + raw_text[pos:]
 
-    # Write directly — skip lxml save
+
     with open(resolved_path, "wb") as f:
         f.write(b'\xef\xbb\xbf')
         f.write(raw_text.encode("utf-8"))
     dirty = True; print(f"[OK] Saved {resolved_path}")
     sys.exit(0)
 
-# ── 9. Save ─────────────────────────────────────────────────
+
 
 if not dirty:
     print("[INFO] No changes -- file untouched")
     sys.exit(0)
 
 xml_bytes = etree.tostring(tree, xml_declaration=True, encoding="UTF-8")
-# Round-trip: восстановить регистр encoding как в оригинале.
+
 xml_bytes = xml_bytes.replace(
     b"<?xml version='1.0' encoding='UTF-8'?>",
     b'<?xml version="1.0" encoding="' + _skd_enc.encode("ascii") + b'"?>')
 
-# Format-preserve post-processing (mirrors PS path):
-#   (1) restore the original raw <DataCompositionSchema ...> opening tag — lxml collapses
-#       multi-line xmlns into one line.
+
+
+
 xml_text = xml_bytes.decode("utf-8")
 if raw_root_opening:
     xml_text = re.sub(r"<DataCompositionSchema\b[^>]*>", lambda m: raw_root_opening, xml_text, count=1, flags=re.DOTALL)
-# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>` (lxml и так
-# пишет плотно — правка защитная, чтобы порты оставались байт-эквивалентны). Внутри
-# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
+
 xml_text = re.sub(r"(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />",
                   lambda m: "/>" if m.group(0) == " />" else m.group(0), xml_text)
 
-# Канонизировать переносы к LF (убирает возможный &#13;), затем к стилю источника.
+
 xml_text = xml_text.replace("&#13;\n", "\n").replace("&#13;", "").replace("\r\n", "\n").replace("\r", "\n")
 if line_ending == "\r\n":
     xml_text = xml_text.replace("\n", "\r\n")
 xml_bytes = xml_text.encode("utf-8")
 
-# Финальный перенос — как в оригинале.
+
 if line_ending == "\r\n":
     xml_bytes = xml_bytes.rstrip(b"\r\n")
     if _skd_final_nl:

@@ -1,10 +1,8 @@
-// web-test cli/server v1.0 — HTTP server для exec/shot/stop/status в процессе start
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import * as browser from '../browser.mjs';
 import { json, readBody } from './util.mjs';
 import { cleanup } from './session.mjs';
 import { executeScript } from './exec-context.mjs';
-import { authorize, trackRequest } from './keepalive.mjs';  // OpenCode
+import { authorize, trackRequest } from './keepalive.mjs';
 
 export async function handleRequest(req, res) {
   if (!authorize(req)) { res.writeHead(403); res.end('Forbidden'); return; }

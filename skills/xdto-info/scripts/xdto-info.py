@@ -1,5 +1,3 @@
-# xdto-info v1.2 — Analyze 1C XDTO package structure (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
 import re
@@ -10,8 +8,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +17,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -71,8 +69,8 @@ def flush_output():
 
 
 def die(msg):
-    # Отрицательный результат поиска — не исключение: сообщение и код 1,
-    # без трассировки
+
+
     print(msg)
     sys.exit(1)
 
@@ -98,7 +96,7 @@ def local(el):
     return etree.QName(el).localname
 
 
-# ── resolve path ─────────────────────────────────────────────
+
 
 package_path = os.path.abspath(args.PackagePath)
 if not os.path.exists(package_path):
@@ -128,7 +126,7 @@ if not config_root and not direct_pkg_dir:
     die(f"Не удалось определить пакет или конфигурацию по пути: {package_path}")
 
 
-# ── package index ────────────────────────────────────────────
+
 
 class Pkg:
     __slots__ = ("Name", "Dir", "Namespace", "Root", "Imports", "Types", "GlobalProps")
@@ -140,7 +138,7 @@ def read_package(pkg_dir):
         return None
     try:
         root = _parse_xml(b).getroot()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     if local(root) != "package":
         return None
@@ -183,7 +181,7 @@ if direct_pkg_dir and not packages:
 if not packages:
     die(f"Пакеты XDTO не найдены: {package_path}")
 
-# ── type notation: XSD -> 1С ─────────────────────────────────
+
 
 XS_TO_1C = {
     "string": "Строка", "normalizedString": "Строка", "token": "Строка", "NCName": "Строка",
@@ -346,7 +344,7 @@ def format_notes(res):
     return notes
 
 
-# ── property rendering ───────────────────────────────────────
+
 
 def get_prop_rows(type_el, pkg, depth, indent, seen):
     rows = []
@@ -360,7 +358,7 @@ def get_prop_rows(type_el, pkg, depth, indent, seen):
             pname = ref_q[1] if ref_q else "(без имени)"
         lower, upper = p.get("lowerBound"), p.get("upperBound")
         flags = []
-        # В модели умолчание lowerBound = 1; помечаем обязательные, как в meta-info
+
         if lower != "0":
             flags.append("обязательный")
         if upper == "-1":
@@ -374,8 +372,8 @@ def get_prop_rows(type_el, pkg, depth, indent, seen):
         type_text = ""
         children = None
         child_pkg = pkg
-        # Именованный вложенный тип берётся так же, как корневой; окольный путь
-        # через свойство владельца нужен только анонимному — имени у него нет
+
+
         obj_name = None
         obj_ns = None
 
@@ -385,7 +383,7 @@ def get_prop_rows(type_el, pkg, depth, indent, seen):
             if anon.get(f"{{{XSI_NS}}}type") == "ObjectType":
                 type_text = "объект (анонимный)"
                 obj_name = "(анонимный)"
-                children = anon   # анонимные раскрываем всегда: смотреть отдельно негде
+                children = anon
             else:
                 res = resolve_scalar(anon, pkg)
                 type_text = format_scalar(res)
@@ -439,8 +437,8 @@ def get_prop_rows(type_el, pkg, depth, indent, seen):
     return rows
 
 
-# Оставить только обязательные свойства. Ребёнок необязательного объекта тоже
-# уходит: он лежит под необязательной веткой и заполнять его не обязательно.
+
+
 def select_required(rows):
     res = []
     cut_from = -1
@@ -476,7 +474,7 @@ def write_rows(rows):
         O(f"  … показано {len(shown)} из {len(rows)}; листать через -Offset/-Limit")
 
 
-# ── modes ────────────────────────────────────────────────────
+
 
 def show_package_list():
     O(f"=== Пакеты XDTO: {len(packages)} ===")
@@ -539,8 +537,8 @@ def show_package_overview(pkg):
     O("Следующий шаг: -Name <Тип> — структура типа для заполнения")
 
 
-# Легенда едет вместе с выводом, а не живёт в инструкции: показываем только те
-# обозначения, которые реально встретились, иначе она сама становится шумом.
+
+
 def write_legend(rows):
     text = " ".join(r["Type"] + " " + ",".join(r["Flags"]) + " " + ",".join(r["Notes"]) for r in rows)
     items = []
@@ -581,8 +579,8 @@ def show_type(pkg, type_name):
                 O("  " + v)
         O("")
         O("Создание:")
-        # Создать(<Тип>, <Значение>) принимает именно ТипЗначенияXDTO —
-        # для объектного типа эта форма неприменима
+
+
         O(f'  Значение = ФабрикаXDTO.Создать(ФабрикаXDTO.Тип("{pkg.Namespace}", "{type_name}"), Значение);')
         return
 
@@ -607,7 +605,7 @@ def show_type(pkg, type_name):
         total = len(rows)
         rows = select_required(rows)
         own_req = [r for r in rows if r["Indent"] == 0]
-        # Фильтр обязан сообщать о себе: иначе список читается как полный
+
         O(f"Свойства: обязательных {len(own_req)} из {len(own)} "
           f"(-RequiredOnly; скрыто строк: {total - len(rows)})")
     else:
@@ -618,8 +616,8 @@ def show_type(pkg, type_name):
     O("Создание:")
     O(f'  Тип = ФабрикаXDTO.Тип("{pkg.Namespace}", "{type_name}");')
     O("  Объект = ФабрикаXDTO.Создать(Тип);")
-    # Рецепты для вложенных и анонимных типов: имени у анонимного нет, через
-    # ФабрикаXDTO.Тип(ns, имя) его не получить — только от свойства владельца
+
+
     named = next((r for r in rows if r.get("ObjName") and r.get("ObjName") != "(анонимный)"), None)
     if named:
         O("  // вложенный именованный тип — так же, как корневой:")
@@ -667,7 +665,7 @@ def show_used_by(type_name, owner_pkg):
         O(h)
 
 
-# ── dispatch ─────────────────────────────────────────────────
+
 
 selected = None
 if direct_pkg_dir:
@@ -693,7 +691,7 @@ if args.Mode == "used-by":
 
 if args.Name:
     if not selected:
-        # Тип известен, пакет — нет: ищем по всей конфигурации
+
         found = [p for p in packages if args.Name in p.Types]
         if not found:
             die(f'Тип "{args.Name}" не найден ни в одном пакете конфигурации')

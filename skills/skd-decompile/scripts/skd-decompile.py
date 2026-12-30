@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# skd-decompile v0.97 — Decompile 1C DCS Template.xml to JSON DSL (draft)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 import argparse
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -78,7 +78,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -91,7 +91,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# --- 1. Namespace manager ---
+
 
 NS_SCHEMA = "http://v8.1c.ru/8.1/data-composition-system/schema"
 NS_COM    = "http://v8.1c.ru/8.1/data-composition-system/common"
@@ -116,20 +116,20 @@ NS_PREFIX_MAP = {
     'xsi':    NS_XSI,
 }
 
-_NSMAP_BY_ID = {}  # id(Element) -> dict[prefix, uri] of locally declared xmlns
+_NSMAP_BY_ID = {}
 
 
 def _get_nsmap(el):
     return _NSMAP_BY_ID.get(id(el), {})
 
 
-# Element wrapper: holds ET element + per-element prefix→uri map (inherited).
+
 class XNode:
     __slots__ = ('el', 'nsmap', 'parent')
 
     def __init__(self, el, nsmap, parent=None):
         self.el = el
-        self.nsmap = nsmap  # dict: prefix → uri (in scope)
+        self.nsmap = nsmap
         self.parent = parent
 
     def __bool__(self):
@@ -151,7 +151,7 @@ class XNode:
 
     @property
     def inner_text(self):
-        # Concatenate all text content (mirror PS InnerText)
+
         return _inner_text(self.el)
 
     @property
@@ -170,12 +170,12 @@ class XNode:
         if ns_uri:
             v = self.el.get('{%s}%s' % (ns_uri, name))
             return v if v is not None else ''
-        # No namespace — try plain
+
         v = self.el.get(name)
         return v if v is not None else ''
 
     def get_attr_raw(self, qname):
-        # qname like "xsi:type" — get raw attribute by qname value (we need to lookup ns)
+
         if ':' in qname:
             pfx, local = qname.split(':', 1)
             uri = self.nsmap.get(pfx)
@@ -194,11 +194,11 @@ class XNode:
         return _xpath_all(self, xpath)
 
 
-# Build nsmap from xmlns attributes on the element + parent inheritance.
+
 def _merged_nsmap(parent_map, el):
     nsmap = dict(parent_map)
-    # ET parsed elements lose xmlns attrs but expose tag namespaces via {uri}.
-    # We pre-populate via iterparse — see parse_xml below.
+
+
     extra = _get_nsmap(el)
     if extra:
         nsmap.update(extra)
@@ -206,7 +206,7 @@ def _merged_nsmap(parent_map, el):
 
 
 def _inner_text(el):
-    # All text content concatenated
+
     parts = []
     if el.text:
         parts.append(el.text)
@@ -218,7 +218,7 @@ def _inner_text(el):
 
 
 def parse_xml(path):
-    # Use iterparse to capture start-ns events and attach nsmap to each element.
+
     ns_stack = [{}]
     pending_ns = {}
     root = None
@@ -229,7 +229,7 @@ def parse_xml(path):
             prefix, uri = item
             pending_ns[prefix if prefix else ''] = uri
         elif event == 'start':
-            # item is the element
+
             if pending_ns:
                 _NSMAP_BY_ID[id(item)] = pending_ns
                 pending_ns = {}
@@ -242,17 +242,17 @@ def parse_xml(path):
     return root
 
 
-# XPath translator: parse PS-style XPath like "r:name", "dcsset:item", "dcsset:item[@xsi:type='dcsset:TableRow']"
-# Returns list of (axis, pred) tokens. axis = ('child', uri, local) or ('descendant', uri, local).
+
+
 def _xpath_steps(xpath):
-    # Split by '/' but not inside [] — predicates here don't include /.
+
     steps = []
     parts = xpath.split('/')
     i = 0
     while i < len(parts):
         p = parts[i]
         if p == '':
-            # '//' → next part is descendant
+
             i += 1
             if i < len(parts):
                 steps.append(('descendant', parts[i]))
@@ -264,7 +264,7 @@ def _xpath_steps(xpath):
 
 
 def _step_match(step_text):
-    # Returns (qname, predicate)
+
     pred = None
     m = re.match(r'^([^\[]+)(\[.+\])?$', step_text)
     if not m:
@@ -275,10 +275,10 @@ def _step_match(step_text):
 
 
 def _qname_to_tag(qname, nsmap):
-    # qname: "prefix:local" or "*[local-name()='x']" handling
+
     if qname == '*':
         return None, None
-    # Wildcard with local-name predicate handled by caller
+
     if ':' in qname:
         pfx, local = qname.split(':', 1)
         uri = nsmap.get(pfx)
@@ -291,7 +291,7 @@ def _qname_to_tag(qname, nsmap):
 def _check_predicate(node, pred):
     if not pred:
         return True
-    # Only support [@xsi:type='value'] form
+
     m = re.match(r"^\[@([^=]+)=['\"]([^'\"]+)['\"]\]$", pred)
     if m:
         attr = m.group(1)
@@ -300,7 +300,7 @@ def _check_predicate(node, pred):
         if actual is None:
             return False
         return actual == expected
-    # Fallback: ignore unknown predicates (treat as match)
+
     return True
 
 
@@ -310,7 +310,7 @@ def _xpath_all(node, xpath):
     for axis, step_text in steps:
         qname, pred = _step_match(step_text)
         next_nodes = []
-        # Handle local-name() form
+
         if qname.startswith("*[local-name()="):
             mlc = re.match(r"^\*\[local-name\(\)=['\"]([^'\"]+)['\"]\]$", qname)
             target_local = mlc.group(1) if mlc else None
@@ -320,7 +320,7 @@ def _xpath_all(node, xpath):
                         wrapped = XNode(child, _merged_nsmap(n.nsmap, child), n)
                         if wrapped.local_name == target_local and _check_predicate(wrapped, pred):
                             next_nodes.append(wrapped)
-                else:  # descendant
+                else:
                     for child in n.el.iter():
                         if child is n.el:
                             continue
@@ -338,7 +338,7 @@ def _xpath_all(node, xpath):
                 children_iter = [c for c in n.el.iter() if c is not n.el]
             for child in children_iter:
                 wrapped = XNode(child, _merged_nsmap(n.nsmap, child), n)
-                # Match local + uri
+
                 if wrapped.local_name != local:
                     continue
                 if uri is not None and wrapped.namespace_uri != uri:
@@ -357,7 +357,7 @@ def _xpath_single(node, xpath):
     return None
 
 
-# --- 0. Resolve and validate input ---
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
@@ -381,7 +381,7 @@ def main():
     root_el = parse_xml(TemplatePath)
     root = XNode(root_el, dict(_get_nsmap(root_el)), None)
 
-    # Ring 3: not a DataCompositionSchema → fail-fast
+
     if root.local_name != 'DataCompositionSchema':
         print(f"skd-decompile: корневой элемент <{root.local_name}> не <DataCompositionSchema> — это не схема СКД (возможно, табличный документ — используй /mxl-decompile).", file=sys.stderr)
         sys.exit(2)
@@ -389,7 +389,7 @@ def main():
     run(root)
 
 
-# --- 1b. Ring 3 scan: bail out on unsupported constructs ---
+
 
 def fail_ring3(kind, loc):
     print(f"skd-decompile: декомпиляция не поддерживает {kind} (path: {loc})", file=sys.stderr)
@@ -397,7 +397,7 @@ def fail_ring3(kind, loc):
     sys.exit(3)
 
 
-# --- 2. Warnings accumulator ---
+
 
 warnings_list = []
 warning_counter = [0]
@@ -415,13 +415,13 @@ def new_sentinel(kind, loc, detail):
     return {'__unsupported__': {'id': wid, 'kind': kind, 'loc': loc}}
 
 
-# --- 3. Helpers ---
 
-# Custom JSON serializer — компактный, 2-пробельный indent, массивы примитивов inline.
-# В отличие от ConvertTo-Json (PS5.1):
-#   - не выравнивает ключи объекта по самому длинному
-#   - не разворачивает массивы примитивов на отдельные строки
-#   - кириллица в UTF-8 (без \uXXXX-escapes)
+
+
+
+
+
+
 def convert_string_to_json_literal(s):
     if s is None:
         return 'null'
@@ -456,10 +456,10 @@ def _fmt_number(v):
     if isinstance(v, int):
         return str(v)
     if isinstance(v, float):
-        # Invariant culture: '.' decimal sep
+
         if v == int(v):
-            # Preserve float-ness: PS [double] 5.0 → "5"
-            # Match PS ToString invariant: 5.0 → "5"
+
+
             return str(int(v))
         return repr(v)
     return str(v)
@@ -510,7 +510,7 @@ def convert_to_compact_json(obj, depth=0, indent_unit='  ', line_limit=400):
     if isinstance(obj, (int, float)):
         return _fmt_number(obj)
 
-    # Try inline для объектов и массивов с объектами — если помещается в lineLimit с учётом текущего indent.
+
     is_container = isinstance(obj, (dict, list, tuple))
     if is_container:
         inline_attempt = try_inline_json(obj)
@@ -544,7 +544,7 @@ def get_text(node, xpath=None):
     return None
 
 
-# Extract LocalStringType (multilingual title) → string (if only ru) or hashtable
+
 def get_ml_text(node):
     if not node:
         return None
@@ -562,7 +562,7 @@ def get_ml_text(node):
     return d
 
 
-# Strip namespace prefix from xsi:type value (e.g. "dcsset:Foo" → "Foo")
+
 def get_local_xsi_type(node):
     if not node:
         return None
@@ -572,10 +572,10 @@ def get_local_xsi_type(node):
     return t if t else None
 
 
-# Convert one <v8:Type> element + sibling qualifiers → shorthand type string
+
 def get_one_type_shorthand(type_node, qual_number, qual_string, qual_date):
     raw = type_node.inner_text.strip()
-    # Strip namespace prefix; check if it's d5p1: (config refs)
+
     local = raw
     m = re.match(r'^([^:]+):(.+)$', raw)
     if m:
@@ -624,7 +624,7 @@ def get_one_type_shorthand(type_node, qual_number, qual_string, qual_date):
     return local
 
 
-# valueType → string shorthand OR array of shorthands (composite)
+
 def get_value_type_shorthand(value_type_node):
     if not value_type_node:
         return None
@@ -650,7 +650,7 @@ def get_value_type_shorthand(value_type_node):
     return shorts
 
 
-# <role> → { tokens, extras }
+
 def get_role_info(role_node, loc):
     if not role_node:
         return None
@@ -712,7 +712,7 @@ def render_role(tokens, extras):
     return {'value': obj, 'isString': False}
 
 
-# <useRestriction> → array of #tokens
+
 def get_restriction_tokens(ur_node):
     if not ur_node:
         return []
@@ -725,7 +725,7 @@ def get_restriction_tokens(ur_node):
     return tokens
 
 
-# <appearance> → hashtable {param: value}
+
 def get_font_value(val_node):
     f = {'@type': 'Font'}
     for attr_name in ('ref', 'faceName', 'height', 'bold', 'italic', 'underline', 'strikeout', 'kind', 'scale'):
@@ -760,7 +760,7 @@ def get_appearance_dict(app_node):
     return d
 
 
-# Read <r:inputParameters> → JSON array. Returns None если отсутствует или пустой.
+
 def read_input_parameters(parent_node):
     ip = parent_node.select_single_node("r:inputParameters")
     if not ip:
@@ -835,7 +835,7 @@ def read_input_parameters(parent_node):
     return result
 
 
-# Build a field JSON entry (shorthand if possible, object form otherwise)
+
 def build_field(field_node, loc):
     input_parameters = read_input_parameters(field_node)
     order_expr_nodes = field_node.select_nodes("r:orderExpression")
@@ -944,7 +944,7 @@ def build_field(field_node, loc):
     return obj
 
 
-# Build calculatedField → shorthand string or object form
+
 def build_calc_field(cf_node, loc):
     data_path = get_text(cf_node, "r:dataPath")
     expression = get_text(cf_node, "r:expression")
@@ -985,7 +985,7 @@ def build_calc_field(cf_node, loc):
     return obj
 
 
-# Build totalField → shorthand or object form
+
 def build_total_field(tf_node):
     data_path = get_text(tf_node, "r:dataPath")
     expression = get_text(tf_node, "r:expression") or ''
@@ -1007,7 +1007,7 @@ def build_total_field(tf_node):
     return "%s: %s" % (data_path, expression)
 
 
-# Detect StandardPeriod variant from <value> node
+
 def get_standard_period_variant(value_node):
     if not value_node:
         return None
@@ -1017,7 +1017,7 @@ def get_standard_period_variant(value_node):
     return None
 
 
-# Build parameter → shorthand or object form
+
 def build_parameter(p_node, loc):
     name = get_text(p_node, "r:name")
     title_node = p_node.select_single_node("r:title")
@@ -1123,7 +1123,7 @@ def build_parameter(p_node, loc):
     return result
 
 
-# Render parameter (after autoDates folding) → shorthand or object form
+
 def render_parameter(p):
     name = p['name']
     title = p['title']
@@ -1217,7 +1217,7 @@ def render_parameter(p):
     return obj
 
 
-# --- 3b. Built-in style presets (preset-shape: 11 полей) ---
+
 
 builtin_preset_names = ['none', 'data', 'header', 'subheader', 'total']
 
@@ -1706,7 +1706,7 @@ def build_template(template_node, loc):
     return tmpl_obj
 
 
-# --- 3c. Filter / settings helpers ---
+
 
 filter_op_map = {
     'Equal': '=', 'NotEqual': '<>', 'Greater': '>', 'GreaterOrEqual': '>=',
@@ -1824,7 +1824,7 @@ def build_filter_item(item_node, loc):
         value = arr
         value_is_array_flag = True
         uniq_types = sorted(set(t for t in raw_types if t))
-        # PS does Sort-Object -Unique, preserves None as well; we filtered. Replicate "all same":
+
         uniq_all = sorted(set(raw_types))
         if len(uniq_all) == 1 and uniq_all[0]:
             t0 = uniq_all[0]
@@ -2118,7 +2118,7 @@ def build_conditional_appearance(ca_node, loc):
     return out
 
 
-# Build outputParameters dict
+
 output_param_types_known = {
     'Заголовок': 'mltext',
     'ВыводитьЗаголовок': 'dcsset:DataCompositionTextOutputType',
@@ -2409,8 +2409,8 @@ def build_table_axis_block(node, loc, include_name=False):
         for fc in f_node.select_nodes("dcsset:item"):
             fa.append(build_filter_item(fc, "%s/filter" % loc))
         entry['filter'] = fa
-    # order/selection — всегда явные ([Auto] как есть, отсутствие/пустоту как []): иначе compile
-    # впаяет дефолтный Auto → round-trip рвётся на осях без выбора (напр. ветки use=false).
+
+
     ord_node = node.select_single_node("dcsset:order")
     ord_items = build_order(ord_node, "%s/order" % loc) if ord_node else []
     entry['order'] = ord_items if len(ord_items) > 0 else []
@@ -2565,7 +2565,7 @@ def build_structure(node, loc):
                     s_arr.append(build_table_axis_block(s, "%s/%d/series[%d]" % (loc, idx, si)))
                     si += 1
                 entry['series'] = s_arr
-            # chart-level selection — всегда явно ([] при отсутствии/пустоте, иначе compile впаяет Auto)
+
             sel_n = it.select_single_node("dcsset:selection")
             sel_i = build_selection(sel_n, "%s/%d/selection" % (loc, idx)) if sel_n else []
             entry['selection'] = sel_i if len(sel_i) > 0 else []
@@ -2611,9 +2611,9 @@ def build_structure(node, loc):
         if len(g_fields) > 0:
             entry['groupFields'] = g_fields
 
-        # Local selection/order — всегда явные ([Auto] как есть, отсутствие/пустоту как []): иначе
-        # compile впаяет дефолтный Auto → round-trip рвётся на группах без выбора (напр. use=false).
-        # [] не Auto-only → try_structure_shorthand не свернёт такую группу в shorthand (без Auto).
+
+
+
         sel_node = it.select_single_node("dcsset:selection")
         sel_items = build_selection(sel_node, "%s/selection" % loc) if sel_node else []
         entry['selection'] = sel_items if len(sel_items) > 0 else []
@@ -2680,10 +2680,10 @@ def build_structure(node, loc):
 
 
 def is_auto_only(val):
-    # True when selection/order is just the single auto element ("Auto") that the
-    # compiler adds by default to every shorthand group — folding such a group back
-    # to shorthand is bit-perfect (parse re-adds it on compile). Disabled auto
-    # ({auto,use}), mixed lists and explicit fields won't match → keep object form.
+
+
+
+
     if val is None:
         return False
     arr = val if isinstance(val, list) else [val]
@@ -2738,7 +2738,7 @@ def try_structure_shorthand(items):
     return ' > '.join(parts)
 
 
-# --- 4. dataSources / 5. dataSets / ... main runner ---
+
 
 def build_data_set(ds_node, loc, emit_data_sources):
     xsi_type = get_local_xsi_type(ds_node)
@@ -2795,7 +2795,7 @@ def build_data_set(ds_node, loc, emit_data_sources):
 def run(root):
     global output_dir, output_basename, auto_dates_companions
 
-    # Ring 3 scans
+
     for el in root.el.iter():
         local = el.tag.split('}', 1)[1] if '}' in el.tag else el.tag
         if local == 'item':
@@ -2820,7 +2820,7 @@ def run(root):
     if ds_count_check == 0:
         fail_ring3("отчёт без dataSet (служебный шаблон-обёртка)", "DataCompositionSchema/dataSet")
 
-    # Resolve outputPath + load user styles
+
     global OutputPath
     if OutputPath:
         if not os.path.isabs(OutputPath):
@@ -2839,7 +2839,7 @@ def run(root):
     if len(data_sources) == 1 and data_sources[0]['name'] == 'ИсточникДанных1' and data_sources[0]['type'] == 'Local':
         emit_data_sources = False
 
-    # --- 5. dataSets ---
+
     data_sets = []
     ds_nodes = root.select_nodes("r:dataSet")
     dsi = 0
@@ -2847,7 +2847,7 @@ def run(root):
         data_sets.append(build_data_set(ds_node, "dataSet[%d]" % dsi, emit_data_sources))
         dsi += 1
 
-    # --- 5a-bis. dataSetLinks ---
+
     data_set_links = []
     dsl_nodes = root.select_nodes("r:dataSetLink")
     for dsl_node in dsl_nodes:
@@ -2870,7 +2870,7 @@ def run(root):
             link['linkConditionExpression'] = lce_node.inner_text
         data_set_links.append(link)
 
-    # --- 5b. calculatedFields ---
+
     calculated_fields = []
     cf_nodes = root.select_nodes("r:calculatedField")
     ci = 0
@@ -2878,13 +2878,13 @@ def run(root):
         calculated_fields.append(build_calc_field(cf, "calculatedField[%d]" % ci))
         ci += 1
 
-    # --- 5c. totalFields ---
+
     total_fields = []
     tf_nodes = root.select_nodes("r:totalField")
     for tf in tf_nodes:
         total_fields.append(build_total_field(tf))
 
-    # --- 5d. parameters with autoDates folding ---
+
     params_raw = []
     pi = 0
     p_nodes = root.select_nodes("r:parameter")
@@ -2929,7 +2929,7 @@ def run(root):
             continue
         parameters.append(render_parameter(p))
 
-    # --- 6. Build top-level JSON object ---
+
     out = {}
     if emit_data_sources:
         out['dataSources'] = data_sources
@@ -2943,7 +2943,7 @@ def run(root):
     if len(parameters) > 0:
         out['parameters'] = parameters
 
-    # --- 5e. templates ---
+
     templates = []
     t_nodes = root.select_nodes("r:template")
     ti = 0
@@ -2953,7 +2953,7 @@ def run(root):
     if len(templates) > 0:
         out['templates'] = templates
 
-    # --- 5e2. fieldTemplates ---
+
     field_templates = []
     for ftn in root.select_nodes("r:fieldTemplate"):
         ft_field = get_text(ftn, "r:field")
@@ -2962,7 +2962,7 @@ def run(root):
     if len(field_templates) > 0:
         out['fieldTemplates'] = field_templates
 
-    # --- 5f. groupTemplates ---
+
     group_templates = []
     for ght in root.select_nodes("r:groupHeaderTemplate"):
         entry = {}
@@ -2989,7 +2989,7 @@ def run(root):
     if len(group_templates) > 0:
         out['groupTemplates'] = group_templates
 
-    # --- 5g. settingsVariants ---
+
     def get_block_vm(node):
         if not node:
             return None
@@ -3017,7 +3017,7 @@ def run(root):
         settings_node = sv.select_single_node("dcsset:settings")
         settings = {}
 
-        # userFields
+
         uf_node = settings_node.select_single_node("dcsset:userFields") if settings_node else None
         if uf_node:
             uf_list = []
@@ -3089,11 +3089,11 @@ def run(root):
             if len(uf_list) > 0:
                 settings['userFields'] = uf_list
 
-        # selection (top-level)
+
         sel_top = settings_node.select_single_node("dcsset:selection") if settings_node else None
         sel_items = build_selection(sel_top, "variant[%d]/selection" % vi)
-        # selection и structure варианта — всегда явные: без ключа compile достроит вариант сам (поля наборов,
-        # детальные записи), и пустой в XML вариант после круга начнёт выводить данные. [] = «нет».
+
+
         settings['selection'] = sel_items if len(sel_items) > 0 else []
         svm = get_block_vm(sel_top)
         if svm is not None:
@@ -3102,7 +3102,7 @@ def run(root):
         if susid:
             settings['selectionUserSettingID'] = 'auto'
 
-        # filter
+
         f_top = settings_node.select_single_node("dcsset:filter") if settings_node else None
         if f_top and len(f_top.select_nodes("dcsset:item")) > 0:
             fa = []
@@ -3116,7 +3116,7 @@ def run(root):
         if fusid:
             settings['filterUserSettingID'] = 'auto'
 
-        # order
+
         ord_top = settings_node.select_single_node("dcsset:order") if settings_node else None
         ord_items = build_order(ord_top, "variant[%d]/order" % vi)
         if len(ord_items) > 0:
@@ -3128,7 +3128,7 @@ def run(root):
         if ousid:
             settings['orderUserSettingID'] = 'auto'
 
-        # conditionalAppearance
+
         ca_top = settings_node.select_single_node("dcsset:conditionalAppearance") if settings_node else None
         if ca_top:
             ca = build_conditional_appearance(ca_top, "variant[%d]/ca" % vi)
@@ -3141,19 +3141,19 @@ def run(root):
         if causid:
             settings['conditionalAppearanceUserSettingID'] = 'auto'
 
-        # outputParameters
+
         op_top = settings_node.select_single_node("dcsset:outputParameters") if settings_node else None
         op = build_output_parameters(op_top)
         if op and len(op) > 0:
             settings['outputParameters'] = op
 
-        # dataParameters
+
         dp_top = settings_node.select_single_node("dcsset:dataParameters") if settings_node else None
         dp = build_data_parameters(dp_top, params_raw)
         if dp is not None:
             settings['dataParameters'] = dp
 
-        # structure
+
         struct_items = build_structure(settings_node, "variant[%d]/structure" % vi) if settings_node else []
         if len(struct_items) > 0:
             short = try_structure_shorthand(struct_items)
@@ -3168,7 +3168,7 @@ def run(root):
         if sivm_node:
             settings['itemsViewMode'] = sivm_node.inner_text
 
-        # additionalProperties
+
         ap_node = settings_node.select_single_node("dcsset:additionalProperties") if settings_node else None
         if ap_node:
             ap_dict = {}
@@ -3189,7 +3189,7 @@ def run(root):
     if len(settings_variants) > 0:
         out['settingsVariants'] = settings_variants
 
-    # --- 7. Serialize ---
+
     json_text = convert_to_compact_json(out)
 
     if OutputPath:

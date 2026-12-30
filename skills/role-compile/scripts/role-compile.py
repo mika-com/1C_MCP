@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# role-compile v1.45 — Compile 1C role from JSON
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 import argparse
 import json
 import os
@@ -11,8 +11,8 @@ import xml.etree.ElementTree as ET
 
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -76,9 +76,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -101,7 +101,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -119,7 +119,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -133,12 +133,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -204,7 +204,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -311,8 +311,8 @@ def assert_edit_allowed(target_path, require):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -342,15 +342,15 @@ def format_rank(ver):
 
 
 def detect_eol(text):
-    # Перевод строки ВСТАВКИ берём из самого файла: канон CRLF относится к файлам,
-    # которые мы создаём, а правка существующего сохраняет его стиль (#44/#46/#47).
-    # Семантика та же, что у _detect_xml_style в остальных портах: есть CRLF → CRLF.
-    # Мажоритарное правило здесь было расхождением — на смешанном входе оно давало
-    # другой ответ, чем канон, при том же назначении.
+
+
+
+
+
     return '\r\n' if '\r\n' in text else '\n'
 
 def esc_xml(s):
-    # Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 
@@ -377,14 +377,14 @@ def new_uuid():
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
 
 
-# --- Russian synonyms -> canonical English names ---
+
 
 TYPE_ALIASES = {
     "Справочник": "Catalog",
@@ -418,8 +418,8 @@ TYPE_ALIASES = {
     "ОбщийРеквизит": "CommonAttribute",
     "Конфигурация": "Configuration",
     "ВнешнийИсточникДанных": "ExternalDataSource",
-    # Типы без прав в ролях: алиасы нужны не ради генерации, а ради отказа по делу —
-    # иначе на русскую запись навык ответит «неизвестный тип 'ОбщийМодуль'».
+
+
     "Перечисление": "Enum",
     "ОбщийМодуль": "CommonModule",
     "ОпределяемыйТип": "DefinedType",
@@ -435,7 +435,7 @@ TYPE_ALIASES = {
     "ПакетXDTO": "XDTOPackage",
     "WSСсылка": "WSReference",
     "Нумератор": "DocumentNumerator",
-    # Nested
+
     "Реквизит": "Attribute",
     "СтандартныйРеквизит": "StandardAttribute",
     "ТабличнаяЧасть": "TabularSection",
@@ -484,7 +484,7 @@ RIGHT_ALIASES = {
     "МобильныйКлиент": "MobileClient",
 }
 
-# --- Known rights per object type ---
+
 
 KNOWN_RIGHTS = {
     "Configuration": [
@@ -611,9 +611,9 @@ KNOWN_RIGHTS = {
     ],
 }
 
-# Виды вложенности (предпоследний сегмент пути) → допустимые права. Списки сняты с корпуса
-# типовых конфигураций и с выгрузки роли, где права проставлены по всему дереву редактора:
-# догадкам тут не место — закрытый список превращает промах в ложный отказ.
+
+
+
 NESTED_KIND_RIGHTS = {
     "Attribute": ["View", "Edit"],
     "StandardAttribute": ["View", "Edit"],
@@ -640,8 +640,8 @@ NESTED_KIND_RIGHTS = {
     ],
 }
 
-# Виды, существующие только у одного типа-родителя: без этой привязки
-# `Catalog.Товары.Field.Цена` прошёл бы как валидный вложенный объект.
+
+
 KIND_OWNERS = {
     'Table': 'ExternalDataSource',
     'Cube': 'ExternalDataSource',
@@ -654,19 +654,19 @@ KIND_OWNERS = {
     'IntegrationServiceChannel': 'IntegrationService',
 }
 
-# Право на сервис живёт на ЛИСТЕ — методе шаблона URL, операции, канале, — а не на самом
-# сервисе: корневого узла нет ни в одной типовой роли (907 записей корпуса — ноль), в
-# Конфигураторе галки на корне нет вовсе. Короткая запись `HTTPService.X: Use` выражает
-# намерение «открой сервис целиком» и раскрывается в листья по метаданным сервиса.
+
+
+
+
 SERVICE_LEAVES = {
     'WebService': {'dir': 'WebServices', 'kinds': ['Operation']},
     'HTTPService': {'dir': 'HTTPServices', 'kinds': ['URLTemplate', 'Method']},
     'IntegrationService': {'dir': 'IntegrationServices', 'kinds': ['IntegrationServiceChannel']},
 }
 
-# Один и тот же вид под разными родителями имеет разный набор: измерение регистра —
-# View + Edit, измерение куба внешнего источника — только View. Объединять нельзя,
-# объединение молча разрешило бы Edit там, где платформа его не даёт.
+
+
+
 NESTED_KIND_RIGHTS_BY_TYPE = {
     "ExternalDataSource": {
         "Dimension": ["View"],
@@ -674,15 +674,15 @@ NESTED_KIND_RIGHTS_BY_TYPE = {
     },
 }
 
-# Типы без прав в ролях (в дереве редактора ролей их нет). Список НЕ управляет поведением —
-# отказ даёт отсутствие типа в KNOWN_RIGHTS; здесь только выбор формулировки.
+
+
 NO_RIGHTS_TYPES = [
     "Enum", "CommonModule", "DefinedType", "CommonPicture", "CommonTemplate", "Language",
     "FunctionalOption", "FunctionalOptionsParameter", "EventSubscription", "ScheduledJob",
     "StyleItem", "Style", "SettingsStorage", "XDTOPackage", "WSReference", "DocumentNumerator",
 ]
 
-# --- Presets ---
+
 
 PRESETS = {
     "view": {
@@ -771,11 +771,11 @@ def get_nested_rights(object_type, kind):
     return NESTED_KIND_RIGHTS.get(kind)
 
 
-# --- Зависимости прав (замерено на платформе) ---
-# Платформа при загрузке сама доводит набор до замыкания: выдал Edit — получил ещё
-# Read, Update и View. Пишем замыкание сразу, иначе файл и база расходятся.
-# Таблица общая для типов; исключения — там, где у типа своя механика (обработка и отчёт
-# держатся на Use, план счетов не тянет Read под историю данных).
+
+
+
+
+
 RIGHT_DEPS = {
     "Delete": ["Read"],
     "Edit": ["Read", "Update", "View"],
@@ -834,15 +834,15 @@ RIGHT_DEPS_BY_TYPE = {
 
 CONFIGURATION_LEGACY_DEPS = ["AnalyticsSystemClient", "MainWindowModeEmbeddedWorkplace", "MainWindowModeFullscreenWorkplace", "MainWindowModeKiosk", "MainWindowModeNormal", "MainWindowModeWorkplace"]
 
-# Права конфигурации: до формата 2.19 платформа взводила весь блок режимов окна вместе с
-# любым правом, с 2.19 (8.3.26) перестала. Сами права допустимы и там, и там.
+
+
 CONFIGURATION_LEGACY_RANK = 218
 
 
-# Платформа хранит только то, что ОТЛИЧАЕТСЯ от значения по умолчанию для роли: при
-# setForNewObjects=false на верхнем уровне живут разрешения, при true — запреты; у реквизитных
-# вложенных объектов ту же роль играет setForAttributesByDefault. Совпавшее с умолчанием
-# платформа выбрасывает при первой же загрузке, поэтому не пишем его и сами.
+
+
+
+
 ATTRIBUTE_KINDS = [
     "Attribute", "StandardAttribute", "TabularSection", "StandardTabularSection",
     "Dimension", "Resource", "AccountingFlag", "ExtDimensionAccountingFlag", "AddressingAttribute",
@@ -853,13 +853,13 @@ def get_default_right_value(object_name, set_for_new_objects, set_for_attributes
     parts = object_name.split('.')
     if len(parts) < 3:
         return set_for_new_objects
-    # Внешние источники данных под это правило не проверялись — трогаем только то, что замерено.
+
     if parts[0] == 'ExternalDataSource':
         return "false"
     kind = parts[-2]
     if kind in ATTRIBUTE_KINDS:
         return set_for_attributes_by_default
-    # Команды, подсистемы, операции сервисов флагами роли не управляются — там живут разрешения.
+
     return "false"
 
 
@@ -877,7 +877,7 @@ def close_rights_dependencies(object_name, rights, format_rank):
         have.setdefault(r['Name'], r)
     by_type = RIGHT_DEPS_BY_TYPE.get(object_type, {})
     added = []
-    # Вперёд — только от РАЗРЕШЁННЫХ прав: платформа замыкает выданное, а не запрещённое.
+
     queue = [n for n in have if have[n]['Value'] == 'true']
     while queue:
         name = queue.pop(0)
@@ -888,7 +888,7 @@ def close_rights_dependencies(object_name, rights, format_rank):
             if dep not in allowed:
                 continue
             if dep in have:
-                # Разрешение перебивает запрет — так поступает и платформа при загрузке.
+
                 if have[dep]['Value'] != 'true':
                     have[dep]['Value'] = 'true'
                     added.append(dep)
@@ -897,7 +897,7 @@ def close_rights_dependencies(object_name, rights, format_rank):
             have[dep] = {'Name': dep, 'Value': 'true', 'Condition': None}
             added.append(dep)
             queue.append(dep)
-    # Назад — от ЗАПРЕТОВ: право, которому запрещённое нужно, платформа запрещает следом.
+
     deny_queue = [n for n in have if have[n]['Value'] != 'true']
     while deny_queue:
         name = deny_queue.pop(0)
@@ -919,10 +919,10 @@ def close_rights_dependencies(object_name, rights, format_rank):
     return list(have.values()), added
 
 
-# --- Канонический порядок прав и узлов (замерено на платформе) ---
-# Платформа нормализует порядок <right> внутри <object> и порядок самих <object>:
-# права идут в фиксированном для типа порядке, узлы — по uuid объекта метаданных.
-# Пишем сразу так же, иначе первая же выгрузка из Конфигуратора даст диф на ровном месте.
+
+
+
+
 RIGHT_ORDER = {
     "AccountingRegister": ["Read", "Update", "View", "Edit", "TotalsControl"],
     "AccumulationRegister": ["Read", "Update", "View", "Edit", "TotalsControl"],
@@ -1049,7 +1049,7 @@ NESTED_RIGHT_ORDER = {
     "TabularSection": ["View", "Edit"],
 }
 
-# Каталоги объектов метаданных — нужны, чтобы прочитать uuid и расставить <object>.
+
 TYPE_DIRS = {
     "Catalog": "Catalogs", "Document": "Documents", "DocumentJournal": "DocumentJournals",
     "Sequence": "Sequences", "Constant": "Constants", "Report": "Reports",
@@ -1086,8 +1086,8 @@ def sort_rights_canonical(object_name, rights):
     return sorted_rights
 
 
-# У стандартных реквизитов и стандартных табличных частей uuid в выгрузке нет: они системные.
-# Отсутствие uuid для них — норма, а не потерянный объект.
+
+
 def is_standard_kind(object_name):
     parts = object_name.split('.')
     if len(parts) < 3:
@@ -1095,11 +1095,11 @@ def is_standard_kind(object_name):
     return parts[-2].startswith("Standard")
 
 
-# uuid объекта прав: у верхнего уровня — из файла объекта, у вложенного — спуском по дереву.
-# Искать регуляркой по всему файлу нельзя: реквизит шапки и реквизит табличной части часто
-# называются одинаково, и поиск нашёл бы первый попавшийся. Дочерние подсистемы лежат
-# отдельными файлами, поэтому для них спуск идёт по каталогам.
-# У стандартных реквизитов uuid в выгрузке нет вовсе — для них возвращаем None молча.
+
+
+
+
+
 def get_rights_object_uuid(object_name, config_root):
     parts = object_name.split('.')
     if parts[0] == 'Configuration':
@@ -1112,7 +1112,7 @@ def get_rights_object_uuid(object_name, config_root):
     directory = TYPE_DIRS.get(parts[0])
     if not directory or len(parts) < 2:
         return None
-    # Подсистемы вложены каталогами: Subsystems/Родитель/Subsystems/Ребёнок.xml
+
     owner_path = os.path.join(config_root, directory, parts[1] + '.xml')
     i = 2
     while len(parts) > i + 1 and parts[i] == 'Subsystem':
@@ -1128,7 +1128,7 @@ def get_rights_object_uuid(object_name, config_root):
     node = tree.getroot()[0] if len(tree.getroot()) else None
     if node is None:
         return None
-    # Оставшиеся пары «вид, имя» ищем строго внутри текущего узла.
+
     while i + 1 < len(parts):
         kind, name = parts[i], parts[i + 1]
         child = None
@@ -1161,8 +1161,8 @@ def sort_objects_by_uuid(objects, config_root):
     return [o for _, o in known] + unknown
 
 
-# Отказ копится, а не печатается сразу: роль пишется целиком, поэтому единственный
-# безопасный момент отказа — до первой записи, и показать надо все причины сразу.
+
+
 VALIDATION_ERRORS = []
 
 
@@ -1215,8 +1215,8 @@ def resolve_preset(object_type, preset_name):
 def validate_right_name(object_name, right_name):
     object_type = get_object_type(object_name)
 
-    # Тип уже проверен validate_object_name — здесь только права, иначе про один
-    # запрещённый тип напечатается столько строк, сколько у него перечислено прав.
+
+
     if object_type not in KNOWN_RIGHTS:
         return False
 
@@ -1240,9 +1240,9 @@ def validate_right_name(object_name, right_name):
     return True
 
 
-# "@путь" в значении условия — текст берётся из файла: условия RLS типовых занимают десятки
-# строк с кавычками, и внутри JSON-строки это источник ошибок экранирования. Относительный
-# путь ищется рядом с JSON-описанием роли, затем в текущем каталоге.
+
+
+
 def resolve_text_from_file(val, base_dir):
     if not val.startswith("@"):
         return val
@@ -1267,8 +1267,8 @@ TEXT_BASE_DIR = os.getcwd()
 
 MD_NS = 'http://v8.1c.ru/8.3/MDClasses'
 
-# Метаданные сервиса читаются один раз на имя: раскрытие и проверка заимствования
-# спрашивают один и тот же файл.
+
+
 SERVICE_META_CACHE = {}
 
 
@@ -1287,13 +1287,13 @@ def get_service_meta(object_type, service_name, config_root):
             node = root.find(f"{{{MD_NS}}}{object_type}")
             if node is not None:
                 result['found'] = True
-                # ObjectBelonging=Adopted — сервис заимствован в расширение.
+
                 ob = node.find(f"{{{MD_NS}}}Properties/{{{MD_NS}}}ObjectBelonging")
                 if ob is not None and (ob.text or '') == 'Adopted':
                     result['adopted'] = True
 
-                # Спуск по видам: у HTTP-сервиса лист лежит на два уровня ниже
-                # (URLTemplate → Method), у остальных — на один.
+
+
                 level = [(node, f"{object_type}.{service_name}")]
                 for kind in spec['kinds']:
                     nxt = []
@@ -1306,8 +1306,8 @@ def get_service_meta(object_type, service_name, config_root):
                     level = nxt
                 result['leaves'] = [n for _, n in level]
         except Exception:
-            # Битый XML — не наша забота: раскрывать нечего, дальше отработает отказ
-            # «метаданные не найдены» с тем же путём в подсказке.
+
+
             pass
 
     SERVICE_META_CACHE[key] = result
@@ -1323,9 +1323,9 @@ def get_service_leaf_hint(object_type, service_name):
     return f"{object_type}.{service_name}.IntegrationServiceChannel.<Канал>: Use"
 
 
-# Роль расширения, включённая в <DefaultRoles>, прав на заимствованные объекты давать не
-# может — платформа отвечает «Назначение прав доступа на заимствованные объекты основными
-# ролями в расширениях недопустимо». Считаем один раз: имя роли за прогон не меняется.
+
+
+
 IS_DEFAULT_ROLE = None
 
 
@@ -1339,11 +1339,11 @@ def test_default_role(config_root, name):
     if os.path.isfile(cfg_path):
         with open(cfg_path, 'r', encoding='utf-8-sig') as f:
             text = f.read()
-        # Только расширение: у обычной конфигурации DefaultRoles значит другое и запрета нет.
+
         if '<ConfigurationExtensionPurpose>' in text:
             m = re.search(r'<DefaultRoles>(.*?)</DefaultRoles>', text, re.S)
-            # Сравнение регистрозависимое — паритет с -cmatch в PS1, где регистронезависимый
-            # -match принял бы «расш1_роль1» за основную роль «Расш1_Роль1».
+
+
             if m and re.search(re.escape(f"Role.{name}") + r'\s*<', m.group(1)):
                 IS_DEFAULT_ROLE = True
     return IS_DEFAULT_ROLE
@@ -1370,7 +1370,7 @@ def expand_service_entry(parsed, config_root, name):
             "основными ролями расширения платформа запрещает. Заведите отдельную роль и не включайте её в основные.")
         return []
 
-    # Полный путь пользователь задал сам — раскрывать нечего.
+
     if len(parts) > 2:
         return [parsed]
 
@@ -1393,7 +1393,7 @@ def expand_service_entry(parsed, config_root, name):
 
 
 def parse_object_entry(entry):
-    # --- String shorthand ---
+
     if isinstance(entry, str):
         colon_idx = entry.find(':')
         if colon_idx < 0:
@@ -1401,8 +1401,8 @@ def parse_object_entry(entry):
             return None
         obj_name = translate_object_name(entry[:colon_idx].strip())
         rights_str = entry[colon_idx + 1:].strip()
-        # Объект с непроходным именем дальше не разбираем: пресет для несуществующего типа
-        # добавил бы к отказу ещё и бессмысленное предупреждение.
+
+
         if not validate_object_name(obj_name):
             return None
         object_type = get_object_type(obj_name)
@@ -1419,7 +1419,7 @@ def parse_object_entry(entry):
             rights.append({'Name': r, 'Value': 'true', 'Condition': None})
         return {'Name': obj_name, 'Rights': rights}
 
-    # --- Object form ---
+
     obj_name = translate_object_name(str(entry.get('name', '')))
     if not obj_name:
         print("WARNING: Object entry missing 'name' field", file=sys.stderr)
@@ -1429,11 +1429,11 @@ def parse_object_entry(entry):
         return None
 
     object_type = get_object_type(obj_name)
-    # Use a list of tuples to preserve insertion order
-    rights_map = {}  # name -> {Value, Condition}
-    rights_order = []  # preserve order
 
-    # 1) Start with preset
+    rights_map = {}
+    rights_order = []
+
+
     if entry.get('preset'):
         preset_rights = resolve_preset(object_type, str(entry['preset']))
         for r in preset_rights:
@@ -1441,7 +1441,7 @@ def parse_object_entry(entry):
                 rights_order.append(r)
             rights_map[r] = {'Value': 'true', 'Condition': None}
 
-    # 2) Apply explicit rights
+
     if entry.get('rights') is not None:
         if isinstance(entry['rights'], list):
             for r in entry['rights']:
@@ -1459,7 +1459,7 @@ def parse_object_entry(entry):
                     rights_order.append(r_name)
                 rights_map[r_name] = {'Value': bool_val, 'Condition': None}
 
-    # 3) Apply RLS conditions
+
     if entry.get('rls'):
         for p_name, p_value in entry['rls'].items():
             rls_right = translate_right_name(p_name)
@@ -1468,7 +1468,7 @@ def parse_object_entry(entry):
             else:
                 print(f"WARNING: {obj_name}: RLS for '{rls_right}' but this right is not in the rights list", file=sys.stderr)
 
-    # Convert to array
+
     rights = []
     for k in rights_order:
         rights.append({
@@ -1556,10 +1556,10 @@ def compare_metadata_names(a, b):
     return 0
 
 
-# Канонический порядок видов в <ChildObjects> — эталон в docs/1c-configuration-spec.md,
-# таблица «Порядок типов в ChildObjects». Нужен, чтобы новая группа вида вставала на своё
-# место: иначе платформа переставит её при первой же выгрузке и даст диф на ровном месте.
-# Реестр карт: tests/skills/check-type-maps.mjs.
+
+
+
+
 CHILD_OBJECT_TYPES = [
     'Language', 'Subsystem', 'StyleItem', 'Style',
     'CommonPicture', 'SessionParameter', 'Role', 'CommonTemplate',
@@ -1586,25 +1586,25 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     if not os.path.isfile(parent_xml_path):
         return 'no-config'
 
-    # Read raw content, preserving BOM/EOL byte-for-byte (newline='' => no translation)
+
     with open(parent_xml_path, 'r', encoding='utf-8-sig', newline='') as f:
         config_content = f.read()
 
     ns = 'http://v8.1c.ru/8.3/MDClasses'
-    # ET is used ONLY read-only here: to locate ChildObjects and detect a duplicate.
-    # We deliberately do NOT re-serialize Configuration.xml with ElementTree.write():
-    # it drops every xmlns declaration used only inside attribute VALUES (e.g.
-    # xsi:type="app:ApplicationUsePurpose" in UsePurposes) because ET never sees such
-    # prefixes in element/attribute names. The dropped declaration makes XDTO read the
-    # value as anyType and Designer refuses to load the file (issue #38). Registration is
-    # therefore done by raw-text insertion, preserving BOM, EOL and all namespaces
-    # byte-for-byte (same approach as subsystem-compile).
+
+
+
+
+
+
+
+
     tree = ET.parse(parent_xml_path)
     root = tree.getroot()
 
     child_objects = root.find(f'{{{ns}}}{parent_tag}/{{{ns}}}ChildObjects')
     if child_objects is None:
-        # Try direct path
+
         parent_elem = root.find(f'{{{ns}}}{parent_tag}')
         if parent_elem is not None:
             child_objects = parent_elem.find(f'{{{ns}}}ChildObjects')
@@ -1621,7 +1621,7 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
 
     block = re.search(r'<ChildObjects\s*>.*?</ChildObjects>', config_content, re.S)
     if block is None:
-        # Empty self-closing <ChildObjects/> => open it with the first entry.
+
         empty = re.search(r'<ChildObjects\s*/>', config_content)
         if empty is None:
             return 'no-childobj'
@@ -1630,8 +1630,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
         write_utf8_bom(parent_xml_path, new_content)
         return 'added'
 
-    # byName: перед первым объектом того же вида, чьё имя больше нового.
-    # Виды с осмысленным порядком в дереве пропускаем — см. is_order_sensitive_type.
+
+
     if (not is_order_sensitive_type(child_tag)
             and get_new_object_position(os.path.dirname(os.path.abspath(parent_xml_path))) == 'byName'):
         line_rx = re.compile(rf'(?m)^([ \t]*)<{child_tag}>([^<]*)</{child_tag}>')
@@ -1646,15 +1646,15 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     close_same = f'</{child_tag}>'
     last_same = config_content.rfind(close_same, block.start(), block.end())
     if last_same != -1:
-        # After the last element of the same type (keeps them grouped).
+
         insert_at = last_same + len(close_same)
         new_content = (config_content[:insert_at]
                        + f'{eol}\t\t\t{entry}'
                        + config_content[insert_at:])
     else:
-        # Группы своего вида ещё нет: ставим её в канонический порядок видов — перед первой
-        # группой вида старше по CHILD_OBJECT_TYPES. Дописать в конец блока нельзя: платформа
-        # переставит группу при первой же выгрузке и даст диф на ровном месте.
+
+
+
         anchor = None
         if child_tag in CHILD_OBJECT_TYPES:
             own_idx = CHILD_OBJECT_TYPES.index(child_tag)
@@ -1669,8 +1669,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
                            + f'{anchor.group(1)}{entry}{eol}'
                            + config_content[anchor.start():])
         else:
-            # Видов старше в файле нет — новая строка перед </ChildObjects>,
-            # отступ закрывающего тега переиспользуется.
+
+
             close_at = config_content.rfind('</ChildObjects>', block.start(), block.end())
             new_content = (config_content[:close_at]
                            + f'\t{entry}{eol}\t\t'
@@ -1687,7 +1687,7 @@ def main():
     parser.add_argument('-OutputDir', type=str, required=True)
     args = ci_parse_args(parser)
 
-    # --- 1. Load and validate JSON ---
+
     json_path = args.JsonPath
     if not os.path.exists(json_path):
         print(f"File not found: {json_path}", file=sys.stderr)
@@ -1703,7 +1703,7 @@ def main():
     synonym = str(defn['synonym']) if defn.get('synonym') else role_name
     comment = str(defn['comment']) if defn.get('comment') else ''
 
-    # Synonym: accept "rights" as alias for "objects"
+
     if not defn.get('objects') and defn.get('rights'):
         defn['objects'] = defn['rights']
 
@@ -1711,8 +1711,8 @@ def main():
     assert_edit_allowed(out_dir_resolved, "editable")
     format_version = detect_format_version(out_dir_resolved)
 
-    # --- 2. Parse all object entries ---
-    # Относительный путь @файла ищем сначала рядом с JSON-описанием роли.
+
+
     global TEXT_BASE_DIR
     TEXT_BASE_DIR = os.path.dirname(os.path.abspath(args.JsonPath))
 
@@ -1724,33 +1724,33 @@ def main():
             if not parsed:
                 continue
             for p in expand_service_entry(parsed, out_dir_resolved, role_name):
-                # Дубль возникает штатно: раскрытый лист совпал с явно заданным. Права на
-                # листе одни и те же (Use), так что вторая запись — шум, а не конфликт.
+
+
                 if p['Name'] in seen_object_names:
                     print(f"WARNING: {p['Name']}: объект указан дважды, вторая запись пропущена", file=sys.stderr)
                     continue
                 seen_object_names.add(p['Name'])
                 parsed_objects.append(p)
 
-    # Отказ ДО записи: роль пишется тремя файлами (метаданные, права, регистрация в
-    # Configuration.xml), и частично записанная роль хуже отсутствующей. Печатаем все
-    # причины разом — иначе пользователь чинит их по одной.
+
+
+
     if VALIDATION_ERRORS:
         print(f"[role-compile] Роль не создана: {len(VALIDATION_ERRORS)} ошибок в описании прав.", file=sys.stderr)
         for e in VALIDATION_ERRORS:
             print(f"  ERROR: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # --- 3. Generate UUID ---
+
     uid = new_uuid()
 
-    # --- 4. Emit metadata XML (Roles/Name.xml) ---
+
     lines = []
     lines.append('<?xml version="1.0" encoding="UTF-8"?>')
-    # Объявления пространств имён — одной переменной и одной строкой, как пишет платформа.
+
     xmlns_decl = ('xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"')
-    # 2.21 (8.5) добавила в шапку пространство палитры. Вставляем НА МЕСТО (после lf, перед
-    # style): платформа держит объявления по алфавиту. В Rights.xml палитра НЕ идёт.
+
+
     if format_rank(format_version) >= 221:
         xmlns_decl = xmlns_decl.replace(
             ' xmlns:style=',
@@ -1775,14 +1775,14 @@ def main():
 
     metadata_xml = '\r\n'.join(lines)
 
-    # --- 5. Emit Rights XML (Roles/Name/Ext/Rights.xml) ---
+
     lines = []
     lines.append('<?xml version="1.0" encoding="UTF-8"?>')
     lines.append('<Rights xmlns="http://v8.1c.ru/8.2/roles" xmlns:xs="http://www.w3.org/2001/XMLSchema"'
                  ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Rights"'
                  f' version="{format_version}">')
 
-    # Global flags
+
     sfno = str(defn['setForNewObjects']).lower() if defn.get('setForNewObjects') is not None else 'false'
     sfab = str(defn['setForAttributesByDefault']).lower() if defn.get('setForAttributesByDefault') is not None else 'true'
     irco = str(defn['independentRightsOfChildObjects']).lower() if defn.get('independentRightsOfChildObjects') is not None else 'false'
@@ -1791,28 +1791,28 @@ def main():
     lines.append(f'\t<setForAttributesByDefault>{sfab}</setForAttributesByDefault>')
     lines.append(f'\t<independentRightsOfChildObjects>{irco}</independentRightsOfChildObjects>')
 
-    # Замыкание зависимостей: платформа при загрузке всё равно доведёт набор до полного,
-    # и файл разошёлся бы с базой. Дописанное показываем — права выдаются не молча.
+
+
     closure_notes = []
     for o in parsed_objects:
         o['Rights'], added = close_rights_dependencies(o['Name'], o['Rights'], format_rank(format_version))
         if added:
             closure_notes.append(f"     {o['Name']}: по зависимости добавлено — {', '.join(added)}")
 
-    # Порядок как у платформы: узлы по uuid объекта, права — по канону типа. Иначе первая же
-    # выгрузка из Конфигуратора переставит их и даст диф, которого никто не делал.
+
+
     parsed_objects = sort_objects_by_uuid(parsed_objects, out_dir_resolved)
     for o in parsed_objects:
         o['Rights'] = sort_rights_canonical(o['Name'], o['Rights'])
 
-    # Записи, равные умолчанию роли, платформа не хранит — отбрасываем их сами и говорим об этом.
+
     dropped_by_default = []
     for obj in parsed_objects:
         default_value = get_default_right_value(obj['Name'], sfno, sfab)
         kept = []
         for right in obj['Rights']:
-            # Право с ограничением отличается от умолчания самим ограничением — его платформа хранит,
-            # и выбросить его значило бы молча потерять написанное условие.
+
+
             if right['Value'] == default_value and not right['Condition']:
                 dropped_by_default.append(f"{obj['Name']}.{right['Name']}")
                 continue
@@ -1820,7 +1820,7 @@ def main():
         obj['Rights'] = kept
     parsed_objects = [o for o in parsed_objects if o['Rights']]
 
-    # Object blocks
+
     total_rights = 0
     for obj in parsed_objects:
         lines.append('\t<object>')
@@ -1837,7 +1837,7 @@ def main():
             total_rights += 1
         lines.append('\t</object>')
 
-    # RLS restriction templates
+
     template_count = 0
     if defn.get('templates'):
         for tpl in defn['templates']:
@@ -1851,13 +1851,13 @@ def main():
 
     rights_xml = '\r\n'.join(lines)
 
-    # --- 6. Write output files ---
+
     out_dir = args.OutputDir
     if not os.path.isabs(out_dir):
         out_dir = os.path.join(os.getcwd(), out_dir)
 
-    # Determine Roles dir and config root
-    # Back-compat: if OutputDir leaf is "Roles", use as-is; otherwise treat as config root
+
+
     leaf = os.path.basename(out_dir.rstrip(os.sep).rstrip('/'))
     if leaf == 'Roles':
         roles_dir = out_dir
@@ -1866,11 +1866,11 @@ def main():
         roles_dir = os.path.join(out_dir, 'Roles')
         config_dir = out_dir
 
-    # Metadata: Roles/RoleName.xml
+
     metadata_path = os.path.join(roles_dir, f'{role_name}.xml')
     os.makedirs(roles_dir, exist_ok=True)
 
-    # Rights: Roles/RoleName/Ext/Rights.xml
+
     role_sub_dir = os.path.join(roles_dir, role_name)
     ext_dir = os.path.join(role_sub_dir, 'Ext')
     rights_path = os.path.join(ext_dir, 'Rights.xml')
@@ -1879,11 +1879,11 @@ def main():
     write_utf8_bom(metadata_path, metadata_xml)
     write_utf8_bom(rights_path, rights_xml)
 
-    # --- 7. Register in Configuration.xml ---
+
     config_xml_path = os.path.join(config_dir, 'Configuration.xml')
     reg_result = register_in_childobjects(config_xml_path, 'Configuration', 'Role', role_name)
 
-    # --- 8. Summary ---
+
     print(f"[OK] Role '{role_name}' compiled")
     print(f"     UUID: {uid}")
     print(f"     Metadata: {metadata_path}")

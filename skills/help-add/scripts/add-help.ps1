@@ -1,6 +1,4 @@
-﻿# help-add v1.24 — Add built-in help to 1C object (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-param(
+﻿param(
 	[Parameter(Mandatory)]
 	[string]$ObjectName,
 
@@ -8,7 +6,7 @@ param(
 
 	[string]$SrcDir = "src"
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -20,11 +18,11 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -81,7 +79,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -98,7 +96,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -130,8 +128,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -151,13 +149,13 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- Detect format version ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -167,8 +165,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -179,7 +177,7 @@ function Detect-FormatVersion([string]$dir) {
 	return "2.17"
 }
 
-# --- Проверки ---
+
 
 $objectDir = Join-Path $SrcDir $ObjectName
 $extDir = Join-Path $objectDir "Ext"
@@ -189,12 +187,12 @@ if (-not (Test-Path $extDir)) {
 	exit 1
 }
 
-# Справка — тело объекта, а тело и дескриптор платформа загружает только в одной версии формата.
-# Поэтому версию берём прежде всего из дескриптора <объект>.xml (объект может быть старше выгрузки после
-# мержа веток), и только без него — подъёмом от каталога объекта. Не от SrcDir: у внешней обработки
-# корень <Имя>.xml лежит В SrcDir, подъём его не видел, и справка обработки 2.20 писалась 2.17.
+
+
+
+
 $formatVersion = $null
-# Resolve-Path сохраняет завершающий разделитель («Обр/» → «…\Обр\»): без обрезки искался бы «…\Обр\.xml».
+
 $objectFull = (Resolve-Path $objectDir).Path.TrimEnd('\', '/')
 $ownerXml = "$objectFull.xml"
 if (Test-Path $ownerXml) {
@@ -204,15 +202,15 @@ if (Test-Path $ownerXml) {
 }
 if (-not $formatVersion) { $formatVersion = Detect-FormatVersion $objectFull }
 
-# Код языка идёт и в текст XML, и в имя файла страницы, поэтому проверяем его до записи:
-# пустое значение дало бы файл «.html» и пустой <Page></Page>, разделитель пути — запись мимо
-# каталога страниц, а зарезервированное имя устройства (nul, con, prn, aux, com1…, lpt1…) на
-# Windows уводит запись в само устройство. Все отказы платформы были бы тихими.
-#
-# Якоря `\A…\z`, а не `^…$`: последние в обоих языках допускают перевод строки в конце.
-#
-# Копия этой функции есть в template-add (навыки автономны, формат «дескриптор + страница»
-# у них общий). Держать копии одинаковыми — сознательно; за дрейфом следит check-inline-drift.
+
+
+
+
+
+
+
+
+
 function Test-LangCode([string]$code) {
 	if ($code -notmatch '\A[A-Za-z0-9_-]+\z') { return $false }
 	if ($code -match '\A(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])\z') { return $false }
@@ -232,11 +230,11 @@ if (Test-Path $helpXmlPath) {
 
 Assert-EditAllowed $objectDir 'editable'
 
-# --- Кодировка ---
+
 
 $encBom = New-Object System.Text.UTF8Encoding($true)
 
-# --- 1. Help.xml ---
+
 
 $helpXml = @"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -245,12 +243,12 @@ $helpXml = @"
 </Help>
 "@
 
-# XML в каноне выгрузки Конфигуратора: CRLF в разделителях, без перевода в конце.
-#
-# Копия этой функции есть в каждом навыке-эмиттере (навыки автономны). Держать
-# копии одинаковыми — сознательно: разошедшиеся копии сводят на нет весь смысл.
-#
-# HTML-страница сюда НЕ идёт — платформа хранит её с LF.
+
+
+
+
+
+
 function Write-XmlFile([string]$path, [string]$text, $encoding) {
 	$t = ($text -replace "`r`n", "`n") -replace "`n", "`r`n"
 	[System.IO.File]::WriteAllText($path, $t.TrimEnd("`r", "`n"), $encoding)
@@ -258,7 +256,7 @@ function Write-XmlFile([string]$path, [string]$text, $encoding) {
 
 Write-XmlFile $helpXmlPath $helpXml $encBom
 
-# --- 2. Help/<lang>.html ---
+
 
 $helpDir = Join-Path $extDir "Help"
 New-Item -ItemType Directory -Path $helpDir -Force | Out-Null
@@ -279,16 +277,16 @@ $helpHtml = @"
 </html>
 "@
 
-# Файл страницы НЕ перезаписываем: отказ выше смотрит только на Help.xml, а страница может
-# пережить его (удалённый дескриптор, частичная выгрузка, справка, сделанная руками) — и тогда
-# безусловная запись молча стирала бы текст справки с кодом 0.
+
+
+
 if (Test-Path $helpHtmlPath) {
 	Write-Host "[WARN] Страница $Lang.html уже лежала на диске — содержимое сохранено, создан только дескриптор."
 } else {
 	[System.IO.File]::WriteAllText($helpHtmlPath, $helpHtml, $encBom)
 }
 
-# --- 3. Проверка IncludeHelpInContents в метаданных форм ---
+
 
 $formsDir = Join-Path $objectDir "Forms"
 if (Test-Path $formsDir) {
@@ -303,14 +301,14 @@ if (Test-Path $formsDir) {
 
 		$includeHelp = $xmlDoc.SelectSingleNode("//md:IncludeHelpInContents", $nsMgr)
 		if (-not $includeHelp) {
-			# Добавить после <FormType>
+
 			$formType = $xmlDoc.SelectSingleNode("//md:FormType", $nsMgr)
 			if ($formType) {
 				$newElem = $xmlDoc.CreateElement("IncludeHelpInContents", "http://v8.1c.ru/8.3/MDClasses")
 				$newElem.InnerText = "false"
 				$parent = $formType.ParentNode
 				$nextSibling = $formType.NextSibling
-				# Вставить перенос + табуляцию + элемент
+
 				$ws = $xmlDoc.CreateWhitespace("`n`t`t`t")
 				if ($nextSibling) {
 					$parent.InsertBefore($ws, $nextSibling) | Out-Null
@@ -324,7 +322,7 @@ if (Test-Path $formsDir) {
 				$settings.Encoding = $encBom
 				$settings.Indent = $false
 				$settings.NewLineHandling = [System.Xml.NewLineHandling]::None
-				# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 				$memStream = New-Object System.IO.MemoryStream
 				$writer = [System.Xml.XmlWriter]::Create($memStream, $settings)
 				$xmlDoc.Save($writer)
@@ -334,12 +332,12 @@ if (Test-Path $formsDir) {
 				$memStream.Close()
 				if ($xmlText.Length -gt 0 -and $xmlText[0] -eq [char]0xFEFF) { $xmlText = $xmlText.Substring(1) }
 				$xmlText = $xmlText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-				# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-				# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-				# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 				$xmlText = [regex]::Replace($xmlText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-				# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-				# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 				$targetEol = if ((Test-Path -LiteralPath $formMeta.FullName) -and ([System.IO.File]::ReadAllText($formMeta.FullName) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 				$xmlText = ($xmlText -replace "`r`n", "`n") -replace "`n", $targetEol
 				[System.IO.File]::WriteAllText($formMeta.FullName, $xmlText, $encBom)

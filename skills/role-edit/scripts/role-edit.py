@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# role-edit v1.7 — Edit existing 1C role rights in place
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 import argparse
 import json
 import os
@@ -10,7 +10,7 @@ import sys
 
 from lxml import etree
 
-# регистр не различают, в argparse совпадение точное.
+
 
 def parse_json_input(text, source, expected=None, inline=False):
     """Разбор пользовательского JSON: одна строка в stderr вместо traceback (issue #80).
@@ -74,9 +74,9 @@ def read_json_file(path):
 
 
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -99,7 +99,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -117,7 +117,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -131,12 +131,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -202,7 +202,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -310,8 +310,8 @@ def assert_edit_allowed(target_path, require):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -339,7 +339,7 @@ def format_rank(ver):
     m = re.match(r'^(\d+)\.(\d+)$', ver or '')
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
-# --- Russian synonyms -> canonical English names ---
+
 
 TYPE_ALIASES = {
     "Справочник": "Catalog",
@@ -373,8 +373,8 @@ TYPE_ALIASES = {
     "ОбщийРеквизит": "CommonAttribute",
     "Конфигурация": "Configuration",
     "ВнешнийИсточникДанных": "ExternalDataSource",
-    # Типы без прав в ролях: алиасы нужны не ради генерации, а ради отказа по делу —
-    # иначе на русскую запись навык ответит «неизвестный тип 'ОбщийМодуль'».
+
+
     "Перечисление": "Enum",
     "ОбщийМодуль": "CommonModule",
     "ОпределяемыйТип": "DefinedType",
@@ -390,7 +390,7 @@ TYPE_ALIASES = {
     "ПакетXDTO": "XDTOPackage",
     "WSСсылка": "WSReference",
     "Нумератор": "DocumentNumerator",
-    # Nested
+
     "Реквизит": "Attribute",
     "СтандартныйРеквизит": "StandardAttribute",
     "ТабличнаяЧасть": "TabularSection",
@@ -439,7 +439,7 @@ RIGHT_ALIASES = {
     "МобильныйКлиент": "MobileClient",
 }
 
-# --- Known rights per object type ---
+
 
 KNOWN_RIGHTS = {
     "Configuration": [
@@ -566,9 +566,9 @@ KNOWN_RIGHTS = {
     ],
 }
 
-# Виды вложенности (предпоследний сегмент пути) → допустимые права. Списки сняты с корпуса
-# типовых конфигураций и с выгрузки роли, где права проставлены по всему дереву редактора:
-# догадкам тут не место — закрытый список превращает промах в ложный отказ.
+
+
+
 NESTED_KIND_RIGHTS = {
     "Attribute": ["View", "Edit"],
     "StandardAttribute": ["View", "Edit"],
@@ -595,8 +595,8 @@ NESTED_KIND_RIGHTS = {
     ],
 }
 
-# Виды, существующие только у одного типа-родителя: без этой привязки
-# `Catalog.Товары.Field.Цена` прошёл бы как валидный вложенный объект.
+
+
 KIND_OWNERS = {
     'Table': 'ExternalDataSource',
     'Cube': 'ExternalDataSource',
@@ -609,19 +609,19 @@ KIND_OWNERS = {
     'IntegrationServiceChannel': 'IntegrationService',
 }
 
-# Право на сервис живёт на ЛИСТЕ — методе шаблона URL, операции, канале, — а не на самом
-# сервисе: корневого узла нет ни в одной типовой роли (907 записей корпуса — ноль), в
-# Конфигураторе галки на корне нет вовсе. Короткая запись `HTTPService.X: Use` выражает
-# намерение «открой сервис целиком» и раскрывается в листья по метаданным сервиса.
+
+
+
+
 SERVICE_LEAVES = {
     'WebService': {'dir': 'WebServices', 'kinds': ['Operation']},
     'HTTPService': {'dir': 'HTTPServices', 'kinds': ['URLTemplate', 'Method']},
     'IntegrationService': {'dir': 'IntegrationServices', 'kinds': ['IntegrationServiceChannel']},
 }
 
-# Один и тот же вид под разными родителями имеет разный набор: измерение регистра —
-# View + Edit, измерение куба внешнего источника — только View. Объединять нельзя,
-# объединение молча разрешило бы Edit там, где платформа его не даёт.
+
+
+
 NESTED_KIND_RIGHTS_BY_TYPE = {
     "ExternalDataSource": {
         "Dimension": ["View"],
@@ -629,15 +629,15 @@ NESTED_KIND_RIGHTS_BY_TYPE = {
     },
 }
 
-# Типы без прав в ролях (в дереве редактора ролей их нет). Список НЕ управляет поведением —
-# отказ даёт отсутствие типа в KNOWN_RIGHTS; здесь только выбор формулировки.
+
+
 NO_RIGHTS_TYPES = [
     "Enum", "CommonModule", "DefinedType", "CommonPicture", "CommonTemplate", "Language",
     "FunctionalOption", "FunctionalOptionsParameter", "EventSubscription", "ScheduledJob",
     "StyleItem", "Style", "SettingsStorage", "XDTOPackage", "WSReference", "DocumentNumerator",
 ]
 
-# --- Presets ---
+
 
 PRESETS = {
     "view": {
@@ -726,11 +726,11 @@ def get_nested_rights(object_type, kind):
     return NESTED_KIND_RIGHTS.get(kind)
 
 
-# --- Зависимости прав (замерено на платформе) ---
-# Платформа при загрузке сама доводит набор до замыкания: выдал Edit — получил ещё
-# Read, Update и View. Пишем замыкание сразу, иначе файл и база расходятся.
-# Таблица общая для типов; исключения — там, где у типа своя механика (обработка и отчёт
-# держатся на Use, план счетов не тянет Read под историю данных).
+
+
+
+
+
 RIGHT_DEPS = {
     "Delete": ["Read"],
     "Edit": ["Read", "Update", "View"],
@@ -789,15 +789,15 @@ RIGHT_DEPS_BY_TYPE = {
 
 CONFIGURATION_LEGACY_DEPS = ["AnalyticsSystemClient", "MainWindowModeEmbeddedWorkplace", "MainWindowModeFullscreenWorkplace", "MainWindowModeKiosk", "MainWindowModeNormal", "MainWindowModeWorkplace"]
 
-# Права конфигурации: до формата 2.19 платформа взводила весь блок режимов окна вместе с
-# любым правом, с 2.19 (8.3.26) перестала. Сами права допустимы и там, и там.
+
+
 CONFIGURATION_LEGACY_RANK = 218
 
 
-# Платформа хранит только то, что ОТЛИЧАЕТСЯ от значения по умолчанию для роли: при
-# setForNewObjects=false на верхнем уровне живут разрешения, при true — запреты; у реквизитных
-# вложенных объектов ту же роль играет setForAttributesByDefault. Совпавшее с умолчанием
-# платформа выбрасывает при первой же загрузке, поэтому не пишем его и сами.
+
+
+
+
 ATTRIBUTE_KINDS = [
     "Attribute", "StandardAttribute", "TabularSection", "StandardTabularSection",
     "Dimension", "Resource", "AccountingFlag", "ExtDimensionAccountingFlag", "AddressingAttribute",
@@ -808,13 +808,13 @@ def get_default_right_value(object_name, set_for_new_objects, set_for_attributes
     parts = object_name.split('.')
     if len(parts) < 3:
         return set_for_new_objects
-    # Внешние источники данных под это правило не проверялись — трогаем только то, что замерено.
+
     if parts[0] == 'ExternalDataSource':
         return "false"
     kind = parts[-2]
     if kind in ATTRIBUTE_KINDS:
         return set_for_attributes_by_default
-    # Команды, подсистемы, операции сервисов флагами роли не управляются — там живут разрешения.
+
     return "false"
 
 
@@ -832,7 +832,7 @@ def close_rights_dependencies(object_name, rights, format_rank):
         have.setdefault(r['Name'], r)
     by_type = RIGHT_DEPS_BY_TYPE.get(object_type, {})
     added = []
-    # Вперёд — только от РАЗРЕШЁННЫХ прав: платформа замыкает выданное, а не запрещённое.
+
     queue = [n for n in have if have[n]['Value'] == 'true']
     while queue:
         name = queue.pop(0)
@@ -843,7 +843,7 @@ def close_rights_dependencies(object_name, rights, format_rank):
             if dep not in allowed:
                 continue
             if dep in have:
-                # Разрешение перебивает запрет — так поступает и платформа при загрузке.
+
                 if have[dep]['Value'] != 'true':
                     have[dep]['Value'] = 'true'
                     added.append(dep)
@@ -852,7 +852,7 @@ def close_rights_dependencies(object_name, rights, format_rank):
             have[dep] = {'Name': dep, 'Value': 'true', 'Condition': None}
             added.append(dep)
             queue.append(dep)
-    # Назад — от ЗАПРЕТОВ: право, которому запрещённое нужно, платформа запрещает следом.
+
     deny_queue = [n for n in have if have[n]['Value'] != 'true']
     while deny_queue:
         name = deny_queue.pop(0)
@@ -874,10 +874,10 @@ def close_rights_dependencies(object_name, rights, format_rank):
     return list(have.values()), added
 
 
-# --- Канонический порядок прав и узлов (замерено на платформе) ---
-# Платформа нормализует порядок <right> внутри <object> и порядок самих <object>:
-# права идут в фиксированном для типа порядке, узлы — по uuid объекта метаданных.
-# Пишем сразу так же, иначе первая же выгрузка из Конфигуратора даст диф на ровном месте.
+
+
+
+
 RIGHT_ORDER = {
     "AccountingRegister": ["Read", "Update", "View", "Edit", "TotalsControl"],
     "AccumulationRegister": ["Read", "Update", "View", "Edit", "TotalsControl"],
@@ -1004,7 +1004,7 @@ NESTED_RIGHT_ORDER = {
     "TabularSection": ["View", "Edit"],
 }
 
-# Каталоги объектов метаданных — нужны, чтобы прочитать uuid и расставить <object>.
+
 TYPE_DIRS = {
     "Catalog": "Catalogs", "Document": "Documents", "DocumentJournal": "DocumentJournals",
     "Sequence": "Sequences", "Constant": "Constants", "Report": "Reports",
@@ -1041,8 +1041,8 @@ def sort_rights_canonical(object_name, rights):
     return sorted_rights
 
 
-# У стандартных реквизитов и стандартных табличных частей uuid в выгрузке нет: они системные.
-# Отсутствие uuid для них — норма, а не потерянный объект.
+
+
 def is_standard_kind(object_name):
     parts = object_name.split('.')
     if len(parts) < 3:
@@ -1050,11 +1050,11 @@ def is_standard_kind(object_name):
     return parts[-2].startswith("Standard")
 
 
-# uuid объекта прав: у верхнего уровня — из файла объекта, у вложенного — спуском по дереву.
-# Искать регуляркой по всему файлу нельзя: реквизит шапки и реквизит табличной части часто
-# называются одинаково, и поиск нашёл бы первый попавшийся. Дочерние подсистемы лежат
-# отдельными файлами, поэтому для них спуск идёт по каталогам.
-# У стандартных реквизитов uuid в выгрузке нет вовсе — для них возвращаем None молча.
+
+
+
+
+
 def get_rights_object_uuid(object_name, config_root):
     parts = object_name.split('.')
     if parts[0] == 'Configuration':
@@ -1067,7 +1067,7 @@ def get_rights_object_uuid(object_name, config_root):
     directory = TYPE_DIRS.get(parts[0])
     if not directory or len(parts) < 2:
         return None
-    # Подсистемы вложены каталогами: Subsystems/Родитель/Subsystems/Ребёнок.xml
+
     owner_path = os.path.join(config_root, directory, parts[1] + '.xml')
     i = 2
     while len(parts) > i + 1 and parts[i] == 'Subsystem':
@@ -1083,7 +1083,7 @@ def get_rights_object_uuid(object_name, config_root):
     node = tree.getroot()[0] if len(tree.getroot()) else None
     if node is None:
         return None
-    # Оставшиеся пары «вид, имя» ищем строго внутри текущего узла.
+
     while i + 1 < len(parts):
         kind, name = parts[i], parts[i + 1]
         child = None
@@ -1115,8 +1115,8 @@ def sort_objects_by_uuid(objects, config_root):
     return [o for _, o in known] + unknown
 
 
-# Отказ копится, а не печатается сразу: роль пишется целиком, поэтому единственный
-# безопасный момент отказа — до первой записи, и показать надо все причины сразу.
+
+
 VALIDATION_ERRORS = []
 
 
@@ -1169,8 +1169,8 @@ def resolve_preset(object_type, preset_name):
 def validate_right_name(object_name, right_name):
     object_type = get_object_type(object_name)
 
-    # Тип уже проверен validate_object_name — здесь только права, иначе про один
-    # запрещённый тип напечатается столько строк, сколько у него перечислено прав.
+
+
     if object_type not in KNOWN_RIGHTS:
         return False
 
@@ -1194,7 +1194,7 @@ def validate_right_name(object_name, right_name):
     return True
 
 
-# "@путь" в значении условия — текст берётся из файла: условия RLS типовых занимают десятки
+
 
 def resolve_text_from_file(val, base_dir):
     if not val.startswith("@"):
@@ -1219,8 +1219,8 @@ TEXT_BASE_DIR = os.getcwd()
 
 MD_NS = 'http://v8.1c.ru/8.3/MDClasses'
 
-# Метаданные сервиса читаются один раз на имя: раскрытие и проверка заимствования
-# спрашивают один и тот же файл.
+
+
 SERVICE_META_CACHE = {}
 
 
@@ -1239,13 +1239,13 @@ def get_service_meta(object_type, service_name, config_root):
             node = root.find(f"{{{MD_NS}}}{object_type}")
             if node is not None:
                 result['found'] = True
-                # ObjectBelonging=Adopted — сервис заимствован в расширение.
+
                 ob = node.find(f"{{{MD_NS}}}Properties/{{{MD_NS}}}ObjectBelonging")
                 if ob is not None and (ob.text or '') == 'Adopted':
                     result['adopted'] = True
 
-                # Спуск по видам: у HTTP-сервиса лист лежит на два уровня ниже
-                # (URLTemplate → Method), у остальных — на один.
+
+
                 level = [(node, f"{object_type}.{service_name}")]
                 for kind in spec['kinds']:
                     nxt = []
@@ -1258,8 +1258,8 @@ def get_service_meta(object_type, service_name, config_root):
                     level = nxt
                 result['leaves'] = [n for _, n in level]
         except Exception:
-            # Битый XML — не наша забота: раскрывать нечего, дальше отработает отказ
-            # «метаданные не найдены» с тем же путём в подсказке.
+
+
             pass
 
     SERVICE_META_CACHE[key] = result
@@ -1275,9 +1275,9 @@ def get_service_leaf_hint(object_type, service_name):
     return f"{object_type}.{service_name}.IntegrationServiceChannel.<Канал>: Use"
 
 
-# Роль расширения, включённая в <DefaultRoles>, прав на заимствованные объекты давать не
-# может — платформа отвечает «Назначение прав доступа на заимствованные объекты основными
-# ролями в расширениях недопустимо». Считаем один раз: имя роли за прогон не меняется.
+
+
+
 IS_DEFAULT_ROLE = None
 
 
@@ -1291,11 +1291,11 @@ def test_default_role(config_root, name):
     if os.path.isfile(cfg_path):
         with open(cfg_path, 'r', encoding='utf-8-sig') as f:
             text = f.read()
-        # Только расширение: у обычной конфигурации DefaultRoles значит другое и запрета нет.
+
         if '<ConfigurationExtensionPurpose>' in text:
             m = re.search(r'<DefaultRoles>(.*?)</DefaultRoles>', text, re.S)
-            # Сравнение регистрозависимое — паритет с -cmatch в PS1, где регистронезависимый
-            # -match принял бы «расш1_роль1» за основную роль «Расш1_Роль1».
+
+
             if m and re.search(re.escape(f"Role.{name}") + r'\s*<', m.group(1)):
                 IS_DEFAULT_ROLE = True
     return IS_DEFAULT_ROLE
@@ -1322,7 +1322,7 @@ def expand_service_entry(parsed, config_root, name):
             "основными ролями расширения платформа запрещает. Заведите отдельную роль и не включайте её в основные.")
         return []
 
-    # Полный путь пользователь задал сам — раскрывать нечего.
+
     if len(parts) > 2:
         return [parsed]
 
@@ -1346,7 +1346,7 @@ def expand_service_entry(parsed, config_root, name):
 
 
 def esc_xml(s):
-    # Эскейп ЗНАЧЕНИЯ АТРИБУТА: & < > и кавычка — внутри "..." литеральная " невалидна.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 
@@ -1368,7 +1368,7 @@ def get_child_indent(container):
             after_nl = child.tail.rsplit("\n", 1)[-1]
             if after_nl and not after_nl.strip():
                 return after_nl
-    # Fallback: count depth
+
     depth = 0
     current = container
     while current is not None:
@@ -1381,7 +1381,7 @@ def insert_before_closing(container, new_el, child_indent):
     """Insert new_el before the closing tag of container, with proper indentation."""
     children = list(container)
     if len(children) == 0:
-        # Empty element: set text to newline+indent, tail of new_el to newline+parent_indent
+
         parent_indent = child_indent[:-1] if len(child_indent) > 0 else ""
         container.text = "\r\n" + child_indent
         new_el.tail = "\r\n" + parent_indent
@@ -1398,16 +1398,16 @@ def remove_with_indent(el):
     parent = el.getparent()
     prev = el.getprevious()
     if prev is not None:
-        # Transfer el.tail to prev.tail
+
         if el.tail and el.tail.strip() == "":
-            pass  # just drop extra whitespace
+            pass
         prev.tail = el.tail if el.tail and el.tail.strip() else (prev.tail or "")
-        # Actually try to keep the prev's tail as the closing indent
-        # Better approach: set prev.tail to what el.tail was (newline+indent of next or closing)
+
+
         if el.tail:
             prev.tail = el.tail
     else:
-        # First child: adjust parent.text
+
         if el.tail:
             parent.text = el.tail
     parent.remove(el)
@@ -1465,15 +1465,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -1492,7 +1492,7 @@ ROLES_NS = "http://v8.1c.ru/8.2/roles"
 MD_OBJECT_NS = "http://v8.1c.ru/8.3/MDClasses"
 V8_NS = "http://v8.1c.ru/8.1/data/core"
 
-# --- Стандартные реквизиты в списке полей RLS платформа пишет по-английски ---
+
 FIELD_ALIASES = {
     "Ссылка": "Ref", "Код": "Code", "Наименование": "Description", "Родитель": "Parent",
     "Владелец": "Owner", "Дата": "Date", "Номер": "Number", "ПометкаУдаления": "DeletionMark",
@@ -1517,8 +1517,8 @@ def node_text(parent, tag):
     return child.text or "" if child is not None else ""
 
 
-# --- Резолв пути роли ---
-# Принимаем всё, чем роль называют в обиходе: каталог роли, файл метаданных, сам Rights.xml.
+
+
 def resolve_role_paths(input_path):
     if not os.path.exists(input_path):
         print(f"[role-edit] Путь не найден: {input_path}", file=sys.stderr)
@@ -1529,7 +1529,7 @@ def resolve_role_paths(input_path):
         if os.path.basename(full) == "Rights.xml":
             rights_path = full
         else:
-            # Roles/Имя.xml — рядом лежит каталог Имя/Ext/Rights.xml
+
             name = os.path.splitext(os.path.basename(full))[0]
             rights_path = os.path.join(os.path.dirname(full), name, "Ext", "Rights.xml")
     else:
@@ -1542,7 +1542,7 @@ def resolve_role_paths(input_path):
         print("  Ожидается каталог роли, Roles/Имя.xml или Roles/Имя/Ext/Rights.xml.", file=sys.stderr)
         sys.exit(1)
     rights_path = os.path.abspath(rights_path)
-    # Rights.xml лежит в <Roles>/<Имя>/Ext/, метаданные — в <Roles>/<Имя>.xml
+
     role_dir = os.path.dirname(os.path.dirname(rights_path))
     role_name = os.path.basename(role_dir)
     roles_dir = os.path.dirname(role_dir)
@@ -1559,8 +1559,8 @@ class Editor:
 
     def __init__(self, paths, text_base_dir):
         self.paths = paths
-        # База относительного пути @файла: каталог списка операций, иначе каталог самой роли.
-        # Текущий каталог функция проверяет вторым кандидатом в любом случае.
+
+
         self.text_base_dir = text_base_dir
         parser = etree.XMLParser(remove_blank_text=False)
         self.tree = etree.parse(paths["RightsPath"], parser)
@@ -1575,7 +1575,7 @@ class Editor:
         self.modify_count = 0
         self.notes = []
         self.pending = []
-        # Умолчания роли решают, какие записи платформа хранит: совпавшее с умолчанием она выбрасывает.
+
         self.role_sfno = node_text(self.root, "setForNewObjects")
         self.role_sfab = node_text(self.root, "setForAttributesByDefault")
         self.dropped_by_default = []
@@ -1589,10 +1589,10 @@ class Editor:
         self.dropped_by_default.append(f"{obj_name}.{right_name}")
         return False
 
-    # --- Разбор значений операций ---
+
 
     def parse_batch(self, value):
-        # Делим ДО чтения файлов, поэтому ';;' внутри условия из файла разделителем не становится.
+
         return [part.strip() for part in value.split(";;") if part.strip()]
 
 
@@ -1656,7 +1656,7 @@ class Editor:
         if not validate_object_name(obj_name):
             return None
         if not validate_right_name(obj_name, right_name):
-            # Показываем разбор: иначе непонятно, что навык откусил не тот сегмент.
+
             add_validation_error(f"{text} : разобрано как объект '{obj_name}' и право '{right_name}'")
             return None
         return {"Object": obj_name, "Right": right_name, "Fields": fields,
@@ -1671,7 +1671,7 @@ class Editor:
             return None
         return {"Name": left, "Condition": resolve_text_from_file(right, self.text_base_dir)}
 
-    # --- Доступ к дереву прав ---
+
 
     def object_nodes(self):
         return self.root.findall(rt("object"))
@@ -1735,7 +1735,7 @@ class Editor:
         parsed = etree.fromstring(wrapper.encode("utf-8"), etree.XMLParser(remove_blank_text=False))
         return parsed[0]
 
-    # Порядок прав внутри узла у платформы фиксирован для типа — новое право встаёт на своё место.
+
     def insert_right_canonical(self, obj_node, new_el, obj_name):
         parts = obj_name.split(".")
         order = NESTED_RIGHT_ORDER.get(parts[-2]) if len(parts) >= 3 else RIGHT_ORDER.get(parts[0])
@@ -1750,7 +1750,7 @@ class Editor:
                     break
         self.insert_child(obj_node, new_el, ref, self.child_indent(obj_node))
 
-    # Узлы <object> платформа держит в порядке uuid объекта метаданных.
+
     def insert_object_node(self, new_el, obj_name):
         indent = self.child_indent(self.root)
         uuid_value = get_rights_object_uuid(obj_name, self.paths["ConfigRoot"])
@@ -1770,8 +1770,8 @@ class Editor:
                 ref = templates[0]
         self.insert_child(self.root, new_el, ref, indent)
 
-    # Пустых узлов платформа не производит. Узел с одними запретами — производит (так закрывают
-    # реквизит), поэтому смотрим на наличие прав вообще, а не только разрешающих.
+
+
     def remove_object_if_empty(self, obj_node):
         if self.right_nodes(obj_node):
             return
@@ -1779,7 +1779,7 @@ class Editor:
         self.remove_child(obj_node)
         self.note(f"     {name}: прав не осталось — узел объекта удалён")
 
-    # --- Зависимости ---
+
 
     @staticmethod
     def allowed_rights(obj_name):
@@ -1796,8 +1796,8 @@ class Editor:
         return RIGHT_DEPS.get(right_name, [])
 
     def dependent_rights(self, obj_name, right_name):
-        # Кто требует это право: снимаем его — обязаны снять и их, иначе платформа вернёт снятое.
-        # У вложенных объектов это работает и для запретов: View=false тянет Edit=false.
+
+
         object_type = obj_name.split(".")[0]
         allowed = self.allowed_rights(obj_name)
         if not allowed:
@@ -1814,7 +1814,7 @@ class Editor:
                     queue.append(candidate)
         return result
 
-    # --- Операции ---
+
 
     def apply_add_rights(self, spec):
         obj_node = self.find_object(spec["Name"])
@@ -1830,7 +1830,7 @@ class Editor:
             if name not in seen:
                 seen.add(name)
                 merged.append({"Name": name, "Value": "true", "Condition": None})
-        # Платформа при загрузке всё равно доведёт набор до замыкания — пишем его сразу.
+
         closed, _ = close_rights_dependencies(spec["Name"], merged, self.format_rank)
         added = []
         indent = self.child_indent(obj_node)
@@ -1901,7 +1901,7 @@ class Editor:
             self.rights_dirty = True
             self.note(f"     {spec['Name']}: узел объекта удалён")
             return
-        # Каскад: право, которое требует снимаемое, платформа вернула бы обратно.
+
         to_remove = []
         for right_name in spec["Rights"]:
             to_remove.append(right_name)
@@ -1971,7 +1971,7 @@ class Editor:
             note += f" (каскадом: {', '.join(cascade)})"
         self.note(note)
 
-    # --- RLS ---
+
 
     @staticmethod
     def restriction_fields(node):
@@ -1982,7 +1982,7 @@ class Editor:
         return sorted(x.lower() for x in a) == sorted(x.lower() for x in b)
 
     def make_restriction(self, indent, fields, condition):
-        # Поля платформа держит отсортированными ordinal, условие без полей идёт первой строкой.
+
         inner = ""
         for field in sorted(fields):
             inner += f"{indent}\t<field>{esc_xml_text(field)}</field>\r\n"
@@ -2006,8 +2006,8 @@ class Editor:
             if self.same_field_set(self.restriction_fields(node), spec["Fields"]):
                 target = node
                 break
-        # Ссылка на шаблон, которого в роли нет, — тихая ошибка в рантайме 1С. Отказывать нельзя:
-        # шаблон могут добавить следующей операцией или следующим вызовом.
+
+
         for m in re.finditer(r'#([A-Za-zА-Яа-яЁё0-9_]+)\s*\(', spec["Condition"] or ""):
             template_name = m.group(1)
             if template_name in ("Если", "Тогда", "Иначе", "КонецЕсли"):
@@ -2022,7 +2022,7 @@ class Editor:
             self.modify_count += 1
             self.note(f"     {spec['Object']}.{spec['Right']}: ограничение заменено")
         else:
-            # Строка без полей («прочие поля») идёт первой, строки с полями — после неё.
+
             ref = None
             if not spec["Fields"]:
                 for node in existing:
@@ -2045,7 +2045,7 @@ class Editor:
             return
         removed = 0
         for node in right_node.findall(rt("restrictionByCondition")):
-            # Адрес без скобок снимает все ограничения права, со скобками — строку с этим набором полей.
+
             if spec["Fields"] and not self.same_field_set(self.restriction_fields(node), spec["Fields"]):
                 continue
             self.remove_child(node)
@@ -2057,7 +2057,7 @@ class Editor:
         self.rights_dirty = True
         self.note(f"     {spec['Object']}.{spec['Right']}: снято ограничений — {removed}")
 
-    # --- Шаблоны ---
+
 
     @staticmethod
     def template_identifier(name):
@@ -2097,7 +2097,7 @@ class Editor:
         if node is None:
             self.note(f"     {spec['Name']}: шаблона нет в роли, пропуск")
             return
-        # Ссылка на удалённый шаблон — тихая ошибка в рантайме, поэтому показываем, кто им пользуется.
+
         identifier = self.template_identifier(spec["Name"])
         users = []
         for obj_node in self.object_nodes():
@@ -2114,7 +2114,7 @@ class Editor:
         if users:
             print(f"[role-edit] На шаблон '{identifier}' ещё ссылаются: {', '.join(users)}", file=sys.stderr)
 
-    # --- Глобальные флаги ---
+
 
     def apply_modify_property(self, spec):
         node = self.root.find(rt(spec["Name"]))
@@ -2125,7 +2125,7 @@ class Editor:
             self.note(f"     {spec['Name']}: уже {spec['Value']}, изменений нет")
             return
         node.text = spec["Value"]
-        # Умолчания решают, какие записи вообще пишутся, — следующие операции должны видеть новое значение.
+
         if spec["Name"] == "setForNewObjects":
             self.role_sfno = spec["Value"]
         if spec["Name"] == "setForAttributesByDefault":
@@ -2133,13 +2133,13 @@ class Editor:
         self.modify_count += 1
         self.rights_dirty = True
         self.note(f"     {spec['Name']} = {spec['Value']}")
-        # Измерено: при setForNewObjects=true платформа перестаёт хранить права, совпадающие с
-        # автоматически выдаваемыми, и переписывает файл роли целиком.
+
+
         if spec["Name"] == "setForNewObjects" and spec["Value"] == "true":
             print("[role-edit] setForNewObjects=true: платформа пересчитает хранимые права роли "
                   "при первой же загрузке — часть явных записей исчезнет", file=sys.stderr)
 
-    # --- Метаданные роли ---
+
 
     def edit_role_metadata(self, field, text):
         path = self.paths["RoleXmlPath"]
@@ -2279,8 +2279,8 @@ def main():
         else:
             add_validation_error(f"Неизвестная операция: {op_name}")
 
-    # Отказ до записи: правка роли — это несколько узлов сразу, и наполовину применённая правка
-    # хуже неприменённой. Печатаем все причины разом.
+
+
     def refuse_if_errors():
         if VALIDATION_ERRORS:
             print(f"[role-edit] Правка не применена: {len(VALIDATION_ERRORS)} ошибок во входе.", file=sys.stderr)
@@ -2304,11 +2304,11 @@ def main():
         "set-synonym": lambda s: ed.edit_role_metadata(s["Field"], s["Text"]),
         "set-comment": lambda s: ed.edit_role_metadata(s["Field"], s["Text"]),
     }
-    # Операции применяются в том порядке, в котором их перечислили.
+
     for op_key, spec in pending:
         handlers[op_key](spec)
 
-    # Ошибка могла всплыть и на применении (RLS без права) — файл в этом случае не трогаем.
+
     refuse_if_errors()
 
     if ed.rights_dirty:

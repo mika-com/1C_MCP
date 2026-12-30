@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Текст фрейма формы: свёртка пробелов и чтение через Playwright-подобный page.
+
 import { collapseText, readFrameTexts } from '../../skills/web-test/scripts/engine/forms/frame-text.mjs';
 
 let passed = 0; let failed = 0;

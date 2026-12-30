@@ -1,12 +1,12 @@
 ﻿#!/usr/bin/env python3
-# mxl-validate v1.8 — Validate 1C spreadsheet document Template.xml
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Validates spreadsheet Template.xml: height, palette refs, column/row indices, areas, merges."""
 import sys, os, argparse
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -92,7 +92,7 @@ def main():
     detailed = args.Detailed
     max_errors = args.MaxErrors
 
-    # --- Resolve template path ---
+
     if not template_path:
         if not processor_name or not template_name_arg:
             print('Specify -TemplatePath or both -ProcessorName and -TemplateName', file=sys.stderr)
@@ -103,17 +103,17 @@ def main():
     if not os.path.isabs(template_path):
         template_path = os.path.join(os.getcwd(), template_path)
 
-    # A: Directory → Ext/Template.xml
+
     if os.path.isdir(template_path):
         template_path = os.path.join(template_path, 'Ext', 'Template.xml')
-    # B1: Missing Ext/ (e.g. Templates/Макет/Template.xml → Templates/Макет/Ext/Template.xml)
+
     if not os.path.exists(template_path):
         fn = os.path.basename(template_path)
         if fn == 'Template.xml':
             c = os.path.join(os.path.dirname(template_path), 'Ext', fn)
             if os.path.exists(c):
                 template_path = c
-    # B2: Descriptor (Templates/Макет.xml → Templates/Макет/Ext/Template.xml)
+
     if not os.path.exists(template_path) and template_path.endswith('.xml'):
         stem = os.path.splitext(os.path.basename(template_path))[0]
         parent = os.path.dirname(template_path)
@@ -127,20 +127,20 @@ def main():
 
     resolved_path = os.path.abspath(template_path)
 
-    # --- Load XML ---
+
     xml_parser = etree.XMLParser(remove_blank_text=False)
     xml_doc = etree.parse(resolved_path, xml_parser)
     root = xml_doc.getroot()
 
     r = Reporter(max_errors, detailed)
 
-    # Derive template name from path: .../Templates/<Name>/Ext/Template.xml
-    # Go up 2 levels from Template.xml -> Ext -> <Name>
+
+
     template_display_name = os.path.basename(os.path.dirname(os.path.dirname(resolved_path)))
     r.lines.append(f'=== Validation: Template.{template_display_name} ===')
     r.lines.append('')
 
-    # --- Collect palettes ---
+
     line_nodes = root.findall(f'{{{NS_D}}}line')
     line_count = len(line_nodes)
 
@@ -153,8 +153,8 @@ def main():
     picture_nodes = root.findall(f'{{{NS_D}}}picture')
     picture_count = len(picture_nodes)
 
-    # --- Collect column sets ---
-    column_sets = {}  # id -> size
+
+    column_sets = {}
     default_col_count = 0
 
     for cols in root.findall(f'{{{NS_D}}}columns'):
@@ -167,7 +167,7 @@ def main():
         else:
             default_col_count = size
 
-    # --- Check 1: height vs actual rows ---
+
     row_nodes = root.findall(f'{{{NS_D}}}rowsItem')
     height_node = root.find(f'{{{NS_D}}}height')
     doc_height = int_text(height_node)
@@ -186,7 +186,7 @@ def main():
     else:
         r.error(f'height={doc_height} but max row index={max_row_index} (need at least {expected_min_height})')
 
-    # --- Check 2: vgRows <= height ---
+
     vg_rows_node = root.find(f'{{{NS_D}}}vgRows')
     if vg_rows_node is not None:
         vg_rows = int_text(vg_rows_node)
@@ -195,12 +195,12 @@ def main():
         else:
             r.warn(f'vgRows ({vg_rows}) > height ({doc_height})')
 
-    # --- Build row data for checks ---
+
     max_format_ref = 0
     max_font_ref = 0
     max_line_ref = 0
 
-    # Check format palette references in formats (font, border indices)
+
     for fmt in format_nodes:
         font_idx_node = fmt.find(f'{{{NS_D}}}font')
         if font_idx_node is not None and font_idx_node.text:
@@ -215,7 +215,7 @@ def main():
                 if val > max_line_ref:
                     max_line_ref = val
 
-    # --- Check 10: font indices in formats ---
+
     if font_count > 0:
         if max_font_ref < font_count:
             r.ok(f'Font refs: max={max_font_ref}, palette size={font_count}')
@@ -224,12 +224,12 @@ def main():
     elif max_font_ref > 0:
         r.error(f'Font index {max_font_ref} referenced but no fonts defined')
     else:
-        # Макет без единого шрифта — норма (ячейки-поля ввода, макеты без оформления).
-        # Строку печатаем как ps1-порт: раньше py молчал, и на таком макете число проверок
-        # у портов расходилось.
+
+
+
         r.ok('No font references')
 
-    # --- Check 11: line/border indices in formats ---
+
     if line_count > 0:
         if max_line_ref < line_count:
             r.ok(f'Line/border refs: max={max_line_ref}, palette size={line_count}')
@@ -240,7 +240,7 @@ def main():
     else:
         r.ok('No line/border references')
 
-    # --- Check 3, 4, 5, 6: row/cell checks ---
+
     max_cell_format_ref = 0
     max_row_format_ref = 0
     max_default_col_idx = 0
@@ -259,7 +259,7 @@ def main():
             row_index += 1
             continue
 
-        # Row formatIndex
+
         row_fmt_node = row.find(f'{{{NS_D}}}formatIndex')
         if row_fmt_node is not None and row_fmt_node.text:
             val = int(row_fmt_node.text)
@@ -268,7 +268,7 @@ def main():
             if val > format_count:
                 r.error(f'Row {row_index}: formatIndex={val} > format palette size ({format_count})')
 
-        # Check columnsID
+
         row_cols_id = None
         cols_id_node = row.find(f'{{{NS_D}}}columnsID')
         if cols_id_node is not None and cols_id_node.text:
@@ -276,21 +276,21 @@ def main():
             if row_cols_id not in column_sets:
                 r.error(f"Row {row_index}: columnsID '{row_cols_id[:8]}...' not found in column sets")
 
-        # Determine column count for this row
+
         row_col_count = default_col_count
         if row_cols_id and row_cols_id in column_sets:
             row_col_count = column_sets[row_cols_id]
 
-        # Cell checks
+
         for c_group in row.findall(f'{{{NS_D}}}c'):
             i_node = c_group.find(f'{{{NS_D}}}i')
             col_idx = None
             if i_node is not None and i_node.text:
                 col_idx = int(i_node.text)
-                # Track max index for default column set only
+
                 if row_cols_id is None and col_idx > max_default_col_idx:
                     max_default_col_idx = col_idx
-                # Check against row's column count
+
                 if row_col_count > 0 and col_idx >= row_col_count:
                     r.error(f'Row {row_index}: column index {col_idx} >= column count ({row_col_count})')
 
@@ -303,7 +303,7 @@ def main():
                         max_cell_format_ref = val
                     if val > format_count:
                         r.error(f'Row {row_index}: cell format index {val} > format palette size ({format_count})')
-                # Примечание — четвёртый владелец формата, и его ссылка тоже бывает битой.
+
                 note = cell.find(f'{{{NS_D}}}note')
                 if note is not None:
                     nf = note.find(f'{{{NS_D}}}formatIndex')
@@ -313,12 +313,12 @@ def main():
 
         row_index += 1
 
-    # Summary checks for format refs
+
     if not r.stopped:
         if max_cell_format_ref <= format_count and max_row_format_ref <= format_count:
             r.ok(f'Format refs: max cell={max_cell_format_ref}, max row={max_row_format_ref}, palette size={format_count}')
 
-    # Check column format indices
+
     for cols in root.findall(f'{{{NS_D}}}columns'):
         if r.stopped:
             break
@@ -333,11 +333,11 @@ def main():
                         col_idx_text = col_idx_node.text if col_idx_node is not None else '?'
                         r.error(f'Column {col_idx_text}: formatIndex={val} > format palette size ({format_count})')
 
-    # --- Check 5: column index summary ---
+
     if not r.stopped:
         r.ok(f'Column indices: max in default set={max_default_col_idx}, default column count={default_col_count}')
 
-    # --- Check 7, 8: named areas ---
+
     for ni in root.findall(f'{{{NS_D}}}namedItem'):
         if r.stopped:
             break
@@ -353,20 +353,20 @@ def main():
             begin_row = int_text(area.find(f'{{{NS_D}}}beginRow'))
             end_row = int_text(area.find(f'{{{NS_D}}}endRow'))
 
-            # Check row bounds (skip -1 which means "all")
+
             if begin_row != -1 and begin_row >= doc_height:
                 r.error(f"Area '{name}': beginRow={begin_row} >= height={doc_height}")
             if end_row != -1 and end_row >= doc_height:
                 r.error(f"Area '{name}': endRow={end_row} >= height={doc_height}")
 
-            # Check columnsID reference
+
             cols_id_node = area.find(f'{{{NS_D}}}columnsID')
             if cols_id_node is not None and cols_id_node.text:
                 cols_id = cols_id_node.text
                 if cols_id not in column_sets:
                     r.error(f"Area '{name}': columnsID '{cols_id[:8]}...' not found")
 
-    # --- Check 9: merge bounds ---
+
     for merge in root.findall(f'{{{NS_D}}}merge'):
         if r.stopped:
             break
@@ -376,7 +376,7 @@ def main():
         w_node = merge.find(f'{{{NS_D}}}w')
         h_node = merge.find(f'{{{NS_D}}}h')
 
-        # r=-1 means all rows, skip bound check
+
         if merge_r != -1 and merge_r >= doc_height:
             r.error(f'Merge at row={merge_r}, col={merge_c}: row >= height ({doc_height})')
 
@@ -385,14 +385,14 @@ def main():
             if (merge_r + h) >= doc_height:
                 r.error(f'Merge at row={merge_r}: extends to row {merge_r + h} >= height ({doc_height})')
 
-        # Check columnsID in merge
+
         cols_id_node = merge.find(f'{{{NS_D}}}columnsID')
         if cols_id_node is not None and cols_id_node.text:
             cols_id = cols_id_node.text
             if cols_id not in column_sets:
                 r.error(f"Merge at row={merge_r}, col={merge_c}: columnsID '{cols_id[:8]}...' not found")
 
-    # --- Check 12: drawing picture indices ---
+
     for drawing in root.findall(f'{{{NS_D}}}drawing'):
         if r.stopped:
             break
@@ -405,8 +405,8 @@ def main():
                 draw_id = draw_id_node.text if draw_id_node is not None else '?'
                 r.error(f'Drawing id={draw_id}: pictureIndex={pic_idx} > picture count ({picture_count})')
 
-        # Оформление рисунка — такая же запись палитры форматов, как у ячейки, и висячая
-        # ссылка на неё так же валит загрузку макета.
+
+
         fmt_idx_node = drawing.find(f'{{{NS_D}}}formatIndex')
         if fmt_idx_node is not None and fmt_idx_node.text:
             fmt_idx = int(fmt_idx_node.text)
@@ -415,10 +415,10 @@ def main():
                 draw_id = draw_id_node.text if draw_id_node is not None else '?'
                 r.error(f'Drawing id={draw_id}: formatIndex={fmt_idx} > format palette size ({format_count})')
 
-    # --- Check 13: value cells (input fields) ---
-    # Свойства containsValue/valueType/controlType принадлежат ЯЧЕЙКЕ: на корпусе ERP
-    # (370 197 ссылок) на такие записи палитры ссылаются только <f>, ни строка, ни колонка,
-    # ни defaultFormatIndex. Ячейка со значением текста не несёт — ни одна из 370 197.
+
+
+
+
     value_format_idx = set()
     control_guids = ('381ed624-9217-4e63-85db-c4c3cb87daae', '35af3d93-d7c7-4a2e-a8eb-bac87a1a3f26')
     for i, fmt in enumerate(format_nodes, start=1):
@@ -439,9 +439,9 @@ def main():
         ctl = fmt.find(f'{{{NS_D}}}controlType')
         if ctl is not None and (ctl.text or '').strip().lower() not in control_guids:
             r.warn(f'Format {i}: unknown controlType {(ctl.text or "").strip()}')
-        # Флажок Конфигуратор предлагает только для булева и числа. Движок принимает его на
-        # любом типе (проверено сборкой EPF и обратной выгрузкой), поэтому это предупреждение,
-        # а не ошибка: собрать такую ячейку в Конфигураторе нельзя, и почти наверняка это описка.
+
+
+
         if ctl is not None and (ctl.text or '').strip().lower() == control_guids[1] and vt is not None:
             kinds = [(t.text or '').strip() for t in vt if t.tag.endswith('}Type')]
             if kinds != ['xs:boolean'] and kinds != ['xs:decimal']:
@@ -467,8 +467,8 @@ def main():
                 continue
             if cell.find(f'{{{NS_D}}}tl') is not None:
                 r.error(f'Row {rn}: cell contains a value and text at the same time')
-    # Значение и настройки элемента управления бывают только у ячейки-поля ввода: на корпусе
-    # ни одного <v> и ни одного <control> в обычной ячейке.
+
+
     for ri in root.findall(f'{{{NS_D}}}rowsItem'):
         if r.stopped:
             break
@@ -504,9 +504,9 @@ def main():
     if value_format_idx:
         r.ok(f'Value cells: {len(value_format_idx)} value formats')
 
-    # --- Check 14: группировки строк и колонок ---
-    # Диапазоны группировок либо вложены, либо не пересекаются: на корпусе 40 620 886 пар
-    # непересекающихся и 599 958 вложенных, частичных пересечений нет ни одного.
+
+
+
     for tag in ('vg', 'hg'):
         ranges = []
         for g in root.findall(f'{{{NS_D}}}{tag}'):
@@ -533,7 +533,7 @@ def main():
         if ranges:
             r.ok(f'Groups <{tag}>: {len(ranges)}')
 
-    # --- Finalize ---
+
     checks = r.ok_count + r.errors + r.warnings
     if r.errors == 0 and r.warnings == 0 and not detailed:
         result = f'=== Validation OK: Template.{template_display_name} ({checks} checks) ==='

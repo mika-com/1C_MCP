@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# cf-init v1.16 — Create empty 1C configuration scaffold (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Generates minimal XML source files for a 1C configuration."""
 import sys, os, argparse, re, uuid
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -13,7 +13,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -27,15 +27,15 @@ def ci_parse_args(parser, argv=None):
 
 
 def esc_xml_text(s):
-    # Эскейп ТЕКСТА элемента: только & < > — кавычку и апостроф платформа держит сырыми.
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 def new_uuid():
     return str(uuid.uuid4())
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -70,15 +70,15 @@ def main():
     parser.add_argument('-Version', dest='Version', default='')
     parser.add_argument('-Vendor', dest='Vendor', default='')
     parser.add_argument('-CompatibilityMode', dest='CompatibilityMode', default='Version8_3_24')
-    # Версия формата выгрузки (MDClasses) — её задаёт ПЛАТФОРМА, а не режим совместимости.
-    # Дефолт 2.17 — нижняя граница проверенного диапазона.
+
+
     parser.add_argument('-FormatVersion', dest='FormatVersion', default='2.17')
     args = ci_parse_args(parser)
 
-    # Проверенный диапазон: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-    # docs/1c-configuration-spec.md, «Лестница версий». Версии ниже 2.17 (платформы 8.3.23 и
-    # старше) реальны, поэтому запретом их не закрываем: за пределами диапазона —
-    # ПРЕДУПРЕЖДЕНИЕ, скаффолд всё равно выпускается. Ошибка — только на нечисловое значение.
+
+
+
+
     format_rank_value = format_rank(args.FormatVersion)
     if format_rank_value == 0:
         print(f"Malformed -FormatVersion '{args.FormatVersion}' (expected N.N, e.g. 2.17)", file=sys.stderr)
@@ -88,25 +88,25 @@ def main():
               f"{FORMAT_VERIFIED_MIN}-{FORMAT_VERIFIED_MAX} — the scaffold is emitted as requested "
               f"but was not verified on that platform", file=sys.stderr)
 
-    # «Не использовать» в Конфигураторе хранится как версия ТЕКУЩЕЙ платформы, а не как DontUse:
-    # свежая база получает Version8_3_<своя>, и ни одна типовая в корпусе DontUse не содержит.
-    # Само значение легально — платформа принимает его без ошибок, — но не выживает: замерено на
-    # 8.3.25 и 8.3.27, выгрузка обоих возвращает Version8_3_8. Поэтому предупреждение, а не запрет.
-    # Сравнение регистронезависимо ЯВНО: в PS -eq таков по умолчанию, в py — нет, и молчаливое
-    # расхождение портов началось бы прямо здесь.
+
+
+
+
+
+
     if (args.CompatibilityMode or "").lower() == "dontuse":
         print("WARNING: CompatibilityMode 'DontUse' is not \"no restrictions\" — the platform stores it as Version8_3_8. For no compatibility restrictions use the target platform version (e.g. Version8_3_27 for 8.3.27).", file=sys.stderr)
 
-    # Режим совместимости не новее платформы, которая пишет эту версию формата. Такой конфигурации
-    # не выпускает ни одна платформа, а загрузка платформой старше режима МОЛЧА понижает его до своей
-    # версии (замерено: Version8_3_25 и Version8_3_27 на 8.3.24 → Version8_3_24). Лестница «платформа →
-    # формат» — копия docs/1c-configuration-spec.md §7.1, сверяет tests/skills/check-format-versions.mjs.
-    # Режим, которого нет в лестнице (8.3.28), не проверяется: замера нет.
+
+
+
+
+
     platform_format_ladder = {
         "8.3.20": "2.13", "8.3.21": "2.14", "8.3.22": "2.15", "8.3.23": "2.16", "8.3.24": "2.17",
         "8.3.25": "2.18", "8.3.26": "2.19", "8.3.27": "2.20", "8.5.1": "2.21",
     }
-    # Регистронезависимо — как -match в PS-мастере
+
     m = re.match(r'^Version(\d+)_(\d+)_(\d+)$', args.CompatibilityMode or "", re.IGNORECASE)
     if m:
         compat_platform = f"{m.group(1)}.{m.group(2)}.{m.group(3)}"
@@ -125,25 +125,25 @@ def main():
     vendor = args.Vendor
     compat = args.CompatibilityMode
 
-    # --- Resolve output dir ---
+
     if not os.path.isabs(output_dir):
         output_dir = os.path.join(os.getcwd(), output_dir)
 
-    # --- Check existing ---
+
     cfg_file = os.path.join(output_dir, "Configuration.xml")
     if os.path.exists(cfg_file):
         print(f"Configuration.xml already exists: {cfg_file}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Generate UUIDs ---
+
     uuid_cfg = new_uuid()
     uuid_lang = new_uuid()
     co = [new_uuid() for _ in range(7)]
 
-    # --- Mobile functionalities ---
-    # Версия формата как число — по ней ниже включаются вставки 2.21.
+
+
     is_221 = format_rank_value >= 221
-    # TextToSpeech приехал раньше остальных вставок 8.5 — своей ступенью, поэтому гейт отдельный.
+
     is_218 = format_rank_value >= 218
 
     mobile_funcs = [
@@ -162,11 +162,11 @@ def main():
         ("DocumentScanning","false"), ("SpeechToText","false"), ("Geofences","false"),
         ("IncomingShareRequests","false"), ("AllIncomingShareRequestsTypesProcessing","false"),
     ]
-    # TextToSpeech — возможность мобильного приложения, добавленная форматом 2.18 (8.3.25),
-    # последней в списке; в 2.21 список не менялся. Замерено выгрузками пустой ИБ шести платформ:
-    # 2.13/2.17 — 37 записей без неё, 2.18-2.21 — 38 с ней. Гейт обязателен и в обе стороны:
-    # на 2.17 тег ломает загрузку XDTO-ошибкой (проверено на 8.3.24), без тега на 2.18+ платформа
-    # подставит дефолт false и допишет его при выгрузке — то есть разойдётся роундтрип.
+
+
+
+
+
     if is_218:
         mobile_funcs.append(("TextToSpeech", "false"))
 
@@ -174,13 +174,13 @@ def main():
     for func_name, func_use in mobile_funcs:
         mobile_xml += f"\r\n\t\t\t\t<app:functionality>\r\n\t\t\t\t\t<app:functionality>{func_name}</app:functionality>\r\n\t\t\t\t\t<app:use>{func_use}</app:use>\r\n\t\t\t\t</app:functionality>"
 
-    # --- Synonym XML ---
+
     synonym_xml = ""
     if synonym:
         synonym_xml = f"\r\n\t\t\t\t<v8:item>\r\n\t\t\t\t\t<v8:lang>ru</v8:lang>\r\n\t\t\t\t\t<v8:content>{esc_xml_text(synonym)}</v8:content>\r\n\t\t\t\t</v8:item>\r\n\t\t\t"
 
-    # Элемент целиком, а не значение внутри пары: при пустом значении Конфигуратор
-    # пишет <Vendor/>, а не <Vendor></Vendor>.
+
+
     vendor_el = f"<Vendor>{esc_xml_text(vendor)}</Vendor>" if vendor else "<Vendor/>"
     version_el = f"<Version>{esc_xml_text(version)}</Version>" if version else "<Version/>"
 
@@ -194,9 +194,9 @@ def main():
         "fb282519-d103-4dd3-bc12-cb271d631dfc",
     ]
 
-    # Свойства и пространство имён формата 2.21 (платформа 8.5). Значения и ПОЗИЦИИ сняты
-    # с выгрузки 8.5.1 (debug/fmt221/dump_v851): те же исходники, выгруженные с 8.3.27 и
-    # с 8.5.1, различаются ровно этим. Порядок важен — вставки идут на своё место.
+
+
+
     pal_ns = ""
     f221_aux_forms = f221_window_variant = f221_open_variant = f221_captions = f221_migration = ""
     if is_221:
@@ -294,7 +294,7 @@ def main():
 \t</Configuration>
 </MetaDataObject>'''
 
-    # --- Languages/Русский.xml ---
+
     lang_xml = f'''<?xml version="1.0" encoding="UTF-8"?>
 <MetaDataObject xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform"{pal_ns} xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="{args.FormatVersion}">
 \t<Language uuid="{uuid_lang}">
@@ -312,10 +312,10 @@ def main():
 \t</Language>
 </MetaDataObject>'''
 
-    # --- Ext/ClientApplicationInterface.xml (default ERP-style panel layout) ---
-    # Open panel on top, Sections panel on left; Functions/Favorites/History declared
-    # via panelDef but not placed by default. Without this file the web client renders
-    # section icons without labels (icon-only mode).
+
+
+
+
     open_panel_inst = new_uuid()
     sections_panel_inst = new_uuid()
     cai_xml = f'''<?xml version="1.0" encoding="UTF-8"?>
@@ -337,14 +337,14 @@ def main():
 \t<panelDef id="b2735bd3-d822-4430-ba59-c9e869693b24"/>
 </ClientApplicationInterface>'''
 
-    # --- Create directories ---
+
     os.makedirs(output_dir, exist_ok=True)
     lang_dir = os.path.join(output_dir, "Languages")
     os.makedirs(lang_dir, exist_ok=True)
     ext_dir = os.path.join(output_dir, "Ext")
     os.makedirs(ext_dir, exist_ok=True)
 
-    # --- Write files ---
+
     write_xml_file(cfg_file, cfg_xml)
     lang_file = os.path.join(lang_dir, "Русский.xml")
     write_xml_file(lang_file, lang_xml)

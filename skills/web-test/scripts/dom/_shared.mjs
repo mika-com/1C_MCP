@@ -1,37 +1,11 @@
-// web-test dom shared v1.10 — embedded JS function constants
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-/**
- * Shared function strings embedded into page.evaluate() generators.
- * Не экспортируются наружу через dom.mjs facade — внутренняя кухня.
- */
-
-/** Find visible #modalSurface. 1C may leave multiple #modalSurface in DOM (duplicate id),
- *  e.g. when a second form (drill-down) creates its own alongside a stale one from the first
- *  form. getElementById returns the FIRST in document order, which may be hidden. Scan all. */
 export const HAS_VISIBLE_MODAL_FN = `function hasVisibleModal() {
   const all = document.querySelectorAll('#modalSurface');
   for (const el of all) { if (el.offsetWidth > 0) return true; }
   return false;
 }`;
 
-/**
- * Click point INSIDE a grid row's first visible text cell — NOT the row-line centre.
- *
- * A wide multi-column row's centre `x = line.x + line.width/2` lands far beyond the
- * form's horizontal viewport (the `.gridLine` spans ALL columns, frozen + scrollable),
- * so `mouse.click` at that X falls on an overlay outside the visible grid and the row
- * is never hit — the click silently does nothing. Seen on narrow modal selection forms
- * with many columns (множественный выбор) and the `not_selectable` bug on selection forms.
- *
- * Picks the first visible non-checkbox cell that HAS text (so center-clicking never
- * toggles a checkbox/picture mark), skips the first column on tree grids (it holds the
- * expand toggle), and clamps X near the left edge (`min(width/2, 60)`) so a wide first
- * column still lands in the viewport.
- *
- * @param line  a `.gridLine` element
- * @param body  the grid's `.gridBody` (for tree detection); may be null
- * @returns `{ x, y }` rounded, or `null` when the row has no usable cell.
- */
+
+
 export const ROW_CLICK_POINT_FN = `function rowClickPoint(line, body) {
   const isTree = !!(body && body.querySelector('.gridBoxTree'));
   let cells = [...line.children]
@@ -43,69 +17,16 @@ export const ROW_CLICK_POINT_FN = `function rowClickPoint(line, body) {
   return { x: Math.round(pick.r.x + Math.min(pick.r.width / 2, 60)), y: Math.round(pick.r.y + pick.r.height / 2) };
 }`;
 
-/**
- * Click point inside a stretched text container (group title, hyperlink decoration) —
- * NOT the container's centre.
- *
- * `<base>#title_text` is a flex box; the clickable thing is the nested
- * `<label class="ellipsis" for="<groupId>">` sized by the text and pinned left. The box
- * stretches to the width of the group's content, so a group holding a wide table gets a
- * title 1295px wide around a 166px label: the geometric centre lands on empty space and
- * the click silently does nothing (measured on the stand — collapsed title 173px, expanded
- * 1295px, which is why the FIRST toggle worked and every later one did not).
- *
- * Same clamp as rowClickPoint: aim near the left edge so a wide box still lands on text.
- *
- * @param el  container element (`.staticTextHyper` / title text)
- * @returns `{ x, y }` rounded.
- */
+
+
 export const TEXT_CLICK_POINT_FN = `function textClickPoint(el) {
   const inner = el.firstElementChild;
   const r = (inner && inner.offsetWidth > 0 ? inner : el).getBoundingClientRect();
   return { x: Math.round(r.x + Math.min(r.width / 2, 60)), y: Math.round(r.y + r.height / 2) };
 }`;
 
-/**
- * Collapsed state of a form group — single source of truth for getFormState().groups[]
- * and the click-target resolver.
- *
- * 1C lays the form out FLAT: a group's content is not nested inside it but follows as
- * absolutely-positioned siblings of `<base>#title_div`. Anything derived from "the first
- * sibling" is unreliable — measured on live forms:
- *   • before a container child comes an empty `.logicGroupContainer` (height 0), spelled
- *     `<child>#group_div` for a table but `<child>_div` for a nested group;
- *   • that wrapper's own display FLIPS between runs (block before the first toggle, none
- *     after) — this is the "readings synced after the first toggle" from the bug report;
- *   • a group's leading nodes can stay `display:none` by their own logic (a table whose
- *     command bar is hidden) while the visible content sits further down the chain.
- * Neither the wrappers' geometry nor the group's own `<base>_div` can serve as the signal:
- * all of them are always zero-height.
- *
- * Signals, in order:
- *   1. PopUp — the panel `<base>#panel_div` carries the state directly.
- *   2. Caret (`ControlRepresentation=Picture`) — `<base>#titleBtn img` is the `hideshow`
- *      sprite, frame `gx`: 0 collapsed, non-zero expanded. Note the polarity is OPPOSITE
- *      to tree nodes in dom/grid.mjs (gx=0 = expanded there) — different sprite.
- *   3. Otherwise (`TitleHyperlink`, which has no caret, no aria-expanded and no state class
- *      on the title): ownership by INDENT. A group's children sit deeper than its title
- *      (`#title_div` at left:12px → children at 22px), while a free element between groups
- *      sits at the title's own level. So walk the siblings, skip hidden nodes and wrappers
- *      (they are not positioned — left comes back `auto`), and the first VISIBLE node
- *      decides: deeper than the title ⇒ own content ⇒ expanded; same level or shallower
- *      ⇒ that's already someone else, stop. Nothing own and visible ⇒ collapsed, which is
- *      sound because a group with every element hidden is not rendered by the platform at all.
- *      The baseline is the leftmost part of the title BLOCK, not `#title_div` alone: with a
- *      caret the text is pushed right by its width (measured live: caret box 12px, title
- *      33px, own children 22px), so anchoring on the title alone would read the group's own
- *      child as foreign. Only matters if a caret is present but signal 2 did not fire.
- *      The walk is capped: a group's own nodes sit right after its title, whereas the LAST
- *      collapsed group on a form has no boundary behind it at all — measured live, the first
- *      node with height came 107 siblings later, deep inside an unrelated branch, and would
- *      have been mistaken for the group's content.
- *
- * @param base  element id prefix without suffix, e.g. `form1_ГруппаТовары`
- * @returns `true` collapsed, `false` expanded, `null` when the layout is unrecognised.
- */
+
+
 export const GROUP_STATE_FN = `function groupCollapsed(base) {
   const panelDiv = document.getElementById(base + '#panel_div');
   if (panelDiv) return getComputedStyle(panelDiv).display === 'none';
@@ -133,24 +54,8 @@ export const GROUP_STATE_FN = `function groupCollapsed(base) {
   return candidates ? true : null;
 }`;
 
-/**
- * Single source of truth for column derivation on HEADERLESS grids (no `.gridHead`).
- * 1C still puts `colindex` on body cells, so anchoring works without a header.
- * Returns ordered descriptors consumed identically by readers (readTable, getFormState)
- * and resolvers (findCellCoords, findGridCell, scanGridRows) so a synthesized name like
- * "Колонка1" always maps to the same physical cell on both read and write.
- *
- * Descriptor: { name, kind:'data'|'checkbox'|'picture', colindex, subTarget:'checkbox'|'title'|'text'|null }
- *  - colindex   — anchor: find the cell via line.children box with matching getAttribute('colindex').
- *  - subTarget  — node inside that box: 'checkbox' → .checkbox, 'title' → .gridBoxTitle,
- *                 'text' → .gridBoxText, null → box itself.
- *
- * A COMBINED mark-box (one box holding BOTH .checkbox AND non-empty .gridBoxTitle, e.g. the
- * value-list checkbox mark-lists) is split into TWO logical columns sharing one colindex:
- * "(checkbox)" (subTarget:checkbox) + "КолонкаN" (subTarget:title). Data columns are numbered
- * КолонкаN among themselves (checkbox/picture don't consume a number); duplicate
- * "(checkbox)"/"(picture)" get a " 2", " 3" suffix.
- */
+
+
 export const HEADERLESS_GRID_FN = `function synthHeaderlessColumns(grid) {
   function picInfo(cell) {
     if (!cell) return null;
@@ -195,26 +100,8 @@ export const HEADERLESS_GRID_FN = `function synthHeaderlessColumns(grid) {
   return cols;
 }`;
 
-/**
- * Single source of truth for columns of a grid WITH a header — the headed twin of
- * synthHeaderlessColumns above, and for the same reason: a column name must map to the same
- * physical cell for readers (readTable) and resolvers (click, row search, filter, fill).
- *
- * Column identity is `colindex` — 1С's own column id, present on both header boxes and body
- * cells. Geometry is the FALLBACK, used only for cells that have no header of their own
- * (sub-rows of a merged header, e.g. «Субконто Дт» over three stacked cells).
- *
- * Why colindex first: a wide header (ERP task list, «Исполнитель» spanning x 1085…1515) covers
- * the narrow headers below it («Срок» 1085…1251, «Выполнена» 1251…1515). Matching a cell by its
- * center-x alone puts the «Исполнитель» cell (center 1300) into the «Выполнена» group — which
- * both fakes a merged header (phantom «Выполнена 1/2») and glues foreign values together.
- * The write path (grid-edit.mjs) already resolves cells by colindex for exactly this reason.
- *
- * Column: { name, text, title, ci, x, right, y, h, fixed, kind?, subIdx? }
- *  - ci      — anchor; null for expanded sub-columns (their cells carry a different colindex).
- *  - subIdx  — set on «Имя 1/2/3» columns expanded from ONE header over several sub-rows;
- *              such a cell is found by its Y order inside the header's x-range.
- */
+
+
 export const COLUMN_MODEL_FN = HEADERLESS_GRID_FN + `
 function picInfoShared(cell) {
   if (!cell) return null;
@@ -427,16 +314,16 @@ function resolveColumnByName(model, name) {
       || null;
 }`;
 
-// Селекторы детекции формы. EDIT_SEL — «редактируемые» контролы (поля/кнопки): их наличие
-// исторически = «это форма». Но страницы настроек/справки (напр. «Интернет-поддержка и сервисы»)
-// собраны только из гиперссылок/frameButton/групп и НЕ имеют ни одного из этих трёх → форма не
-// детектировалась (form=null). ANY_SEL добавляет контентные/интерактивные классы декораций, чтобы
-// такие формы регистрировались. form0 (рабочий стол, тоже полон гиперссылок) исключается фильтром n>0.
+
+
+
+
+
 const FORM_DETECT_EDIT_SEL = 'input.editInput[id], textarea[id], a.press[id]';
 const FORM_DETECT_ANY_SEL = FORM_DETECT_EDIT_SEL + ', .staticTextHyper[id], .frameButton[id], .checkbox[id], .radio[id], .tumblerItem[id], .grid[id]';
 
-/** Detect active form number. Picks form with most visible elements, skipping form0.
- *  When modalSurface is visible — prefer the highest-numbered form (modal dialog). */
+
+
 export const DETECT_FORM_FN = HAS_VISIBLE_MODAL_FN + `
 function detectForm() {
   const editSel = ${JSON.stringify(FORM_DETECT_EDIT_SEL)};
@@ -468,8 +355,8 @@ function detectForm() {
   return pool.reduce((best, n) => metric[n] > metric[best] ? n : best);
 }`;
 
-/** Detect all open forms + modal state. Returns { activeForm, allForms, formCount, modal }.
- *  Works even when the open-windows tab bar is hidden. */
+
+
 export const DETECT_FORMS_FN = HAS_VISIBLE_MODAL_FN + `
 function detectForms() {
   const anySel = ${JSON.stringify(FORM_DETECT_ANY_SEL)};
@@ -483,7 +370,7 @@ function detectForms() {
   return { allForms: nums.sort((a, b) => a - b), formCount: nums.length, modal: hasVisibleModal() };
 }`;
 
-/** Read form state given prefix p. Returns { fields, buttons, tabs, texts, hyperlinks, table, iframes }. */
+
 export const READ_FORM_FN = HEADERLESS_GRID_FN + GROUP_STATE_FN + `
 function readForm(p) {
   const result = {};

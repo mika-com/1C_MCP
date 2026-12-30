@@ -1,17 +1,9 @@
-// hbk.mjs v1.0 — чтение файлов справки платформы 1С (*.hbk) без зависимостей.
-// Собственная реализация по открытому описанию формата (контейнер 1С 8 — тот же, что у .cf/.epf):
-//   заголовок 16 байт → блоки с ASCII-шапкой 31 байт ("\r\n<размер> <страница> <следующий> \r\n", hex)
-//   → таблица элементов (адрес заголовка, адрес тела, 0x7fffffff) → элементы:
-//   FileStorage (ZIP со страницами HTML), PackBlock (одна deflate-запись ZIP без каталога — оглавление
-//   в скобочном формате 1С), IndexPackBlock, PackLookup, MainData, IndexMainData, Book.
-// Содержимое справки 1С в репозитории не хранится: всё читается из установленной у пользователя платформы.
-
 import { inflateRawSync, constants as Z } from 'node:zlib';
 
 const SPLITTER = 0x7fffffff;
 const BLOCK_HEADER = 31;
 
-// ---------- контейнер ----------
+
 
 function readBlockHeader(buf, pos) {
   if (pos < 0 || pos + BLOCK_HEADER > buf.length || buf[pos] !== 0x0d || buf[pos + 1] !== 0x0a) {
@@ -21,7 +13,7 @@ function readBlockHeader(buf, pos) {
   return { dataSize: hex(2), pageSize: hex(11), next: hex(20), start: pos + BLOCK_HEADER };
 }
 
-// Документ контейнера: цепочка блоков; размер данных берётся из первого блока.
+
 export function readDocument(buf, pos) {
   const first = readBlockHeader(buf, pos);
   const out = Buffer.alloc(first.dataSize);
@@ -35,7 +27,7 @@ export function readDocument(buf, pos) {
   return off === out.length ? out : out.subarray(0, off);
 }
 
-// Элементы контейнера: имя → смещение тела.
+
 export function readContainer(buf) {
   if (buf.length < 16 + BLOCK_HEADER) throw new Error('hbk: файл слишком мал');
   const table = readDocument(buf, 16);
@@ -45,7 +37,7 @@ export function readContainer(buf) {
     const bodyAddr = table.readInt32LE(i + 4);
     if (table.readInt32LE(i + 8) !== SPLITTER) break;
     const header = readDocument(buf, headerAddr);
-    // дата создания (8) + дата изменения (8) + атрибуты (4) + имя UTF-16LE + 4 нулевых байта
+
     let name = header.toString('utf16le', 20, header.length - (header.length >= 24 ? 4 : 0));
     name = name.replace(/\0+$/, '');
     if (bodyAddr !== SPLITTER) entries.set(name, bodyAddr);
@@ -57,7 +49,7 @@ export function readContainer(buf) {
   };
 }
 
-// ---------- ZIP ----------
+
 
 const SIG_LOCAL = 0x04034b50;
 const SIG_CENTRAL = 0x02014b50;
@@ -82,8 +74,8 @@ function decodeName(b, utf8) {
   return utf8 || !/[\x80-\xff]/.test(b.toString('latin1')) ? b.toString('utf8') : new TextDecoder('ibm866').decode(b);
 }
 
-// Каталог архива: имя → { off, method, csize }. Сначала центральный каталог (EOCD); если его нет
-// или он битый — перебор всех сигнатур локальных записей (так устроены часть FileStorage и PackBlock).
+
+
 export function readZipIndex(zip) {
   const files = new Map();
   const min = Math.max(0, zip.length - 22 - 0xffff);
@@ -125,7 +117,7 @@ export function readZipEntry(zip, info) {
   return entryData(zip, info.off, info.method, info.csize);
 }
 
-// PackBlock: первая локальная запись ZIP (каталога нет).
+
 export function readFirstZipEntry(zip) {
   const p = zip.indexOf('PK\x03\x04', 0, 'latin1');
   if (p < 0) return inflate(zip);
@@ -137,7 +129,7 @@ export function normalizePath(p) {
   return String(p || '').replace(/\\/g, '/').replace(/^v8help:\/\/[^/]+\//, '').replace(/^\/+/, '').replace(/#.*$/, '');
 }
 
-// ---------- оглавление (скобочный формат 1С) ----------
+
 
 export function tokenize(text) {
   const tokens = [];
@@ -164,7 +156,7 @@ export function tokenize(text) {
   return tokens;
 }
 
-// Разбор произвольного значения: число/строка/список.
+
 function parseValue(tokens, pos) {
   const t = tokens[pos];
   if (t === '{') {
@@ -176,7 +168,7 @@ function parseValue(tokens, pos) {
   return { v: t === undefined ? undefined : (/^-?\d+$/.test(t) ? Number(t) : t), pos: pos + 1 };
 }
 
-// Узел: {id, parent, childCount, child1..childN, {n, n, {n, n, {"ru","Имя"}, {"en","Name"}}, "путь.html"}}
+
 export function parseToc(text) {
   const tokens = tokenize(text);
   const { v: root } = parseValue(tokens, 0);
@@ -205,7 +197,7 @@ export function parseToc(text) {
   return nodes;
 }
 
-// ---------- страницы HTML ----------
+
 
 const ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ', laquo: '«', raquo: '»', mdash: '—', ndash: '–', hellip: '…', copy: '©' };
 export function decodeEntities(s) {
@@ -238,10 +230,10 @@ export function decodeHtml(bytes) {
   try { return new TextDecoder(cs).decode(bytes); } catch { return bytes.toString('utf8'); }
 }
 
-// Страница → { title, sections: [{ name, text, code }] }.
+
 export function parsePage(html) {
   let body = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html;
-  // сведения о версии («Доступен, начиная с версии …») — отдельной секцией
+
   const since = [];
   body = body.replace(/<div[^>]*class="?__SINCE_SHOW_STYLE__"?[^>]*>([\s\S]*?)<\/div>/gi, (m, t) => { since.push(htmlToText(t)); return ''; })
     .replace(/<p[^>]*class="?V8SH_versionInfo"?[^>]*>([\s\S]*?)<\/p>/gi, (m, t) => { since.push(htmlToText(t)); return ''; });

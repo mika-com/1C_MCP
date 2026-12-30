@@ -1,6 +1,4 @@
-﻿# template-add v1.27 — Add template to 1C object (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-param(
+﻿param(
 	[Parameter(Mandatory)]
 	[Alias("ProcessorName")]
 	[string]$ObjectName,
@@ -20,7 +18,7 @@ param(
 
 	[switch]$SetMainSKD
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -32,11 +30,11 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -93,7 +91,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -110,7 +108,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -142,8 +140,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -163,7 +161,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- Маппинг типов ---
+
 
 $typeMap = @{
 	"HTML"                = @{ TemplateType = "HTMLDocument";        Ext = ".xml" }
@@ -175,7 +173,7 @@ $typeMap = @{
 
 $tmpl = $typeMap[$TemplateType]
 
-# --- Проверки ---
+
 
 $objectTypeFolders = @(
 	"Reports", "DataProcessors", "Documents", "Catalogs",
@@ -208,16 +206,16 @@ $processorDir = Join-Path $SrcDir $ObjectName
 $templatesDir = Join-Path $processorDir "Templates"
 $templateMetaPath = Join-Path $templatesDir "$TemplateName.xml"
 
-# Код языка идёт и в текст XML, и в имя файла страницы, поэтому проверяем его до записи:
-# пустое значение дало бы файл «.html» и пустой <Page></Page>, разделитель пути — запись мимо
-# каталога страниц, а зарезервированное имя устройства (nul, con, prn, aux, com1…, lpt1…) на
-# Windows уводит запись в само устройство: py-порт при -Lang nul молча писал <Page>nul</Page>
-# и пустой каталог с кодом 0. Все отказы платформы были бы тихими.
-#
-# Якоря `\A…\z`, а не `^…$`: последние в обоих языках допускают перевод строки в конце.
-#
-# Копия этой функции есть в help-add (навыки автономны, формат «дескриптор + страница» у них
-# общий). Держать копии одинаковыми — сознательно; за дрейфом следит check-inline-drift.
+
+
+
+
+
+
+
+
+
+
 function Test-LangCode([string]$code) {
 	if ($code -notmatch '\A[A-Za-z0-9_-]+\z') { return $false }
 	if ($code -match '\A(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])\z') { return $false }
@@ -229,9 +227,9 @@ if (-not (Test-LangCode $Lang)) {
 	exit 1
 }
 
-# Существующий HTML-макет — не всегда повод отказать: в один макет платформа кладёт
-# несколько языков (<Page> на каждый, страницы рядом), и повторный вызов с другим -Lang
-# добавляет страницу. Для остальных типов поведение прежнее — отказ.
+
+
+
 $addLangMode = $false
 if (Test-Path $templateMetaPath) {
 	$existingType = $null
@@ -251,30 +249,30 @@ if (Test-Path $templateMetaPath) {
 
 Assert-EditAllowed $rootXmlPath 'editable'
 
-# --- Создание каталогов ---
+
 
 $templateExtDir = Join-Path (Join-Path $templatesDir $TemplateName) "Ext"
 New-Item -ItemType Directory -Path $templateExtDir -Force | Out-Null
 
-# --- Кодировка ---
+
 
 $encBom = New-Object System.Text.UTF8Encoding($true)
 
-# Скелет HTML-страницы макета — в том же виде, в каком его пишет редактор платформы
-# (одной строкой, парный </meta>): первое сохранение в Конфигураторе даст минимальный
-# дифф. Нужен в двух местах (новый макет и добавление языка) — поэтому одной переменной.
+
+
+
 $htmlSkeleton = @"
 <!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN"><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></meta></head><body>
 </body></html>
 "@
 
-# --- Detect format version ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -284,8 +282,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -296,33 +294,33 @@ function Detect-FormatVersion([string]$dir) {
 	return "2.17"
 }
 
-# Версию берём прежде всего из корня самого объекта — он её несёт всегда, а у автономной
-# внешней обработки/отчёта подниматься к Configuration.xml просто некуда.
+
+
 $formatVersion = $null
 $objHead = [System.IO.File]::ReadAllText((Resolve-Path $rootXmlPath).Path, [System.Text.Encoding]::UTF8)
 $objHead = $objHead.Substring(0, [Math]::Min(2000, $objHead.Length))
 if ($objHead -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { $formatVersion = $Matches[1] }
 if (-not $formatVersion) { $formatVersion = Detect-FormatVersion (Resolve-Path $SrcDir).Path }
 
-# Объявления пространств имён — одной переменной: место эмиссии её только интерполирует.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
 $xmlnsDecl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-# дописать в конец нельзя.
+
+
+
 if ((Get-FormatRank $formatVersion) -ge 221) {
 	$xmlnsDecl = $xmlnsDecl -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style='
 }
 
-# --- 1. Метаданные макета (Templates/<TemplateName>.xml) ---
+
 
 $templateUuid = [guid]::NewGuid().ToString()
 
@@ -345,21 +343,21 @@ $templateMetaXml = @"
 </MetaDataObject>
 "@
 
-# XML в каноне выгрузки Конфигуратора: CRLF в разделителях, без перевода в конце.
-#
-# Копия этой функции есть в каждом навыке-эмиттере (навыки автономны). Держать
-# копии одинаковыми — сознательно: разошедшиеся копии сводят на нет весь смысл.
-#
-# HTML-страница макета сюда НЕ идёт — платформа хранит её с LF.
+
+
+
+
+
+
 function Write-XmlFile([string]$path, [string]$text, $encoding) {
 	$t = ($text -replace "`r`n", "`n") -replace "`n", "`r`n"
 	[System.IO.File]::WriteAllText($path, $t.TrimEnd("`r", "`n"), $encoding)
 }
 
-# --- 1a. Добавление страницы на другом языке в существующий HTML-макет ---
-# Метаданные макета и ChildObjects здесь НЕ трогаем: и то и другое уже на месте,
-# перезапись сменила бы UUID. Язык, не объявленный в Languages/ конфигурации, платформа
-# принимает и возвращает при выгрузке (проверено на 8.3.27) — состав языков не проверяем.
+
+
+
+
 if ($addLangMode) {
 	$descPath = Join-Path $templateExtDir "Template.xml"
 	$pageDir = Join-Path $templateExtDir "Template"
@@ -367,27 +365,27 @@ if ($addLangMode) {
 	$langs = @()
 	$descVersion = $formatVersion
 
-	# Сначала РАЗБОР состояния, и только в самом конце запись: иначе отказ на полпути
-	# оставляет макет разобранным (страница есть, дескриптора нет) — а такую раскладку
-	# платформа снова молча игнорирует.
+
+
+
 	$legacyPending = $false
 	$pagePath = Join-Path $pageDir "$Lang.html"
 
 	if (Test-Path $descPath) {
 		$descText = [System.IO.File]::ReadAllText((Resolve-Path $descPath).Path, [System.Text.Encoding]::UTF8)
-		# Версию берём из самого дескриптора: правка чужой выгрузки не должна менять формат.
+
 		if ($descText -match '<Help[^>]+version="(\d+\.\d+)"') { $descVersion = $Matches[1] }
 		$langs = @([regex]::Matches($descText, '<Page>([^<]+)</Page>') | ForEach-Object { $_.Groups[1].Value })
-		# Полумигрированное дерево: дескриптор уже есть, а старый Ext/Template.html остался рядом.
-		# Платформа его игнорирует, поэтому текст в нём пропадёт незаметно — говорим вслух.
+
+
 		if (Test-Path $legacyPagePath) {
 			Write-Host "[WARN] Рядом лежит старый Ext/Template.html — платформа его игнорирует."
 			Write-Host "       Перенесите нужное в Template/<язык>.html и удалите его."
 		}
 	} elseif (Test-Path $legacyPagePath) {
-		# Раскладка до v1.24 — одиночный Ext/Template.html, который платформа молча игнорирует.
-		# Языка у него нет, но создать его могла только версия навыка без параметра -Lang,
-		# то есть это страница на языке по умолчанию.
+
+
+
 		if (Test-Path (Join-Path $pageDir "ru.html")) {
 			Write-Error "Макет разобран: есть и старый Ext/Template.html, и Template/ru.html — что из них актуально, решать не навыку.`nОставьте один файл и повторите."
 			exit 1
@@ -396,16 +394,16 @@ if ($addLangMode) {
 		$langs = @("ru")
 	}
 
-	# Файл страницы НИКОГДА не перезаписываем: в нём может лежать текст макета.
-	# Ошибка — только когда добавлять нечего: язык уже в дескрипторе И страница на диске.
-	# При миграции проверять нечего: langs там задан нами же, а страница появится переносом.
+
+
+
 	if (($langs -contains $Lang) -and (Test-Path $pagePath) -and -not $legacyPending) {
 		Write-Error "Страница макета на языке '$Lang' уже существует: $pagePath"
 		exit 1
 	}
 
-	# Порядок страниц — по коду языка (в выгрузке ERP так во всех 54 двуязычных макетах).
-	# Сравнение ordinal, а не культурное: иначе порты разойдутся на ровном месте.
+
+
 	if (-not ($langs -contains $Lang)) { $langs = @($langs + $Lang) }
 	[Array]::Sort($langs, [System.StringComparer]::Ordinal)
 
@@ -417,7 +415,7 @@ $pagesXml
 </Help>
 "@
 
-	# --- запись ---
+
 	New-Item -ItemType Directory -Path $pageDir -Force | Out-Null
 	if ($legacyPending) {
 		Move-Item -LiteralPath $legacyPagePath -Destination (Join-Path $pageDir "ru.html")
@@ -426,7 +424,7 @@ $pagesXml
 	}
 	Write-XmlFile $descPath $descXml $encBom
 	if (Test-Path $pagePath) {
-		# При миграции про сохранённое содержимое уже сказано выше — не повторяемся.
+
 		if (-not $legacyPending) {
 			Write-Host "[WARN] Страница $Lang.html уже лежала на диске — содержимое сохранено, дописан только <Page>."
 		}
@@ -442,19 +440,19 @@ $pagesXml
 
 Write-XmlFile $templateMetaPath $templateMetaXml $encBom
 
-# --- 2. Содержимое макета (Templates/<TemplateName>/Ext/Template.<ext>) ---
+
 
 $templateFilePath = Join-Path $templateExtDir "Template$($tmpl.Ext)"
-# Куда класть текст макета. Совпадает с $templateFilePath у всех типов, кроме HTML:
-# там содержимое живёт в отдельной странице, а Template.xml — только дескриптор.
+
+
 $templateBodyPath = $templateFilePath
 
 switch ($TemplateType) {
 	"HTML" {
-		# HTML-макет платформа хранит парой, как справку: дескриптор Ext/Template.xml
-		# со списком страниц и сама страница Ext/Template/<язык>.html (картинки —
-		# рядом в _files/). Одиночный Ext/Template.html платформа молча игнорирует:
-		# загрузка проходит без ошибок, а макет в базе пустой.
+
+
+
+
 		$pageXml = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <Help xmlns="http://v8.1c.ru/8.3/xcf/extrnprops" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="$formatVersion">
@@ -467,7 +465,7 @@ switch ($TemplateType) {
 		New-Item -ItemType Directory -Path $pageDir -Force | Out-Null
 		$templateBodyPath = Join-Path $pageDir "$Lang.html"
 
-		# Страница — с LF: платформа хранит HTML именно так.
+
 		$content = ($htmlSkeleton -replace "`r`n", "`n")
 		[System.IO.File]::WriteAllText($templateBodyPath, $content, $encBom)
 	}
@@ -475,9 +473,9 @@ switch ($TemplateType) {
 		[System.IO.File]::WriteAllText($templateFilePath, "", $encBom)
 	}
 	"SpreadsheetDocument" {
-		# Пустой макет — самозакрывающимся корнем: пустых пар платформа не пишет
-		# ни в одной форме (0 на 65 040 XML выгрузки acc_8.3.27, включая разнесённые
-		# по строкам). Для XML `<A/>` и `<A></A>` тождественны по спецификации.
+
+
+
 		$content = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <SpreadsheetDocument xmlns="http://v8.1c.ru/spreadsheet/document" xmlns:ss="http://v8.1c.ru/spreadsheet/document" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xs="http://www.w3.org/2001/XMLSchema"/>
@@ -508,7 +506,7 @@ switch ($TemplateType) {
 	}
 }
 
-# --- 3. Модификация корневого XML ---
+
 
 $rootXmlFull = Resolve-Path $rootXmlPath
 $xmlDoc = New-Object System.Xml.XmlDocument
@@ -524,7 +522,7 @@ if (-not $childObjects) {
 	exit 1
 }
 
-# Добавить <Template> в конец ChildObjects — идемпотентно (не дублировать уже зарегистрированный)
+
 $alreadyRegistered = [bool]$childObjects.SelectSingleNode("md:Template[text()='$TemplateName']", $nsMgr)
 
 if (-not $alreadyRegistered) {
@@ -537,7 +535,7 @@ if ($childObjects.ChildNodes.Count -eq 0) {
 	$childObjects.AppendChild($xmlDoc.CreateWhitespace("`n`t`t")) | Out-Null
 } else {
 	$lastChild = $childObjects.LastChild
-	# Вставить перед закрывающим whitespace (если есть), или в конец
+
 	if ($lastChild.NodeType -eq [System.Xml.XmlNodeType]::Whitespace) {
 		$childObjects.InsertBefore($xmlDoc.CreateWhitespace("`n`t`t`t"), $lastChild) | Out-Null
 		$childObjects.InsertBefore($templateElem, $lastChild) | Out-Null
@@ -549,11 +547,11 @@ if ($childObjects.ChildNodes.Count -eq 0) {
 }
 }
 
-# --- 4. MainDataCompositionSchema (для ExternalReport / Report) ---
+
 
 $mainDCSUpdated = $false
 if ($TemplateType -eq "DataCompositionSchema") {
-	# Определяем корневой элемент объекта
+
 	$reportLikeTypes = @("ExternalReport", "Report")
 	$objectTypeNode = $null
 	$objectTypeName = $null
@@ -579,13 +577,13 @@ if ($TemplateType -eq "DataCompositionSchema") {
 	}
 }
 
-# Сохранить с BOM
+
 $settings = New-Object System.Xml.XmlWriterSettings
 $settings.Encoding = $encBom
 $settings.Indent = $false
 $settings.NewLineHandling = [System.Xml.NewLineHandling]::None
 
-# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 $memStream = New-Object System.IO.MemoryStream
 $writer = [System.Xml.XmlWriter]::Create($memStream, $settings)
 $xmlDoc.Save($writer)
@@ -595,12 +593,12 @@ $xmlText = [System.Text.Encoding]::UTF8.GetString($memStream.ToArray())
 $memStream.Close()
 if ($xmlText.Length -gt 0 -and $xmlText[0] -eq [char]0xFEFF) { $xmlText = $xmlText.Substring(1) }
 $xmlText = $xmlText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 $xmlText = [regex]::Replace($xmlText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 $targetEol = if ((Test-Path -LiteralPath $rootXmlFull.Path) -and ([System.IO.File]::ReadAllText($rootXmlFull.Path) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 $xmlText = ($xmlText -replace "`r`n", "`n") -replace "`n", $targetEol
 [System.IO.File]::WriteAllText($rootXmlFull.Path, $xmlText, $encBom)

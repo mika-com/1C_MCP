@@ -1,6 +1,4 @@
-﻿# meta-compile v1.120 — Compile 1C metadata object from JSON
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[string]$JsonPath,
@@ -8,7 +6,7 @@ param(
 	[Parameter(Mandatory)]
 	[string]$OutputDir
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -18,17 +16,17 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -46,15 +44,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -83,7 +81,7 @@ function Read-JsonInputFile([string]$path) {
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- 1. Load and validate JSON ---
+
 
 if (-not (Test-Path $JsonPath)) {
 	Write-Error "File not found: $JsonPath"
@@ -93,11 +91,11 @@ if (-not (Test-Path $JsonPath)) {
 $json = Read-JsonInputFile $JsonPath
 $def = ConvertFrom-JsonInput $json $JsonPath
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -154,7 +152,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -171,7 +169,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -203,8 +201,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -226,16 +224,16 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 
 Assert-EditAllowed $OutputDir 'editable'
 
-# --- Batch mode: JSON array of objects ---
+
 if ($def -is [array] -or ($null -ne $def -and $def.GetType().BaseType.Name -eq 'Array')) {
 	$batchOk = 0
 	$batchFail = 0
 	$idx = 0
 	foreach ($item in $def) {
 		$idx++
-		# Имя с GUID, а не "batch-$idx": фиксированное имя в общем %TEMP% сталкивало
-		# два параллельных запуска навыка на одной машине — Set-Content падал с
-		# «file is being used by another process». py-порт уже брал mkstemp.
+
+
+
 		$tmpJson = Join-Path ([System.IO.Path]::GetTempPath()) "meta-compile-batch-$idx-$([guid]::NewGuid().ToString('N')).json"
 		try {
 			$item | ConvertTo-Json -Depth 20 | Set-Content -Encoding UTF8 $tmpJson
@@ -251,12 +249,12 @@ if ($def -is [array] -or ($null -ne $def -and $def.GetType().BaseType.Name -eq '
 	exit 0
 }
 
-# Normalize field synonyms: accept "objectType" as alias for "type"
+
 if (-not $def.type -and $def.objectType) {
 	$def | Add-Member -NotePropertyName "type" -NotePropertyValue $def.objectType
 }
 
-# Object type synonyms (Russian → English)
+
 $script:objectTypeSynonyms = @{
 	"Справочник"              = "Catalog"
 	"Каталог"                 = "Catalog"
@@ -289,54 +287,54 @@ $script:objectTypeSynonyms = @{
 	"ВнешнийИсточникДанных"   = "ExternalDataSource"
 }
 
-# Enum property value synonyms — model often gets these slightly wrong
+
 $script:enumValueAliases = @{
-	# RegisterType (AccumulationRegister)
+
 	"Balances"  = "Balance";  "Остатки" = "Balance";  "Обороты" = "Turnovers"
-	# WriteMode (InformationRegister)
+
 	"RecordSubordinate" = "RecorderSubordinate"; "Subordinate" = "RecorderSubordinate"
 	"ПодчинениеРегистратору" = "RecorderSubordinate"; "Независимый" = "Independent"
-	# DependenceOnCalculationTypes (ChartOfCalculationTypes)
+
 	"NotDependOnCalculationTypes" = "DontUse"; "NoDependence" = "DontUse"; "NotUsed" = "DontUse"
 	"Depend" = "OnActionPeriod"; "ПоПериодуДействия" = "OnActionPeriod"
-	# InformationRegisterPeriodicity
+
 	"None" = "Nonperiodical"; "Daily" = "Day"; "Monthly" = "Month"
 	"Quarterly" = "Quarter"; "Yearly" = "Year"
 	"Непериодический" = "Nonperiodical"; "Секунда" = "Second"; "День" = "Day"
 	"Месяц" = "Month"; "Квартал" = "Quarter"; "Год" = "Year"
 	"ПозицияРегистратора" = "RecorderPosition"
-	# DataLockControlMode
+
 	"Автоматический" = "Automatic"; "Управляемый" = "Managed"
-	# FullTextSearch
+
 	"Использовать" = "Use"; "НеИспользовать" = "DontUse"
-	# Posting
+
 	"Разрешить" = "Allow"; "Запретить" = "Deny"
-	# EditType
+
 	"ВДиалоге" = "InDialog"; "ВСписке" = "InList"; "ОбаСпособа" = "BothWays"
-	# DefaultPresentation
+
 	"ВВидеНаименования" = "AsDescription"; "ВВидеКода" = "AsCode"
-	# FillChecking
+
 	"НеПроверять" = "DontCheck"; "Ошибка" = "ShowError"
-	# Indexing
+
 	"НеИндексировать" = "DontIndex"; "Индексировать" = "Index"
 	"ИндексироватьСДопУпорядочиванием" = "IndexWithAdditionalOrder"
 }
 
-# Valid enum values per property (from meta-validate)
+
 $script:validEnumValues = @{
 	"RegisterType"                   = @("Balance","Turnovers")
 	"WriteMode"                      = @("Independent","RecorderSubordinate")
 	"InformationRegisterPeriodicity" = @("Nonperiodical","Second","Day","Month","Quarter","Year","RecorderPosition")
 	"DependenceOnCalculationTypes"   = @("DontUse","OnActionPeriod","OnRegistrationPeriod")
-	# AutomaticAndManaged — только у внешнего источника данных и его таблиц: там режим может
-	# решаться на уровне таблицы, у прочих объектов такого значения нет.
+
+
 	"DataLockControlMode"            = @("Automatic","Managed","AutomaticAndManaged")
 	"FullTextSearch"                 = @("Use","DontUse")
 	"DataHistory"                    = @("Use","DontUse")
 	"DefaultPresentation"            = @("AsDescription","AsCode")
-	# Уточнение по виду объекта («Вид.Свойство») — проверяется раньше общего списка. AsNumber
-	# («в виде номера») есть только у задачи: у справочника и прочих платформа его отвергает
-	# («Неверное значение перечисления», 8.3.24 и 8.5.1).
+
+
+
 	"Task.DefaultPresentation"       = @("AsDescription","AsNumber")
 	"Posting"                        = @("Allow","Deny")
 	"RealTimePosting"                = @("Allow","Deny")
@@ -361,8 +359,8 @@ $script:validEnumValues = @{
 	"SearchStringModeOnInputByString"= @("Begin","AnyPart")
 	"FullTextSearchOnInputByString"  = @("Use","DontUse")
 	"Category"                       = @("NavigationPanel","ActionsPanel","FormCommandBar","FormNavigationPanel")
-	# Значения — по XSD платформы; не встреченные в выгрузках БП/УНФ/ERP подтверждены загрузкой и
-	# выгрузкой на 8.3.24 и 8.5.1. Имя с разным смыслом у разных владельцев — только ключом «Контекст.Свойство».
+
+
 	"ChoiceFoldersAndItems"             = @("Items","Folders","FoldersAndItems")
 	"NumberPeriodicity"                 = @("Nonperiodical","Year","Quarter","Month","Day")
 	"ParameterUseMode"                  = @("Single","Multiple")
@@ -388,19 +386,19 @@ $script:validEnumValues = @{
 	"HTTPMethod"                        = @("GET","HEAD","PUT","POST","DELETE","PATCH","MERGE","OPTIONS","TRACE","CONNECT","PROPFIND","PROPPATCH","MOVE","COPY","LOCK","UNLOCK","MKCOL","Any")
 	"TransferDirection"                 = @("In","Out","InOut")
 	"ValueChange"                       = @("Clear","DontChange")
-	# QuickChoice у справочника и других ссылочных — булево; перечислением он бывает здесь:
+
 	"Constant.QuickChoice"              = @("Auto","Use","DontUse")
 	"CommonAttribute.QuickChoice"       = @("Auto","Use","DontUse")
 	"Attribute.QuickChoice"             = @("Auto","Use","DontUse")
-	# Use: у реквизита и ТЧ — для групп/элементов; у состава общего реквизита — Auto/Use/DontUse;
-	# у регламентного задания — булево, у параметра функциональных опций — список (общего ключа нет).
+
+
 	"Attribute.Use"                     = @("ForItem","ForFolder","ForFolderAndItem")
 	"TabularSection.Use"                = @("ForItem","ForFolder","ForFolderAndItem")
 	"CommonAttributeContent.Use"        = @("Auto","Use","DontUse")
 }
 
-# --- Группы команд объекта (командный интерфейс) ---
-# Группы командного интерфейса РАЗДЕЛА (панель навигации/действий): команда БЕЗ параметра. Группы формы: параметр доступен.
+
+
 $script:sectionCommandGroups = @(
 	"NavigationPanelImportant","NavigationPanelOrdinary","NavigationPanelSeeAlso",
 	"ActionsPanelCreate","ActionsPanelReports","ActionsPanelTools"
@@ -410,7 +408,7 @@ $script:formCommandGroups = @(
 	"FormNavigationPanelImportant","FormNavigationPanelGoTo","FormNavigationPanelSeeAlso"
 )
 $script:validCommandGroups = $script:sectionCommandGroups + $script:formCommandGroups
-# Прощающий ввод: русские подписи групп → канон
+
 $script:commandGroupAliases = @{
 	"Панель навигации.Важное"                     = "NavigationPanelImportant"
 	"Панель навигации.Обычное"                    = "NavigationPanelOrdinary"
@@ -426,7 +424,7 @@ $script:commandGroupAliases = @{
 	"Панель навигации формы.См. также"            = "FormNavigationPanelSeeAlso"
 }
 
-# Резолв группы команды: рус-синоним → канон; ГруппаКоманд.X → CommandGroup.X; пусто → ошибка с подсказкой.
+
 function Resolve-CommandGroup {
 	param([string]$raw, [string]$cmdName)
 	$g = "$raw".Trim()
@@ -443,27 +441,27 @@ function Normalize-EnumValue {
 	param([string]$propName, [string]$value)
 	$valid = $script:validEnumValues["$script:objType.$propName"]
 	if (-not $valid) { $valid = $script:validEnumValues[$propName] }
-	# 1. Check alias dictionary — silent auto-correct. Словарь общий для всех свойств: у свойства со
-	# списком алиас берётся, только если его результат в списке (иначе «None» дало бы Nonperiodical везде)
+
+
 	if ($script:enumValueAliases.ContainsKey($value)) {
 		$aliased = $script:enumValueAliases[$value]
 		if (-not $valid -or $valid -ccontains $aliased) { return $aliased }
 	}
-	# 2. Case-insensitive match against valid values — silent. Список вида объекта — раньше общего.
+
 	if ($valid) {
 		foreach ($v in $valid) {
 			if ($v -ieq $value) { return $v }
 		}
-		# 3. Known property, unknown value — error with hint
+
 		Write-Error "Invalid value '$value' for property '$propName'. Valid values: $($valid -join ', ')"
 		exit 1
 	}
-	# 4. Unknown property — pass-through (no validation data)
+
 	return $value
 }
 
-# Значение перечисления из поля объекта DSL (реквизит, таблица внешнего источника…). Не задано —
-# только null или пустая строка: false — значение, его проверит список, а не молча заменит умолчание.
+
+
 function Get-EnumField($obj, [string]$field, [string]$propName) {
 	if ($null -eq $obj) { return "" }
 	$v = $obj.$field
@@ -471,8 +469,8 @@ function Get-EnumField($obj, [string]$field, [string]$propName) {
 	return (Normalize-EnumValue $propName "$v")
 }
 
-# QuickChoice-перечисление (реквизит, константа, общий реквизит) из булева: true → Use, false → DontUse;
-# строки "true"/"false" — так же (строчная форма). Иначе $null — значение идёт обычной нормализацией.
+
+
 function ConvertFrom-QuickChoiceBool($v) {
 	if ($v -is [bool]) { return $(if ($v) { 'Use' } else { 'DontUse' }) }
 	if ("$v" -eq 'true') { return 'Use' }
@@ -480,11 +478,11 @@ function ConvertFrom-QuickChoiceBool($v) {
 	return $null
 }
 
-# Helper: read enum property from $def with default and normalization
+
 function Get-EnumProp {
 	param([string]$propName, [string]$fieldName, [string]$default)
 	$val = $def.$fieldName
-	# Не задано — только null или пустая строка: false у перечисления — значение, а не «по умолчанию»
+
 	if ($null -eq $val -or "$val" -eq '') { return (Normalize-EnumValue $propName $default) }
 	if ($propName -ceq 'QuickChoice') {
 		$qcb = ConvertFrom-QuickChoiceBool $val
@@ -493,7 +491,7 @@ function Get-EnumProp {
 	return (Normalize-EnumValue $propName "$val")
 }
 
-# Bool object-свойство: presence-aware (иначе false-значение спутать с отсутствием). Прощаем строки.
+
 function Get-BoolProp {
 	param([string]$fieldName, [bool]$default)
 	$val = $def.$fieldName
@@ -502,8 +500,8 @@ function Get-BoolProp {
 	return ("$val" -match '^(true|1|да|истина)$')
 }
 
-# Прощающая нормализация ссылки на форму: рус корень (Справочник→Catalog), сегмент Форма→Form,
-# короткая запись "Тип.Объект.ИмяФормы" (без Form) → вставка Form. Уже канон англ. → без изменений.
+
+
 function Normalize-FormRef {
 	param([string]$s)
 	if (-not $s) { return $s }
@@ -516,15 +514,15 @@ function Normalize-FormRef {
 	return ($parts -join '.')
 }
 
-# Ссылка на форму по умолчанию: непустая → <Tag>значение</Tag>, иначе <Tag/>.
+
 function Emit-FormRef {
 	param([string]$i, [string]$tag, $val)
 	if ($val) { X "$i<$tag>$(Esc-XmlText (Normalize-FormRef "$val"))</$tag>" } else { X "$i<$tag/>" }
 }
 
-# Ссылка verbatim (без Normalize-FormRef): для форм/схем/хранилищ Report/DataProcessor, где имя формы может быть
-# буквально «Форма» (Normalize-FormRef перевёл бы имя-сегмент Форма→Form, испортив ссылку) либо ref не-форменного
-# вида (SettingsStorage.X / Report.X.Template.Y). Декомпилятор пишет полный путь → passthrough.
+
+
+
 function Emit-VerbatimRef {
 	param([string]$i, [string]$tag, $val)
 	if ($val) { X "$i<$tag>$(Esc-XmlText "$val")</$tag>" } else { X "$i<$tag/>" }
@@ -535,7 +533,7 @@ if (-not $def.type) {
 	exit 1
 }
 
-# Resolve type synonym
+
 $objType = "$($def.type)"
 if ($script:objectTypeSynonyms.ContainsKey($objType)) {
 	$objType = $script:objectTypeSynonyms[$objType]
@@ -549,9 +547,9 @@ $validTypes = @("Catalog","Document","Enum","Constant","InformationRegister","Ac
 	"Sequence","FilterCriterion","DocumentNumerator","SettingsStorage","CommonForm",
 	"SessionParameter","CommonCommand","CommandGroup","CommonAttribute","FunctionalOptionsParameter","WSReference",
 	"CommonPicture","CommonTemplate","ExternalDataSource")
-# -notin регистронезависим, поэтому "catalog" проходил проверку и дальше шёл в ИМЯ ТЕГА и в
-# Configuration.xml как есть — выгрузка получалась с <catalog>, которую платформа не принимает.
-# Прощаем регистр, но приводим к канону списка.
+
+
+
 $canonType = $validTypes | Where-Object { $_ -eq $objType } | Select-Object -First 1
 if ($canonType) { $objType = $canonType }
 if ($objType -notin $validTypes) {
@@ -566,7 +564,7 @@ if (-not $def.name) {
 
 $objName = "$($def.name)"
 
-# --- 2. XML helpers ---
+
 
 $script:xml = New-Object System.Text.StringBuilder 32768
 
@@ -579,13 +577,13 @@ function Esc-Xml {
 	param([string]$s)
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;').Replace('"','&quot;')
 }
-# Эскейп ТЕКСТА элемента: только & < > (кавычки в тексте 1С держит raw, экранирование только для атрибутов).
+
 function Esc-XmlText {
 	param([string]$s)
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;')
 }
 
-# ML-значение: строка → один <v8:item> ru; объект {lang: content} → item на язык (в порядке ключей).
+
 function Emit-MLItems {
 	param([string]$indent, $val)
 	if ($val -is [System.Collections.IDictionary]) {
@@ -602,7 +600,7 @@ function Emit-MLItems {
 }
 function Emit-MLText {
 	param([string]$indent, [string]$tag, $text)
-	# Пусто (null / пустая строка) → самозакрывающийся тег.
+
 	if (($null -eq $text) -or (($text -is [string]) -and ($text -eq ''))) {
 		X "$indent<$tag/>"
 		return
@@ -616,18 +614,18 @@ function New-Guid-String {
 	return [System.Guid]::NewGuid().ToString()
 }
 
-# --- 3. CamelCase splitter ---
+
 
 function Split-CamelCase {
 	param([string]$name)
 	if (-not $name) { return $name }
-	# Insert space before uppercase that follows lowercase (Cyrillic + Latin)
+
 	$result = [regex]::Replace($name, '([а-яё])([А-ЯЁ])', '$1 $2')
 	$result = [regex]::Replace($result, '([a-z])([A-Z])', '$1 $2')
-	# Лоуэркейзим хвост, СОХРАНЯЯ аббревиатуры (зеркало эвристики платформы): максимальный прогон
-	# заглавных длиной >=2, если сразу за ним НЕ буква (пробел/цифра/спецсимвол/конец) — остаётся заглавным
-	# (НДС, ЕГАИС, ОС, ЭП). Прилипшие предлоги (СКлиентами) и бренды (ЮКасса) идут перед буквой → лоуэркейз.
-	# Первый символ строки — как есть.
+
+
+
+
 	if ($result.Length -gt 1) {
 		$chars = $result.ToCharArray()
 		$n = $chars.Length
@@ -654,11 +652,11 @@ function Split-CamelCase {
 	return $result
 }
 
-# Auto-synonym. Проброс без стрингификации (строка ИЛИ {ru,en} — мультиязычный синоним объекта).
+
 $synonym = if ($null -ne $def.synonym) { $def.synonym } else { Split-CamelCase $objName }
 $comment = if ($def.comment) { "$($def.comment)" } else { "" }
 
-# --- 4. Type system ---
+
 
 $script:typeSynonyms = New-Object System.Collections.Hashtable
 $script:typeSynonyms["число"]    = "Number"
@@ -674,22 +672,22 @@ $script:typeSynonyms["boolean"]  = "Boolean"
 $script:typeSynonyms["date"]     = "Date"
 $script:typeSynonyms["datetime"] = "DateTime"
 $script:typeSynonyms["bool"]     = "Boolean"
-# ValueStorage / UUID — прощающий ввод (модель может написать base64Binary / рус. форму → канон).
+
 $script:typeSynonyms["valuestorage"]         = "ValueStorage"
 $script:typeSynonyms["base64binary"]         = "ValueStorage"
-# ДвоичныеДанные — ОТДЕЛЬНЫЙ тип, не ХранилищеЗначения: платформа пишет его как
-# xs:base64Binary с квалификаторами. Встречается у полей внешних источников данных.
+
+
 $script:typeSynonyms["binarydata"]           = "BinaryData"
 $script:typeSynonyms["двоичныеданные"]       = "BinaryData"
 $script:typeSynonyms["хранилищезначений"]    = "ValueStorage"
 $script:typeSynonyms["хранилищезначения"]    = "ValueStorage"
 $script:typeSynonyms["uuid"]                 = "UUID"
 $script:typeSynonyms["уникальныйидентификатор"] = "UUID"
-# Типы СУБД — прощающий ввод: модель, проектирующая внешний источник по схеме БД, пишет типы
-# так, как они названы в information_schema. Соответствие замерено на стенде PostgreSQL: то же
-# самое даёт Конфигуратор при импорте структуры таблицы. Только однозначные: boolean НЕ включён
-# (в DSL это уже Булево, а psqlODBC при импорте отдаёт Строка(5) — два разных смысла), как и
-# text/real/money/json — для них замера нет.
+
+
+
+
+
 $script:typeSynonyms["integer"]              = "Number(10,0)"
 $script:typeSynonyms["int"]                  = "Number(10,0)"
 $script:typeSynonyms["int4"]                 = "Number(10,0)"
@@ -703,21 +701,21 @@ $script:typeSynonyms["numeric"]              = "Number"
 $script:typeSynonyms["decimal"]              = "Number"
 $script:typeSynonyms["timestamp"]            = "DateTime"
 $script:typeSynonyms["bytea"]                = "BinaryData"
-# Платформенные типы, требующие префикса v8: (коллекции/периоды, частые в реквизитах обработок/отчётов).
+
 $script:v8PlatformTypes = @("ValueTable","ValueTree","ValueList","ValueListType","StandardPeriod",
 	"StandardBeginningDate","PointInTime","TypeDescription","FixedArray","FixedMap","FixedStructure")
-# Типы со ВЫДЕЛЕННЫМ пространством имён (локальный xmlns на <v8:Type>). prefix — канон корпуса
-# (dcsset/mxl — семантические из корневых деклараций 1С; chart — генерируемый dNpM, любой подойдёт).
+
+
 $script:typeNamespaceMap = @{
 	"Chart"               = @{ ns = "http://v8.1c.ru/8.2/data/chart";                      prefix = "d5p1" }
 	"SettingsComposer"    = @{ ns = "http://v8.1c.ru/8.1/data-composition-system/settings"; prefix = "dcsset" }
 	"SpreadsheetDocument" = @{ ns = "http://v8.1c.ru/8.2/data/spreadsheet";                 prefix = "mxl" }
 }
-# Типы current-config пространства (cfg:, объявлено в корне): объектные (CatalogObject.X/DataProcessorObject.X/…)
-# и голые (ConstantsSet/ReportBuilder). Ссылочные (*Ref.X/DefinedType.X) идут ОТДЕЛЬНО через локальный d5p1 (§memory).
-# Префикс current-config для ссылочных типов. 'cfg' — для файлов, чья шапка его объявляет
-# (объектный XML, Ext/Form.xml общей формы). $null на время сборки Ext/Predefined.xml, чья
-# шапка его НЕ объявляет: там и платформа уходит на локальное объявление.
+
+
+
+
+
 $script:cfgPrefix = 'cfg'
 $script:cfgBareTypes = @("ConstantsSet", "ReportBuilder", "FilterCriterion")
 $script:cfgObjectKinds = @("Catalog","Document","Enum","ChartOfAccounts","ChartOfCharacteristicTypes",
@@ -727,7 +725,7 @@ $script:typeSynonyms["таблицазначений"]      = "ValueTable"
 $script:typeSynonyms["деревозначений"]       = "ValueTree"
 $script:typeSynonyms["списокзначений"]       = "ValueListType"
 $script:typeSynonyms["стандартныйпериод"]    = "StandardPeriod"
-# Reference synonyms (Russian, lowercase)
+
 $script:typeSynonyms["справочникссылка"]             = "CatalogRef"
 $script:typeSynonyms["документссылка"]               = "DocumentRef"
 $script:typeSynonyms["перечислениессылка"]            = "EnumRef"
@@ -741,12 +739,12 @@ $script:typeSynonyms["бизнеспроцессссылка"]            = "Bus
 $script:typeSynonyms["задачассылка"]                   = "TaskRef"
 $script:typeSynonyms["определяемыйтип"]              = "DefinedType"
 $script:typeSynonyms["definedtype"]                   = "DefinedType"
-# Русские имена объектных типов, менеджеров и наборов записей — те самые метки, которые печатает
-# meta-info. Без них раундтрип «прочитал вывод → подал на вход» рвался: `ДокументОбъект.Заказ` из
-# источников подписки компилятор отвергал с «Неизвестный тип», хотя сам же печатал эту форму
-# через meta-info. Аббревиатуры (ПВХ/ПВР, РС/РН/РБ/РР) приняты наравне с полными именами: вывод
-# навыка сокращает долгие виды, чтобы в списке на сорок реквизитов не терялось имя объекта.
-# Состав держит гард tests/skills/check-typeset-coverage.mjs.
+
+
+
+
+
+
 $script:typeSynonyms["бизнеспроцессменеджер"]           = "BusinessProcessManager"
 $script:typeSynonyms["бизнеспроцессобъект"]             = "BusinessProcessObject"
 $script:typeSynonyms["документменеджер"]                = "DocumentManager"
@@ -783,7 +781,7 @@ $script:typeSynonyms["регистрсведенийменеджер"]         =
 $script:typeSynonyms["справочникменеджер"]              = "CatalogManager"
 $script:typeSynonyms["справочникобъект"]                = "CatalogObject"
 $script:typeSynonyms["характеристика"]                  = "Characteristic"
-# English lowercase ref synonyms
+
 $script:typeSynonyms["catalogref"]                    = "CatalogRef"
 $script:typeSynonyms["documentref"]                   = "DocumentRef"
 $script:typeSynonyms["enumref"]                       = "EnumRef"
@@ -792,28 +790,28 @@ function Resolve-TypeStr {
 	param([string]$typeStr)
 	if (-not $typeStr) { return $typeStr }
 
-	# Прощающий ввод: ведущий префикс приходит копипастой из выгрузки. Без срезания он ломает
-	# поиск в словаре — русское имя типа остаётся непереведённым, и платформа отвечает
-	# «Неизвестное имя типа». cfg: снимаем всегда — он однозначно означает текущую конфигурацию.
-	# Сгенерированный dNpM: (в корпусе на этом URI встречаются d4p1, d5p1, d6p1 — имя префикса
-	# платформа выдаёт по порядку объявления) снимаем ТОЛЬКО у ссылочных типов, с точкой:
-	# сам по себе префикс многозначен — в формах d5p1:Chart, d5p1:TextDocument,
-	# d5p1:GeographicalSchema адресуют чужие пространства имён, и там он часть значения.
+
+
+
+
+
+
+
 	if ($typeStr.StartsWith('cfg:')) {
 		$typeStr = $typeStr.Substring(4)
 	} elseif ($typeStr.Contains('.') -and $typeStr -match '^d\d+p\d+:') {
 		$typeStr = $typeStr.Substring($typeStr.IndexOf(':') + 1)
 	}
 
-	# Хвосты, которые дописывает вывод meta-info к множествам типов: суффикс обобщённого метатипа
-	# и счётчик состава. Копипаста строки оттуда — обычный путь, поэтому хвост снимаем молча.
-	# Срезаем ТОЛЬКО эти известные формы: круглые скобки заняты параметризованными типами
-	# (Число(15,2)), слепой срез скобок сломал бы их.
+
+
+
+
 	$typeStr = ($typeStr -replace '\s*\((?:все|all)\)\s*$', '').Trim()
 	$typeStr = ($typeStr -replace '\s*[—-]\s*(?:типов|types):\s*\d+\s*$', '').Trim()
 	$typeStr = ($typeStr -replace '\s*\((?:типов|types):\s*\d+\)\s*$', '').Trim()
 
-	# Параметризованные типы: Number(15,2), Строка(100)
+
 	if ($typeStr -match '^([^(]+)\((.+)\)$') {
 		$baseName = $Matches[1].Trim()
 		$params = $Matches[2]
@@ -822,17 +820,17 @@ function Resolve-TypeStr {
 		return $typeStr
 	}
 
-	# Ссылочные типы: СправочникСсылка.Организации → CatalogRef.Организации
+
 	if ($typeStr.Contains('.')) {
 		$dotIdx = $typeStr.IndexOf('.')
 		$prefix = $typeStr.Substring(0, $dotIdx)
-		$suffix = $typeStr.Substring($dotIdx)  # includes the dot
+		$suffix = $typeStr.Substring($dotIdx)
 		$resolved = $script:typeSynonyms[$prefix.ToLower()]
 		if ($resolved) { return "$resolved$suffix" }
 		return $typeStr
 	}
 
-	# Простое имя
+
 	$resolved = $script:typeSynonyms[$typeStr.ToLower()]
 	if ($resolved) { return $resolved }
 	return $typeStr
@@ -842,23 +840,23 @@ function Emit-TypeContent {
 	param([string]$indent, [string]$typeStr)
 	if (-not $typeStr) { return }
 
-	# Composite type: "Type1 + Type2 + Type3"
-	# Платформа пишет сначала ВСЕ <v8:Type>/<v8:TypeSet>, и только потом блоки
-	# квалификаторов — а рекурсия ниже печатала бы каждую часть целиком (тип вместе со
-	# своими квалификаторами). На одиночном типе оба порядка совпадают, поэтому
-	# расхождение вылезало только на составном.
-	# Порядок самих блоков квалификаторов тоже канонический и НЕ зеркалит порядок типов:
-	# Number, String, Date (корпус acc+erp, контрпримеров нет — при типах
-	# boolean,string,dateTime,decimal квалификаторы идут Number,String,Date).
-	# Порядок типов при этом сохраняем как в DSL: он и есть порядок источника.
+
+
+
+
+
+
+
+
+
 	if ($typeStr.Contains(' + ')) {
 		$parts = $typeStr -split '\s*\+\s*'
 		$typeLines = New-Object System.Collections.ArrayList
-		$qualBlocks = @{}   # 'Number'|'String'|'Date' → строки блока
+		$qualBlocks = @{}
 		foreach ($part in $parts) {
-			# X пишет в StringBuilder, поэтому «перехват» — это запомнить длину, вызвать
-			# эмиттер и откатить добавленное. В py-порту X добавляет в список, и там тот
-			# же алгоритм выражен срезом — различие рантаймов, не логики.
+
+
+
 			$before = $script:xml.Length
 			Emit-TypeContent $indent $part.Trim()
 			$chunk = $script:xml.ToString($before, $script:xml.Length - $before)
@@ -887,13 +885,13 @@ function Emit-TypeContent {
 
 	$typeStr = Resolve-TypeStr $typeStr
 
-	# Boolean
+
 	if ($typeStr -eq "Boolean") {
 		X "$indent<v8:Type>xs:boolean</v8:Type>"
 		return
 	}
 
-	# String or String(N) or String(N,fixed|variable) — AllowedLength: Variable дефолт / Fixed (фикс. длина).
+
 	if ($typeStr -match '^String(\((\d+)(\s*,\s*(fixed|variable))?\))?$') {
 		$len = if ($Matches[2]) { $Matches[2] } else { "10" }
 		$al = if ($Matches[4] -and $Matches[4].ToLower() -eq 'fixed') { 'Fixed' } else { 'Variable' }
@@ -905,7 +903,7 @@ function Emit-TypeContent {
 		return
 	}
 
-	# Number without params → Number(10,0)
+
 	if ($typeStr -eq "Number") {
 		X "$indent<v8:Type>xs:decimal</v8:Type>"
 		X "$indent<v8:NumberQualifiers>"
@@ -916,7 +914,7 @@ function Emit-TypeContent {
 		return
 	}
 
-	# Number(D,F) or Number(D,F,nonneg)
+
 	if ($typeStr -match '^Number\((\d+),(\d+)(,nonneg)?\)$') {
 		$digits = $Matches[1]
 		$fraction = $Matches[2]
@@ -930,7 +928,7 @@ function Emit-TypeContent {
 		return
 	}
 
-	# Date / DateTime / Time — общая структура xs:dateTime + DateFractions (различаются лишь составом).
+
 	if ($typeStr -match '^(Date|DateTime|Time)$') {
 		X "$indent<v8:Type>xs:dateTime</v8:Type>"
 		X "$indent<v8:DateQualifiers>"
@@ -939,23 +937,23 @@ function Emit-TypeContent {
 		return
 	}
 
-	# TypeSet — тип-множество: ОпределяемыйТип (DefinedType) ИЛИ Характеристика ПВХ (Characteristic).
+
 	if ($typeStr -match '^(DefinedType|Characteristic)\.(.+)$') {
 		X "$indent<v8:TypeSet>cfg:$typeStr</v8:TypeSet>"
 		return
 	}
-	# Голый метатип-категория (CatalogRef/DocumentRef/…/AnyRef/AnyIBRef без имени объекта) — множество
-	# «любой объект категории» → TypeSet (а не конкретный Type с именем).
+
+
 	if ($typeStr -match '^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|ExchangePlanRef|BusinessProcessRef|TaskRef|AnyRef|AnyIBRef)$') {
 		X "$indent<v8:TypeSet>cfg:$typeStr</v8:TypeSet>"
 		return
 	}
 
-	# ValueStorage (ХранилищеЗначения) — канон v8:ValueStorage (не xs:base64Binary, хоть 1С и принимает оба).
-	# ДвоичныеДанные — xs:base64Binary с квалификаторами (у полей внешних источников).
+
+
 	if ($typeStr -match '^BinaryData(\(|$)') {
-		# BinaryData — безлимит (так платформа пишет поле внешнего источника: 4294967292/Fixed).
-		# BinaryData(N) — переменной длины, BinaryData(N,fixed) — фиксированной.
+
+
 		$bm = [regex]::Match($typeStr, '^BinaryData(\((\d+)(,\s*(fixed|variable))?\))?$', 'IgnoreCase')
 		if (-not $bm.Success) {
 			Write-Error "Неверный тип '$typeStr': ждётся BinaryData, BinaryData(Длина) или BinaryData(Длина,fixed|variable)."
@@ -975,24 +973,24 @@ function Emit-TypeContent {
 		X "$indent<v8:Type>v8:ValueStorage</v8:Type>"
 		return
 	}
-	# UUID (УникальныйИдентификатор)
+
 	if ($typeStr -eq "UUID") {
 		X "$indent<v8:Type>v8:UUID</v8:Type>"
 		return
 	}
-	# Платформенные типы-коллекции/периоды (ТаблицаЗначений/ДеревоЗначений/СписокЗначений/StandardPeriod/…) —
-	# канон с префиксом v8: (декомпилятор снимает префикс через Strip-NsPrefix, компилятор возвращает).
+
+
 	if ($script:v8PlatformTypes -contains $typeStr) {
 		X "$indent<v8:Type>v8:$typeStr</v8:Type>"
 		return
 	}
-	# Типы с выделенным пространством имён (Chart/SettingsComposer/SpreadsheetDocument) — локальный xmlns.
+
 	if ($script:typeNamespaceMap.ContainsKey($typeStr)) {
 		$m = $script:typeNamespaceMap[$typeStr]
 		X "$indent<v8:Type xmlns:$($m.prefix)=`"$($m.ns)`">$($m.prefix):$typeStr</v8:Type>"
 		return
 	}
-	# Типы current-config (cfg:): голые (ConstantsSet/…) и объектные (CatalogObject.X/DataProcessorObject.X/…).
+
 	if ($script:cfgBareTypes -contains $typeStr) {
 		X "$indent<v8:Type>cfg:$typeStr</v8:Type>"
 		return
@@ -1001,10 +999,10 @@ function Emit-TypeContent {
 		X "$indent<v8:Type>cfg:$typeStr</v8:Type>"
 		return
 	}
-	# Голый объектный метатип (без имени) — напр. в Source подписки на событие:
-	#  - Object/RecordSet → «любой объект категории» = TypeSet cfg: (множество);
-	#  - Manager/List/Selection/RecordKey/RecordManager → сам тип менеджера/списка = Type cfg: (единичный).
-	# ConstantValueManager (голый) — исключение: множество менеджеров значений констант = TypeSet (прочие *Manager → Type).
+
+
+
+
 	if (($typeStr -match '^(\w+)(Object|RecordSet)$' -and $script:cfgObjectKinds -contains $Matches[1]) -or $typeStr -eq 'ConstantValueManager') {
 		X "$indent<v8:TypeSet>cfg:$typeStr</v8:TypeSet>"
 		return
@@ -1014,18 +1012,18 @@ function Emit-TypeContent {
 		return
 	}
 
-	# Ссылочные типы — корневой cfg:, как пишет платформа. Раньше здесь объявлялся
-	# ЛОКАЛЬНЫЙ xmlns:d5p1 на тот же URI, что уже объявлен в шапке ($script:xmlnsDecl):
-	# формально эквивалентно (значим URI, не префикс) и платформой принималось, но
-	# первый же цикл «загрузить в базу → выгрузить» переписывал каждый ссылочный тип
-	# в cfg: — то есть давал diff-шум на ровном месте. Форма пришла из СКД, где cfg:
-	# действительно не работает; в метаданных такого ограничения нет.
-	# NB: локальная xmlns остаётся законной для ЧУЖИХ пространств — см. $script:typeNamespaceMap.
-	# $script:cfgPrefix = $null означает «пишем файл, корень которого cfg НЕ объявляет»
-	# (Ext/Predefined.xml — его шапка это predef/v8/xr/xs/xsi). Там платформа сама уходит
-	# на локальную форму: в корпусе `<v8:Type xmlns:d6p1="…current-config">d6p1:CatalogRef.Валюты`.
-	# ExternalDataSourceTableRef — единственный ссылочный тип с ДВУМЯ частями после префикса
-	# (Источник.Таблица), поэтому `(.+)$` здесь существенно.
+
+
+
+
+
+
+
+
+
+
+
+
 	if ($typeStr -match '^(CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|ExchangePlanRef|BusinessProcessRef|BusinessProcessRoutePointRef|TaskRef|ExternalDataSourceTableRef)\.(.+)$') {
 		if ($script:cfgPrefix) {
 			X "$indent<v8:Type>$($script:cfgPrefix):$typeStr</v8:Type>"
@@ -1035,17 +1033,17 @@ function Emit-TypeContent {
 		return
 	}
 
-	# Имя с готовым префиксом пропускаем как есть: это законный ввод (v8:ValueTable, ent:AccountType,
-	# v8ui:Color …), и своё пространство имён выбрал вызывающий. Правильность имени судит
-	# meta-validate (проверка 22) — там виден весь файл и вид владельца.
+
+
+
 	if ($typeStr.Contains(':')) {
 		X "$indent<v8:Type>$typeStr</v8:Type>"
 		return
 	}
 
-	# Голое имя без префикса и без совпадения с известной формой — не тип платформы. Раньше
-	# такое имя уходило в XML дословно, и отказ приходил только от платформы при загрузке
-	# всей конфигурации — «Неизвестное имя типа», без указания объекта и реквизита.
+
+
+
 	Write-Error ("Неизвестный тип '$typeStr'. Допустимые формы: String(N), Number(D,F), Boolean, " +
 		"Date/DateTime/Time, ValueStorage, UUID, BinaryData; ссылочные <Вид>Ref.<Имя>; " +
 		"DefinedType.<Имя>, Characteristic.<Имя>; типы платформы с префиксом (v8:ValueTable, ent:AccountType).")
@@ -1061,60 +1059,60 @@ function Emit-ValueType {
 	X "$indent</Type>"
 }
 
-# Определяемый тип и характеристику Конфигуратор даёт выбрать только ЕДИНСТВЕННЫМ, не одним из
-# составного (характеристику — даже вместе с другой характеристикой). Загрузчик такое принимает,
-# и в типовой ERP один такой реквизит есть (Документ.НачислениеИСписаниеБонусныхБаллов.Баллы —
-# два определяемых типа подряд), поэтому предупреждение, а не отказ: иначе навык не собрал бы
-# того, что поставляет 1С. Соотношение в корпусе erp+acc — 6500 определяемых единственным против
-# 1 составного и 1741 характеристика единственным против 0 составных.
+
+
+
+
+
+
 function Warn-DefinedTypeInComposite([int]$fromLength) {
 	$frag = $script:xml.ToString($fromLength, $script:xml.Length - $fromLength)
-	# После имени тега — либо '>', либо пробел: тип из чужого пространства имён несёт локальную
-	# xmlns прямо в теге (<v8:Type xmlns:mxl="…">), и без пробела в классе он не считался членом.
+
+
 	$members = [regex]::Matches($frag, '<v8:(Type|TypeSet)[ >]').Count
 	if ($members -lt 2) { return }
 	$dts = @()
 	foreach ($m in [regex]::Matches($frag, '<v8:TypeSet>cfg:((?:DefinedType|Characteristic)\.[^<]+)</v8:TypeSet>')) { $dts += $m.Groups[1].Value }
 	if ($dts.Count -gt 0) {
-		# Прямо в stderr, а не Write-Warning: в PS 5.1 предупреждение уходит не в тот поток
-		# (см. cf-init) и до expect.stderrContains не доезжает.
+
+
 		[Console]::Error.WriteLine("WARNING: Составной тип содержит (" + ($dts -join ', ') +
 			"). Конфигуратор даёт выбрать определяемый тип и характеристику только единственным — собрать такое руками не получится. Платформа загрузит.")
 	}
 }
 
-# Что из только что записанного фрагмента ушло МНОЖЕСТВОМ. Спрашиваем сам эмиттер, а не повторяем
-# его регулярки: список видов, дающих v8:TypeSet, живёт в Emit-TypeContent, и вторая копия
-# разъехалась бы с ним молча — ровно тот класс отказа, от которого держим гарды.
+
+
+
 function Get-EmittedTypeSets([int]$fromLength) {
 	$sets = @()
-	# Ranged-перегрузка, как в Emit-TypeContent: ToString() целиком копировал бы весь буфер
-	# на каждый реквизит — это O(n^2) на крупном объекте.
+
+
 	$frag = $script:xml.ToString($fromLength, $script:xml.Length - $fromLength)
 	foreach ($m in [regex]::Matches($frag, '<v8:TypeSet>cfg:([^<]+)</v8:TypeSet>')) { $sets += $m.Groups[1].Value }
 	return $sets
 }
 
-# --- FillValue (значение заполнения реквизита) ---
-# Пара FillFromFillingValue+FillValue — единый блок «заполнения» (недоступен у реквизитов ТЧ).
-# Форма пустого FillValue зависит от типа реквизита (то же значение по умолчанию, что и «пустое»
-# значение типа): String→typed-empty, Number→0, всё остальное (Boolean/Date/Ref/составной/TypeSet)→nil.
-# Реальное значение задаётся ключом `fillValue` (интерпретация по типу реквизита; см. §4.2 spec).
 
-# Категория типа реквизита для выбора формы FillValue.
+
+
+
+
+
+
 function Get-FillTypeCategory {
 	param([string]$typeStr)
-	if (-not $typeStr) { return 'String' }        # реквизит без типа → неквалифиц. строка
-	if ($typeStr -match '\+') { return 'Other' }  # составной тип → nil-дефолт
+	if (-not $typeStr) { return 'String' }
+	if ($typeStr -match '\+') { return 'Other' }
 	$t = Resolve-TypeStr $typeStr
 	if ($t -match '^Boolean$')          { return 'Boolean' }
 	if ($t -match '^String(\(|$)')      { return 'String' }
 	if ($t -match '^Number(\(|$)')      { return 'Number' }
 	if ($t -match '^(Date|DateTime)$')  { return 'Date' }
-	return 'Other'                                 # ссылки, TypeSet, ValueStorage, … → nil-дефолт
+	return 'Other'
 }
 
-# Прощающий ввод для ссылочных путей DTR: рус/англ корни, ПустаяСсылка/EmptyRef, ЗначениеПеречисления/EnumValue.
+
 $script:fillRefRoots = @{
 	'перечисление'='Enum'; 'справочник'='Catalog'; 'документ'='Document';
 	'плансчетов'='ChartOfAccounts'; 'планвидовхарактеристик'='ChartOfCharacteristicTypes';
@@ -1128,9 +1126,9 @@ $script:fillEmptyRefWords = @('emptyref','пустаяссылка')
 $script:fillEnumValWords  = @('enumvalue','значениеперечисления')
 $script:fillBoolTrue  = @('true','истина','да')
 $script:fillBoolFalse = @('false','ложь','нет')
-# Прощающий ввод MDObjectRef-путей (Location/Content функц. опции, registerRecords и т.п.): русские корни
-# метаданных + подвиды → английские. Виды стоят на ЧЁТНЫХ позициях (0,2,4…), имена (нечётные) не трогаем.
-# Английские пути проходят без изменений (в мапе только русские ключи) → роундтрип byte-exact сохраняется.
+
+
+
 $script:mdRefRoots = @{
 	'справочник'='Catalog'; 'документ'='Document'; 'перечисление'='Enum'; 'константа'='Constant';
 	'регистрсведений'='InformationRegister'; 'регистрнакопления'='AccumulationRegister';
@@ -1142,9 +1140,9 @@ $script:mdRefRoots = @{
 	'табличнаячасть'='TabularSection'; 'реквизит'='Attribute'; 'измерение'='Dimension'; 'ресурс'='Resource';
 	'стандартныйреквизит'='StandardAttribute'; 'значениеперечисления'='EnumValue'; 'команда'='Command';
 	'признакучета'='AccountingFlag'; 'признакучёта'='AccountingFlag';
-	# Ссылочные формы (тип ссылки вместо объекта метаданных): в MDObjectRef-пути нужен ОБЪЕКТ, т.е.
-	# "CatalogRef.Валюты" → "Catalog.Валюты". Вид метаданных, оканчивающийся на Ref, не существует,
-	# поэтому схлопывание однозначно. В ТИПАХ реквизитов запись CatalogRef.X верна — там эта мапа не применяется.
+
+
+
 	'catalogref'='Catalog'; 'documentref'='Document'; 'enumref'='Enum';
 	'chartofaccountsref'='ChartOfAccounts'; 'chartofcharacteristictypesref'='ChartOfCharacteristicTypes';
 	'chartofcalculationtypesref'='ChartOfCalculationTypes'; 'exchangeplanref'='ExchangePlan';
@@ -1154,8 +1152,8 @@ $script:mdRefRoots = @{
 	'планвидоврасчетассылка'='ChartOfCalculationTypes'; 'планвидоврасчётассылка'='ChartOfCalculationTypes';
 	'планобменассылка'='ExchangePlan'; 'бизнеспроцессссылка'='BusinessProcess'; 'задачассылка'='Task'
 }
-# $defaultRoot — корень для ГОЛОГО имени без точки (напр. owners: "Валюты" → "Catalog.Валюты").
-# Без него голое имя возвращается как есть (прежнее поведение вызывающих без подстановки).
+
+
 function Normalize-MDObjectRef {
 	param([string]$ref, [string]$defaultRoot)
 	if (-not $ref) { return $ref }
@@ -1170,9 +1168,9 @@ function Normalize-MDObjectRef {
 	}
 	return ($parts -join '.')
 }
-# Значения платформенного перечисления ВидСчета (ent:AccountType) — FillValue стандартного реквизита Тип у Плана счетов.
+
 $script:accountTypeValues = @('Active','Passive','ActivePassive')
-# XxxRef (тип реквизита) → корень DTR-пути (для разворота короткой записи значения).
+
 $script:fillRefKindRoot = @{
 	'catalogref'='Catalog'; 'documentref'='Document'; 'enumref'='Enum';
 	'chartofaccountsref'='ChartOfAccounts'; 'chartofcharacteristictypesref'='ChartOfCharacteristicTypes';
@@ -1180,13 +1178,13 @@ $script:fillRefKindRoot = @{
 	'businessprocessref'='BusinessProcess'; 'taskref'='Task'
 }
 
-# Короткая запись значения ссылочного реквизита (без точки): имя разворачиваем по типу реквизита.
-# "EmptyRef"/"ПустаяСсылка" → <Root>.<Тип>.EmptyRef; для Enum — EnumValue; прочие — предопределённое.
-# $null, если развернуть нельзя (тип не одиночный ссылочный).
+
+
+
 function Expand-FillShortRef {
 	param([string]$s, [string]$typeStr)
 	if (-not $typeStr) { return $null }
-	if ($typeStr -match '\+') { return $null }   # составной тип — короткая форма неоднозначна
+	if ($typeStr -match '\+') { return $null }
 	$t = Resolve-TypeStr $typeStr
 	if ($t -notmatch '^(\w+Ref)\.(.+)$') { return $null }
 	$root = $script:fillRefKindRoot[$Matches[1].ToLower()]
@@ -1197,21 +1195,21 @@ function Expand-FillShortRef {
 	return "$root.$typeName.$s"
 }
 
-# Строка → нормализованный DTR-путь ("Catalog.X.EmptyRef" / "Enum.X.EnumValue.Y" / GUID.GUID) ЛИБО $null (не ссылка).
+
 function Normalize-FillRef {
 	param([string]$s)
 	if ([string]::IsNullOrEmpty($s)) { return $null }
-	# Raw-ссылка по паре GUID (метаданные.значение) — всегда ссылка.
+
 	if ($s -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.[0-9a-fA-F-]+$') { return $s }
 	$parts = $s -split '\.'
 	if ($parts.Count -lt 2) { return $null }
 	$root = $script:fillRefRoots[$parts[0].ToLower()]
 	if (-not $root) { return $null }
 	$typeName = $parts[1]
-	# Двухчастное "Тип.Имя" — это объект метаданных, а не ЗНАЧЕНИЕ. Значением бывают пустая ссылка,
-	# предопределённый элемент или значение перечисления — все они длиннее. Правило было выведено
-	# только для Enum; без него строка вида "Документ.РеализацияТоваров" молча становилась ссылкой
-	# (на корпусе: 5520 значений в ChoiceParameters и 8623 в FillValue — двухчастных НЕТ ни одного).
+
+
+
+
 	if ($parts.Count -lt 3) { return $null }
 	if ($root -eq 'Enum') {
 		if ($parts.Count -eq 3) {
@@ -1223,7 +1221,7 @@ function Normalize-FillRef {
 		else { $rest = $parts[2..($parts.Count-1)] -join '.' }
 		return "Enum.$typeName.EnumValue.$rest"
 	}
-	# Прочие корни: переводим корень, ПустаяСсылка→EmptyRef в хвосте.
+
 	$tail = @($parts[1..($parts.Count-1)])
 	for ($i = 0; $i -lt $tail.Count; $i++) {
 		if ($script:fillEmptyRefWords -contains $tail[$i].ToLower()) { $tail[$i] = 'EmptyRef' }
@@ -1231,50 +1229,50 @@ function Normalize-FillRef {
 	return "$root." + ($tail -join '.')
 }
 
-# Строковый spec → @{ XsiType; Text }. Интерпретация по типу реквизита ($typeStr).
+
 function Resolve-FillValueSpec {
 	param([string]$s, [string]$typeStr)
 	$cat = Get-FillTypeCategory $typeStr
 	if ($s -eq '') { return @{ XsiType='xs:string'; Text='' } }
-	# String-реквизит: значение заполнения — всегда строковый литерал (без ref/date-детекции).
+
 	if ($cat -eq 'String') { return @{ XsiType='xs:string'; Text=$s } }
-	# Булевы слова (для Boolean-реквизита ИЛИ явное истина/ложь).
+
 	if ($cat -eq 'Boolean' -or ($script:fillBoolTrue -contains $s.ToLower()) -or ($script:fillBoolFalse -contains $s.ToLower())) {
 		if ($script:fillBoolTrue  -contains $s.ToLower()) { return @{ XsiType='xs:boolean'; Text='true' } }
 		if ($script:fillBoolFalse -contains $s.ToLower()) { return @{ XsiType='xs:boolean'; Text='false' } }
 	}
 	if ($cat -eq 'Number') { return @{ XsiType='xs:decimal'; Text=$s } }
-	# Дата: явный Date-реквизит ИЛИ ISO-паттерн. "2020-01-01" → добавить время.
+
 	if ($cat -eq 'Date' -or $s -match '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$') {
 		if ($s -match '^\d{4}-\d{2}-\d{2}$') { $s = "${s}T00:00:00" }
 		return @{ XsiType='xs:dateTime'; Text=$s }
 	}
-	# Полный ссылочный путь DTR (с точкой: "Catalog.X.EmptyRef", "Enum.X.EnumValue.Y", GUID.GUID).
+
 	$ref = Normalize-FillRef $s
 	if ($ref) { return @{ XsiType='xr:DesignTimeRef'; Text=$ref } }
-	# Короткая запись значения ссылочного реквизита (одно имя — разворачиваем по типу).
+
 	$short = Expand-FillShortRef $s $typeStr
 	if ($short) { return @{ XsiType='xr:DesignTimeRef'; Text=$short } }
-	# Фолбэк — строковый литерал.
+
 	return @{ XsiType='xs:string'; Text=$s }
 }
 
-# Формат числа-значения без привязки к культуре (точка-разделитель).
+
 function Format-FillNum {
 	param($n)
 	if ($n -is [double] -or $n -is [decimal]) { return $n.ToString([System.Globalization.CultureInfo]::InvariantCulture) }
 	return "$n"
 }
 
-# $spec — значение ключа `fillValue` ($null при явном nil-override), $hasSpec — присутствует ли ключ.
+
 function Emit-FillValue {
 	param([string]$indent, [string]$typeStr, $spec, $hasSpec, [bool]$typeEmpty = $false)
-	# Пустой <Type/> (реквизит без типа) → форма пустого значения nil (как составной/ссылочный), НЕ xs:string:
-	# у бестипового реквизита нет типизированного «пустого» значения.
+
+
 	$cat = if ($typeEmpty) { 'Other' } else { Get-FillTypeCategory $typeStr }
 
 	if ($hasSpec -ne $true) {
-		# Значение не задано — форма по умолчанию для типа.
+
 		switch ($cat) {
 			'String' { X "$indent<FillValue xsi:type=`"xs:string`"/>"; return }
 			'Number' { X "$indent<FillValue xsi:type=`"xs:decimal`">0</FillValue>"; return }
@@ -1282,9 +1280,9 @@ function Emit-FillValue {
 		}
 	}
 
-	if ($null -eq $spec) { X "$indent<FillValue xsi:nil=`"true`"/>"; return }   # явный nil-override
-	if ($spec.nil -eq $true) { X "$indent<FillValue xsi:nil=`"true`"/>"; return }   # явный nil на типизированном (маркер декомпилятора)
-	if ($spec.emptyRef -eq $true) { X "$indent<FillValue xsi:type=`"xr:DesignTimeRef`"/>"; return }   # пустая ссылка (маркер декомпилятора)
+	if ($null -eq $spec) { X "$indent<FillValue xsi:nil=`"true`"/>"; return }
+	if ($spec.nil -eq $true) { X "$indent<FillValue xsi:nil=`"true`"/>"; return }
+	if ($spec.emptyRef -eq $true) { X "$indent<FillValue xsi:type=`"xr:DesignTimeRef`"/>"; return }
 	if ($spec -is [bool]) {
 		X "$indent<FillValue xsi:type=`"xs:boolean`">$(if ($spec) { 'true' } else { 'false' })</FillValue>"; return
 	}
@@ -1296,11 +1294,11 @@ function Emit-FillValue {
 	X "$indent<FillValue xsi:type=`"$($r.XsiType)`">$(Esc-XmlText $r.Text)</FillValue>"
 }
 
-# --- 5. Attribute shorthand parser ---
+
 
 function Build-TypeStr {
-	# ValueTypeOnly — для корневого определения объекта: там ключ type означает ВИД объекта
-	# (Constant, Catalog, …), а не тип значения, и подхватывать его нельзя.
+
+
 	param($obj, [switch]$ValueTypeOnly)
 	$t = if ($obj.valueType) { "$($obj.valueType)" } elseif (-not $ValueTypeOnly -and $obj.type) { "$($obj.type)" } else { "" }
 	if ($t -and -not $t.Contains('(')) {
@@ -1331,7 +1329,7 @@ function Parse-AttributeShorthand {
 			fillValue = $null
 		}
 
-		# Split by | for flags
+
 		$parts = $str -split '\|', 2
 		$mainPart = $parts[0].Trim()
 		if ($parts.Count -gt 1) {
@@ -1339,7 +1337,7 @@ function Parse-AttributeShorthand {
 			$parsed.flags = @($flagStr -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
 		}
 
-		# Split by : for name and type
+
 		$colonParts = $mainPart -split ':', 2
 		$parsed.name = $colonParts[0].Trim()
 		if ($colonParts.Count -gt 1) {
@@ -1350,26 +1348,26 @@ function Parse-AttributeShorthand {
 		return $parsed
 	}
 
-	# Object form. synonym/tooltip/format/editFormat — сквозной проброс (строка ИЛИ {ru,en}), НЕ стрингифаим.
-	# fillCheck — синоним fillChecking (из формы; bool true→ShowError). quickChoice — прощаем bool (true→Use, false→DontUse).
+
+
 	$name = "$($val.name)"
 	$fc = if ($val.fillChecking) { "$($val.fillChecking)" }
 	      elseif ($null -ne $val.fillCheck) { if ($val.fillCheck -is [bool]) { if ($val.fillCheck) { 'ShowError' } else { '' } } else { "$($val.fillCheck)" } }
 	      else { "" }
-	# Через список допустимых значений, как свойства объекта: иначе опечатка из DSL уходит в XML как есть
+
 	$qc = if ($null -ne $val.quickChoice) { $qcb = ConvertFrom-QuickChoiceBool $val.quickChoice; if ($qcb) { $qcb } else { Normalize-EnumValue "Attribute.QuickChoice" "$($val.quickChoice)" } } else { "" }
 	return @{
 		name    = $name
 		type    = Build-TypeStr $val
-		# Явный `type: ""` (ключ присутствует, значение пустое) ≠ отсутствие типа: означает пустой <Type/>
-		# (реквизит без типа / произвольный). Отличаем present-"" от absent через $null-проверку (PSCustomObject).
+
+
 		typeEmpty = ($null -ne $val.type -and "$($val.type)".Trim() -eq '' -and -not $val.valueType)
 		synonym = if ($null -ne $val.synonym) { $val.synonym } else { Split-CamelCase $name }
 		tooltip = $val.tooltip
 		comment = if ($val.comment) { "$($val.comment)" } else { "" }
 		flags   = @(if ($val.flags) { $val.flags } else { @() })
-		# Значения перечислений — через список допустимых, как свойства объекта: иначе значение из DSL
-		# (ShowWarning, «Ошибка») уходило в XML как есть, и конфигурация не загружалась.
+
+
 		fillChecking = if ($fc) { Normalize-EnumValue "FillChecking" $fc } else { "" }
 		indexing = if ($val.indexing) { Normalize-EnumValue "Indexing" "$($val.indexing)" } else { "" }
 		multiLine = if ($val.multiLine -eq $true) { $true } else { $false }
@@ -1405,10 +1403,10 @@ function Parse-AttributeShorthand {
 		accountingFlag = $val.accountingFlag
 		extDimensionAccountingFlag = $val.extDimensionAccountingFlag
 		addressingDimension = $val.addressingDimension
-		# Режим приведения типов измерения РС (формат 2.18). Ключ обязан доехать до эмиттера:
-		# без него не-дефолтное значение (Deny / DeleteData) молча заменялось на TransformValues.
+
+
 		typeReductionMode = if ($val.typeReductionMode) { Normalize-EnumValue "TypeReductionMode" "$($val.typeReductionMode)" } else { $null }
-		# Поле внешнего источника данных (контекст eds-field).
+
 		nameInDataSource = if ($val.nameInDataSource) { "$($val.nameInDataSource)" } else { "" }
 		readOnly = if ($val.readOnly -eq $true) { $true } else { $false }
 		allowNull = if ($val.allowNull -eq $true) { $true } else { $false }
@@ -1430,12 +1428,12 @@ function Parse-EnumValueShorthand {
 	$name = "$($val.name)"
 	return @{
 		name    = $name
-		synonym = if ($null -ne $val.synonym) { $val.synonym } else { Split-CamelCase $name }   # строка ИЛИ {ru,en} → Emit-MLText
+		synonym = if ($null -ne $val.synonym) { $val.synonym } else { Split-CamelCase $name }
 		comment = if ($val.comment) { "$($val.comment)" } else { "" }
 	}
 }
 
-# --- 6. GeneratedType categories ---
+
 
 $script:generatedTypes = @{
 	"Catalog" = @(
@@ -1593,7 +1591,7 @@ function Emit-InternalInfo {
 	if (-not $types) { return }
 
 	X "$indent<InternalInfo>"
-	# ExchangePlan: ThisNode UUID before GeneratedTypes
+
 	if ($objectType -eq "ExchangePlan") {
 		X "$indent`t<xr:ThisNode>$(New-Guid-String)</xr:ThisNode>"
 	}
@@ -1607,7 +1605,7 @@ function Emit-InternalInfo {
 	X "$indent</InternalInfo>"
 }
 
-# --- 7. StandardAttributes ---
+
 
 $script:standardAttributesByType = @{
 	"Catalog" = @("PredefinedDataName","Predefined","Ref","DeletionMark","IsFolder","Owner","Parent","Description","Code")
@@ -1622,55 +1620,55 @@ $script:standardAttributesByType = @{
 	"ChartOfCalculationTypes" = @("PredefinedDataName","Predefined","Ref","DeletionMark","ActionPeriodIsBasic","Description","Code")
 	"BusinessProcess" = @("Started","HeadTask","Completed","Ref","DeletionMark","Date","Number")
 	"Task" = @("Executed","Description","RoutePoint","BusinessProcess","Ref","DeletionMark","Date","Number")
-	# Порядок в каждом списке — канон выгрузки, снят с корпуса acc+erp (внутри типа разброса нет).
-	# Условные члены перечислены в $script:stdAttrConditions — позицию они берут отсюда, а
-	# присутствие определяется свойствами объекта.
-	# У ПВХ IsFolder входит в фикс-список: он есть у всех 23 объектов корпуса с этим блоком.
-	# У регистра расчёта список безусловен: реквизиты периода действия и базового периода
-	# платформа пишет при любых ActionPeriod/BasePeriod/Periodicity (синтетика, все 4 комбинации).
+
+
+
+
+
+
 	"ExchangePlan" = @("ThisNode","ReceivedNo","SentNo","Ref","DeletionMark","Description","Code")
 	"DocumentJournal" = @("Type","Ref","Date","Posted","DeletionMark","Number")
 }
 
-# Профиль материализованного блока StandardAttributes (значения, которые платформа заполняет
-# автоматически при материализации блока, независимо от структуры каталога). Выведено из корпуса
-# (acc+erp: Owner.FFV=true 1592/1596, Owner.FC=ShowError 1589, Parent.FFV=true 1593, Description.FC=ShowError 1467)
-# и подтверждено синтетикой. Пока только Catalog (у прочих типов свои профили — добавим при их пилоте).
+
+
+
+
 $script:stdAttrProfile = @{
 	"Catalog" = @{
 		"Owner"       = @{ FillChecking = "ShowError"; FillFromFillingValue = "true" }
 		"Parent"      = @{ FillFromFillingValue = "true" }
 		"Description"  = @{ FillChecking = "ShowError" }
 	}
-	# ExchangePlan: Наименование/Код → FillChecking=ShowError (корпус 40/38 из 41).
+
 	"ExchangePlan" = @{
 		"Description" = @{ FillChecking = "ShowError" }
 		"Code"        = @{ FillChecking = "ShowError" }
 	}
-	# ChartOfCharacteristicTypes: Наименование → FillChecking=ShowError (21/23), Родитель → FFV=true (23/23).
+
 	"ChartOfCharacteristicTypes" = @{
 		"Description" = @{ FillChecking = "ShowError" }
 		"Parent"      = @{ FillFromFillingValue = "true" }
 	}
-	# ChartOfAccounts: Наименование/Код → FillChecking=ShowError (3/3), Родитель → FFV=true (3/3). Тип (АктивПассив)
-	# и FillValue Родителя (self EmptyRef) кастомизируются пообъектно → захват override, не профиль.
+
+
 	"ChartOfAccounts" = @{
 		"Description" = @{ FillChecking = "ShowError" }
 		"Code"        = @{ FillChecking = "ShowError" }
 		"Parent"      = @{ FillFromFillingValue = "true" }
 	}
-	# ChartOfCalculationTypes: Наименование → FillChecking=ShowError (Код здесь DontCheck).
+
 	"ChartOfCalculationTypes" = @{
 		"Description" = @{ FillChecking = "ShowError" }
 	}
-	# Document: Дата → FillChecking=ShowError (974/1010 доков acc+erp; дата обязательна).
+
 	"Document" = @{
 		"Date" = @{ FillChecking = "ShowError" }
 	}
 }
 
-# $ov — hashtable переопределений (профиль + DSL) для полей: FillChecking, FillFromFillingValue,
-# Synonym, FullTextSearch, DataHistory. Прочие поля — фиксированный schema-дефолт.
+
+
 function Emit-StandardAttribute {
 	param([string]$indent, [string]$attrName, $ov = $null)
 	function OvOr { param($k, $d) if ($ov -and $ov.ContainsKey($k)) { return $ov[$k] } else { return $d } }
@@ -1687,7 +1685,7 @@ function Emit-StandardAttribute {
 	$efmt = OvOr 'EditFormat' $null
 	$chi = OvOr 'ChoiceHistoryOnInput' 'Auto'
 	X "$indent<xr:StandardAttribute name=`"$attrName`">"
-	# LinkByType стандартного реквизита (напр. ExtDimensionN→Account у регистра бухгалтерии). DataPath verbatim (полный).
+
 	$lbt = OvOr 'LinkByType' $null
 	if ($lbt) {
 		$lbtDp = if ($lbt.dataPath) { "$($lbt.dataPath)" } else { "$lbt" }
@@ -1703,8 +1701,8 @@ function Emit-StandardAttribute {
 	X "$indent`t<xr:MultiLine>false</xr:MultiLine>"
 	X "$indent`t<xr:FillFromFillingValue>$ffv</xr:FillFromFillingValue>"
 	X "$indent`t<xr:CreateOnInput>Auto</xr:CreateOnInput>"
-	# Формат 2.18 (8.3.25): режим приведения типов. Платформа пишет его КАЖДОМУ стандартному
-	# реквизиту; значение всегда TransformValues, кроме владельца (Owner) — там Deny.
+
+
 	if ($script:isFormat218) {
 		$trm = OvOr 'TypeReductionMode' $(if ($attrName -ceq 'Owner') { 'Deny' } else { 'TransformValues' })
 		X "$indent`t<xr:TypeReductionMode>$trm</xr:TypeReductionMode>"
@@ -1725,11 +1723,11 @@ function Emit-StandardAttribute {
 	if ($cmt) { X "$indent`t<xr:Comment>$(Esc-XmlText "$cmt")</xr:Comment>" } else { X "$indent`t<xr:Comment/>" }
 	X "$indent`t<xr:FullTextSearch>$fts</xr:FullTextSearch>"
 	Emit-ChoiceParameterLinks "$indent`t" (OvOr 'ChoiceParameterLinks' $null) 'xr:ChoiceParameterLinks'
-	# FillValue: дефолт nil; override-значение → типизированное (Normalize-ChoiceValue: DTR-путь/строка/bool).
+
 	$fvRaw = OvOr 'FillValue' $null
 	if ($null -eq $fvRaw) { X "$indent`t<xr:FillValue xsi:nil=`"true`"/>" }
 	elseif ($fvRaw.emptyRef -eq $true) { X "$indent`t<xr:FillValue xsi:type=`"xr:DesignTimeRef`"/>" }
-	elseif ($fvRaw.typeDescription -eq $true) { X "$indent`t<xr:FillValue xsi:type=`"v8:TypeDescription`"/>" }   # пустое типизированное (ValueType ПВХ)
+	elseif ($fvRaw.typeDescription -eq $true) { X "$indent`t<xr:FillValue xsi:type=`"v8:TypeDescription`"/>" }
 	else {
 		$fvN = Normalize-ChoiceValue $fvRaw
 		if ([string]::IsNullOrEmpty($fvN.Text)) { X "$indent`t<xr:FillValue xsi:type=`"$($fvN.XsiType)`"/>" }
@@ -1740,17 +1738,17 @@ function Emit-StandardAttribute {
 	X "$indent</xr:StandardAttribute>"
 }
 
-# Единый эмиттер блока StandardAttributes — поведение правят ДАННЫЕ, не форк кода:
-#  - stdAttrConditionalTypes: типы, где блок материализуется платформой ТОЛЬКО при кастомизации
-#    ≥1 стандартного реквизита → в DSL это наличие ключа `standardAttributes`. Нет ключа → блок опущен.
-#    Прочие типы (не в множестве) → блок эмитится всегда (текущее поведение, пока их правило не выведено).
-#  - stdAttrProfile[тип]: профиль материализованного блока (пусто = schema-дефолт), поверх — DSL-override.
-# Миграция типа = добавить его в stdAttrConditionalTypes + stdAttrProfile и переснять снэпшоты; КОД НЕ ТРОГАЕМ.
+
+
+
+
+
+
 $script:stdAttrConditionalTypes = @('Catalog', 'ExchangePlan', 'ChartOfCharacteristicTypes', 'ChartOfAccounts', 'ChartOfCalculationTypes', 'Document')
 
-# Условные члены списка типа: позиция берётся из $script:standardAttributesByType, а присутствие —
-# из свойств самого объекта, как у платформы. Предикат ОБЯЗАН принимать определение параметром:
-# scriptblock не видит $def вызывающей функции, и отказ был бы молчаливым.
+
+
+
 $script:stdAttrConditions = @{
 	"AccountingRegister" = @{
 		"PeriodAdjustment" = { param($d) $v = 0; if ($null -ne $d.periodAdjustmentLength) { $v = [int]"$($d.periodAdjustmentLength)" }; $v -gt 0 }
@@ -1761,25 +1759,25 @@ $script:stdAttrConditions = @{
 	}
 }
 
-# Хвостовая группа: реквизиты, которых нет в списке типа и которые идут ПОСЛЕ него.
-# У бухрегистра это пары субконто. Именами их не перечислить: их количество задаётся
-# свойством MaxExtDimensionCount плана счетов, а не константой (в корпусе везде 3, но
-# это однородность выборки, а не правило). Поэтому — шаблон, а не список.
+
+
+
+
 $script:stdAttrTailPattern = @{
 	"AccountingRegister" = '^ExtDimension(Type)?\d+$'
 }
 
-# Состав хвоста задаёт не DSL, а объект, на который регистр ссылается: пар субконто столько,
-# сколько у плана счетов MaxExtDimensionCount. Читаем его из выгрузки — как версию формата из
-# Configuration.xml, — чтобы регистр, описанный неполным DSL, совпал с тем, что материализует
-# платформа. План не найден → хвост не генерируем и говорим об этом в выводе.
+
+
+
+
 $script:stdAttrTailHint = $null
 $script:stdAttrTailDerived = @{
 	"AccountingRegister" = {
 		param($d, $objectName, $outDir)
 		$ref = "$($d.chartOfAccounts)"
 		if (-not $ref) { return @() }
-		$chartName = $ref -replace '^.*\.', ''    # ссылка вида ChartOfAccounts.X (имя объекта точек не содержит)
+		$chartName = $ref -replace '^.*\.', ''
 		$path = Join-Path (Join-Path $outDir "ChartsOfAccounts") "$chartName.xml"
 		if (-not (Test-Path -LiteralPath $path)) {
 			$script:stdAttrTailHint = "ChartOfAccounts '$chartName' not found in dump — ExtDimension pairs not generated (platform will add them on load)"
@@ -1789,7 +1787,7 @@ $script:stdAttrTailDerived = @{
 		if ([System.IO.File]::ReadAllText($path) -match '<MaxExtDimensionCount>(\d+)</MaxExtDimensionCount>') { $n = [int]$matches[1] }
 		$out = @()
 		for ($i = 1; $i -le $n; $i++) {
-			# ExtDimensionN связан с Account через LinkByType (LinkItem = номер), ExtDimensionTypeN — нет.
+
 			$out += @{ name = "ExtDimension$i"; ov = @{ LinkByType = @{ dataPath = "AccountingRegister.$objectName.StandardAttribute.Account"; linkItem = $i } } }
 			$out += @{ name = "ExtDimensionType$i"; ov = @{} }
 		}
@@ -1802,18 +1800,18 @@ function Emit-StandardAttributes {
 	if (-not $attrs) { return }
 	$conditional = $script:stdAttrConditionalTypes -contains $objectType
 	$sa = $def.standardAttributes
-	if ($conditional -and $null -eq $sa) { return }   # условный тип без кастомизации → блока нет
-	if ($sa -is [string] -and $sa -eq '') { return }  # opt-out `standardAttributes:""` (дом-конвенция суппресса, ~5% регистров опускают all-default блок — правило не выводимо)
+	if ($conditional -and $null -eq $sa) { return }
+	if ($sa -is [string] -and $sa -eq '') { return }
 	$profile = $script:stdAttrProfile[$objectType]; if (-not $profile) { $profile = @{} }
-	# Список типа задаёт ПОРЯДОК всех известных стандартных реквизитов, включая условные:
-	# их позиция бывает и до, и после обязательных (у бухрегистра PeriodAdjustment идёт
-	# перед Account, RecordType — после, а ExtDimension1..3/ExtDimensionType1..3 — после Period),
-	# поэтому «условные скопом вперёд» не выражает канон.
+
+
+
+
 	$cond = $script:stdAttrConditions[$objectType]
-	# Ключи, которых нет в списке типа ВООБЩЕ. По умолчанию их позиция — ПЕРЕД списком
-	# (легаси вроде ExchangeDate у части планов обмена). Подходящие под хвостовой шаблон
-	# типа идут ПОСЛЕ, в порядке номера, а внутри номера — сначала ExtDimensionN, затем
-	# ExtDimensionTypeN (порядок платформы).
+
+
+
+
 	$tailRe = $script:stdAttrTailPattern[$objectType]
 	$extra = @(); $tail = @()
 	if ($sa) {
@@ -1822,8 +1820,8 @@ function Emit-StandardAttributes {
 			if ($tailRe -and $k -match $tailRe) { $tail += $k } else { $extra += $k }
 		}
 	}
-	# Хвост, выведенный из связанного объекта: дополняет DSL, а не заменяет его — лишнее из DSL
-	# остаётся (прощаем), недостающее добавляется вместе со своими значениями по умолчанию.
+
+
 	$derivedOv = @{}
 	$gen = $script:stdAttrTailDerived[$objectType]
 	if ($gen) {
@@ -1835,8 +1833,8 @@ function Emit-StandardAttributes {
 	$tail = @($tail | Sort-Object @{e={[int]([regex]::Match($_, '\d+').Value)}}, @{e={ if ($_ -match 'Type\d+$') { 1 } else { 0 } }})
 	X "$indent<StandardAttributes>"
 	foreach ($a in ($extra + $attrs + $tail)) {
-		# Условный реквизит: эмитим, если так велят свойства объекта ЛИБО если ключ есть в DSL.
-		# Дизъюнкция страхует роундтрип — декомпилятор перечисляет все имена блока.
+
+
 		if ($cond -and $cond.ContainsKey($a)) {
 			$present = ($sa -and $sa.PSObject.Properties[$a]) -or (& $cond[$a] $def)
 			if (-not $present) { continue }
@@ -1844,21 +1842,21 @@ function Emit-StandardAttributes {
 		$ov = @{}
 		if ($profile.ContainsKey($a)) { foreach ($k in $profile[$a].Keys) { $ov[$k] = $profile[$a][$k] } }
 		if ($derivedOv.ContainsKey($a)) { foreach ($k in $derivedOv[$a].Keys) { $ov[$k] = $derivedOv[$a][$k] } }
-		if ($sa) {   # DSL-override применяем всегда при наличии ключа (для не-условных типов тоже, напр. ExchangePlan)
+		if ($sa) {
 			$d = $sa.$a
 			if ($d) {
-				if ($null -ne $d.synonym) { $ov['Synonym'] = $d.synonym }   # строка ИЛИ {ru,en}
-				if ($null -ne $d.tooltip) { $ov['ToolTip'] = $d.tooltip }   # строка ИЛИ {ru,en}
+				if ($null -ne $d.synonym) { $ov['Synonym'] = $d.synonym }
+				if ($null -ne $d.tooltip) { $ov['ToolTip'] = $d.tooltip }
 				if ($d.fillChecking) { $ov['FillChecking'] = Normalize-EnumValue "FillChecking" "$($d.fillChecking)" }
 				if ($null -ne $d.fillFromFillingValue) { $ov['FillFromFillingValue'] = if ($d.fillFromFillingValue) { 'true' } else { 'false' } }
 				if ($x = Get-EnumField $d 'fullTextSearch' 'FullTextSearch') { $ov['FullTextSearch'] = $x }
 				if ($x = Get-EnumField $d 'dataHistory' 'DataHistory') { $ov['DataHistory'] = $x }
-				if ($null -ne $d.fillValue) { $ov['FillValue'] = $d.fillValue }   # DTR-путь/строка/bool
+				if ($null -ne $d.fillValue) { $ov['FillValue'] = $d.fillValue }
 				if ($null -ne $d.choiceParameterLinks) { $ov['ChoiceParameterLinks'] = $d.choiceParameterLinks }
 				if ($null -ne $d.choiceParameters) { $ov['ChoiceParameters'] = $d.choiceParameters }
 				if ($d.comment) { $ov['Comment'] = "$($d.comment)" }
 				if ($d.mask) { $ov['Mask'] = "$($d.mask)" }
-				if ($null -ne $d.format) { $ov['Format'] = $d.format }         # строка ИЛИ {ru,en}
+				if ($null -ne $d.format) { $ov['Format'] = $d.format }
 				if ($null -ne $d.editFormat) { $ov['EditFormat'] = $d.editFormat }
 				if ($d.choiceForm) { $ov['ChoiceForm'] = "$($d.choiceForm)" }
 				if ($null -ne $d.linkByType) { $ov['LinkByType'] = $d.linkByType }
@@ -1869,9 +1867,9 @@ function Emit-StandardAttributes {
 	X "$indent</StandardAttributes>"
 }
 
-# TabularSection standard attributes (единственный — LineNumber/НомерСтроки). Блок эмитится всегда (платформа
-# опускает его лишь у редкого хвоста ТЧ — правило не выведено, см. WORKFLOW). DSL `lineNumber` на объектной форме ТЧ
-# переопределяет свойства (synonym/comment/fullTextSearch/tooltip/format/editFormat/choiceHistoryOnInput).
+
+
+
 function Emit-TabularStandardAttributes {
 	param([string]$indent, $lineNumber = $null)
 	$ov = $null
@@ -1891,7 +1889,7 @@ function Emit-TabularStandardAttributes {
 	X "$indent</StandardAttributes>"
 }
 
-# --- 8. Attribute emitter ---
+
 
 $script:reservedAttrNames = @{
 	"Ref"="Ссылка"; "DeletionMark"="ПометкаУдаления"; "Code"="Код"; "Description"="Наименование"
@@ -1906,14 +1904,14 @@ $script:reservedAttrNames = @{
 	"Account"="Счет"; "ValueType"="ТипЗначения"; "ActionPeriodIsBasic"="ПериодДействияБазовый"
 }
 
-# Стандартные реквизиты по типу объекта (ключи из reservedAttrNames). Имя реквизита, совпадающее
-# с ними (англ. ИЛИ рус.), платформа не позволит — жёсткий отказ. Контексты вне карты → мягкое предупреждение.
+
+
 $script:reservedByContext = @{
 	"catalog"  = @("Ref","DeletionMark","Predefined","PredefinedDataName","Code","Description","Owner","Parent","IsFolder")
 	"document" = @("Ref","DeletionMark","Date","Number","Posted")
 }
 
-# Стандартный реквизит текущего типа по имени (EN/RU) → EN-имя, либо $null (обычный/неизвестный).
+
 function Resolve-StdAttrEn {
 	param([string]$name)
 	$ctx = switch ("$objType") { 'Catalog' { 'catalog' } 'Document' { 'document' } default { $null } }
@@ -1926,15 +1924,15 @@ function Resolve-StdAttrEn {
 	return $null
 }
 
-# Прощающий ввод пути к реквизиту САМОГО объекта (dataPath в linkByType/choiceParameterLinks):
-#   "Ссылка"/"Ref"/станд. → <Тип>.<Имя>.StandardAttribute.<EN>;  обычное имя → <Тип>.<Имя>.Attribute.<Имя>;
-#   частичное "StandardAttribute.X"/"Attribute.X" → префикс <Тип>.<Имя>;  полный путь → verbatim.
+
+
+
 function Expand-DataPath {
 	param([string]$dp)
 	if (-not $dp) { return $dp }
 	$s = "$dp"
-	if ($s -match '[:/]') { return $s }   # спец-путь (напр. 0:GUID/0:GUID в зависимостях ПВХ) — не разворачиваем
-	if ($s -match '^-?\d+$') { return $s }  # голый (отрицательный) индекс-маркер (напр. -8 в ChoiceParameterLinks) — verbatim, не имя реквизита
+	if ($s -match '[:/]') { return $s }
+	if ($s -match '^-?\d+$') { return $s }
 	if ($s -match '^(StandardAttribute|Attribute)\.') { return "$objType.$objName.$s" }
 	if (-not $s.Contains('.')) {
 		$en = Resolve-StdAttrEn $s
@@ -1944,9 +1942,9 @@ function Expand-DataPath {
 	return $s
 }
 
-# <LinkByType> (связь по типу — тип значения реквизита-Характеристики определяется другим реквизитом).
-# Структура как <TypeLink> формы: DataPath + LinkItem. DSL `linkByType`: {dataPath, linkItem?} ИЛИ строка-путь.
-# Нет ключа → <LinkByType/> (пусто).
+
+
+
 function Emit-LinkByType {
 	param([string]$indent, $spec)
 	if (-not $spec) { X "$indent<LinkByType/>"; return }
@@ -1963,10 +1961,10 @@ function Emit-LinkByType {
 	X "$indent</LinkByType>"
 }
 
-# Есть ли ключ в $def (отличаем отсутствие от пустого массива [] = явно пусто).
+
 function Test-DefKey { param([string]$name) return ($def.PSObject -and $def.PSObject.Properties -and ($def.PSObject.Properties.Name -contains $name)) }
 
-# <Tag> со списком <xr:Field> (InputByString/DataLockFields). $fields — готовые полные пути. Пусто → self-close.
+
 function Emit-FieldBlock {
 	param([string]$indent, [string]$tag, $fields)
 	$arr = @($fields | Where-Object { "$_" -ne '' })
@@ -1976,7 +1974,7 @@ function Emit-FieldBlock {
 	X "$indent</$tag>"
 }
 
-# <BasedOn> — «ввод на основании», список MDObjectRef ("Catalog.X"/"Document.Y"). Нет ключа/пусто → self-close.
+
 function Emit-BasedOn {
 	param([string]$indent, $items)
 	$arr = @($items | Where-Object { $_ })
@@ -1986,9 +1984,9 @@ function Emit-BasedOn {
 	X "$indent</BasedOn>"
 }
 
-# --- Параметры/связи выбора (порт из form-compile; структура реквизита ⟷ элемента формы совпадает) ---
 
-# Свойство из dict/PSCustomObject по списку синонимов (первый найденный, иначе $null).
+
+
 function Get-ChElProp {
 	param($obj, [string[]]$names)
 	if ($null -eq $obj) { return $null }
@@ -1999,7 +1997,7 @@ function Get-ChElProp {
 	return $null
 }
 
-# Строковый литерал shorthand → скаляр: true/false→bool, целое/дробное→число, иначе строка.
+
 function ConvertTo-ChScalar {
 	param([string]$s)
 	$t = "$s".Trim()
@@ -2010,7 +2008,7 @@ function ConvertTo-ChScalar {
 	return $t
 }
 
-# Голое значение (без точки) + тип параметра → полный DTR-путь, либо $null. Принимает EnumRef.X / Enum.X / рус.
+
 function Expand-ChoiceRefValue {
 	param([string]$value, [string]$typeStr)
 	if (-not $typeStr) { return $null }
@@ -2024,7 +2022,7 @@ function Expand-ChoiceRefValue {
 	return "$root.$tn.$value"
 }
 
-# Значение параметра выбора → @{XsiType; Text}. $typeStr (тип параметра) разворачивает голые ref-имена.
+
 function Normalize-ChoiceValueT {
 	param($value, [string]$typeStr)
 	if ($typeStr -and ($value -is [string]) -and (-not "$value".Contains('.'))) {
@@ -2034,7 +2032,7 @@ function Normalize-ChoiceValueT {
 	return Normalize-ChoiceValue $value
 }
 
-# Значение параметра выбора → @{XsiType; Text}. Авто-детект по значению (без типа реквизита).
+
 function Normalize-ChoiceValue {
 	param($value)
 	if ($value -is [bool]) { return @{ XsiType='xs:boolean'; Text=$(if ($value) { 'true' } else { 'false' }) } }
@@ -2050,7 +2048,7 @@ function Normalize-ChoiceValue {
 	return @{ XsiType='xs:string'; Text=$s }
 }
 
-# Shorthand "name=value" | "name=v1, v2" → {name, value}. "name=path" для links.
+
 function ConvertFrom-ChParamShorthand {
 	param([string]$s)
 	$eq = $s.IndexOf('=')
@@ -2072,11 +2070,11 @@ function ConvertFrom-ChLinkShorthand {
 	return $o
 }
 
-# <ChoiceParameters> — [{name, value?}]. Значение ПРЯМО на app:value (xsi:type=тип); массив → v8:FixedArray
-# с детьми v8:Value; без value → app:value nil.
-# Маркер пустой ссылки от декомпилятора: {emptyRef: true}. Работает и на Hashtable, и на PSCustomObject.
-# Массивы отсекаем ЯВНО: у коллекции `$v.emptyRef` разворачивается в свойства элементов (member
-# enumeration), и массив с одним таким элементом дал бы -eq $true → FixedArray схлопнулся бы в скаляр.
+
+
+
+
+
 function Is-EmptyRef($v) {
 	if ($null -eq $v -or $v -is [string]) { return $false }
 	if (($v -is [System.Array]) -or ($v -is [System.Collections.IList])) { return $false }
@@ -2104,7 +2102,7 @@ function Emit-ChoiceParameters {
 		if (-not $hasVal) {
 			X "$indent`t`t<app:value xsi:nil=`"true`"/>"
 		} elseif ((Is-EmptyRef $val)) {
-			# Пустая ссылка (маркер декомпилятора emptyRef) — тип обязан остаться DesignTimeRef.
+
 			X "$indent`t`t<app:value xsi:type=`"xr:DesignTimeRef`"/>"
 		} elseif ($valIsArray) {
 			X "$indent`t`t<app:value xsi:type=`"v8:FixedArray`">"
@@ -2126,7 +2124,7 @@ function Emit-ChoiceParameters {
 	X "$indent</$tag>"
 }
 
-# <ChoiceParameterLinks> — [{name, dataPath, valueChange?}]. valueChange дефолт Clear.
+
 function Emit-ChoiceParameterLinks {
 	param([string]$indent, $cpl, [string]$tag = 'ChoiceParameterLinks')
 	if (-not $cpl -or @($cpl).Count -eq 0) { X "$indent<$tag/>"; return }
@@ -2153,10 +2151,10 @@ function Emit-ChoiceParameterLinks {
 	X "$indent</$tag>"
 }
 
-# --- Characteristics (привязка ПВХ «Дополнительные реквизиты и сведения») ---
 
-# from: рус. корень (Справочник→Catalog) + член (ТабличнаяЧасть→TabularSection); короткая 3-сегментная
-# "<Тип>.X.Y" → вставить TabularSection (from — всегда таблица, не реквизит). Полный путь → как есть.
+
+
+
 function Normalize-CharFrom {
 	param([string]$from)
 	if (-not $from) { return $from }
@@ -2176,8 +2174,8 @@ function Normalize-CharFrom {
 	return ($parts -join '.')
 }
 
-# Стандартный реквизит ссылочного типа в полях Characteristics: Ref/Parent/Owner (по имени EN/RU).
-# Прочие стандартные реквизиты редки в полях — их задают частичной формой StandardAttribute.X.
+
+
 function Resolve-CharStdEn {
 	param([string]$name)
 	$n = "$name".ToLower()
@@ -2187,12 +2185,12 @@ function Resolve-CharStdEn {
 	return $null
 }
 
-# Поле: голое→StandardAttribute.<EN>/Attribute.<имя>; частичное Member.X→<from>.Member.X; полный путь→verbatim.
+
 function Expand-CharField {
 	param([string]$field, [string]$from)
 	$s = "$field"
 	if (-not $s) { return $s }
-	if ($s -eq '-1') { return '-1' }   # поле не задано (empty-характеристика) — как есть
+	if ($s -eq '-1') { return '-1' }
 	if ($s -match '^(StandardAttribute|Attribute|Dimension|Resource)\.') { return "$from.$s" }
 	if (-not $s.Contains('.')) {
 		$en = Resolve-CharStdEn $s
@@ -2202,9 +2200,9 @@ function Expand-CharField {
 	return $s
 }
 
-# Поле-флаг Characteristics (DataPathField/MultipleValues*) — дефолт -1. ПОЛИМОРФНО: обычно число,
-# но DataPathField в некоторых конфигурациях содержит ПУТЬ к полю (8 случаев на корпус) — тогда
-# пропускаем строку как есть, приведение к [int] на ней падало.
+
+
+
 function Get-CharIntField { param($obj, [string[]]$names) $v = Get-ChElProp $obj $names; if ($null -eq $v -or "$v" -eq '') { return -1 }
 	if ("$v" -match '^-?\d+$') { return [int]$v }
 	return "$v" }
@@ -2223,7 +2221,7 @@ function Emit-Characteristics {
 		$obj = Expand-CharField "$(Get-ChElProp $values @('object','objectField'))" $vFrom
 		$typ = Expand-CharField "$(Get-ChElProp $values @('type','typeField'))" $vFrom
 		$val = Expand-CharField "$(Get-ChElProp $values @('value','valueField'))" $vFrom
-		# числовые поля-флаги (обычно -1; иногда 0)
+
 		$dpf = Get-CharIntField $types @('dataPathField')
 		$mvu = Get-CharIntField $types @('multipleValuesUseField')
 		$mvk = Get-CharIntField $values @('multipleValuesKeyField')
@@ -2232,7 +2230,7 @@ function Emit-Characteristics {
 		X "$indent`t`t<xr:CharacteristicTypes from=`"$(Esc-Xml $tFrom)`">"
 		X "$indent`t`t`t<xr:KeyField>$(Esc-XmlText $key)</xr:KeyField>"
 		X "$indent`t`t`t<xr:TypesFilterField>$(Esc-XmlText $tff)</xr:TypesFilterField>"
-		# filterValue: $null→nil; голое→xs:string, полный путь→DTR, bool→xs:boolean.
+
 		$tfvRaw = Get-ChElProp $types @('filterValue','typesFilterValue')
 		if ($null -eq $tfvRaw) { X "$indent`t`t`t<xr:TypesFilterValue xsi:nil=`"true`"/>" }
 		else {
@@ -2240,8 +2238,8 @@ function Emit-Characteristics {
 			if ([string]::IsNullOrEmpty($tfvN.Text)) { X "$indent`t`t`t<xr:TypesFilterValue xsi:type=`"$($tfvN.XsiType)`"/>" }
 			else { X "$indent`t`t`t<xr:TypesFilterValue xsi:type=`"$($tfvN.XsiType)`">$(Esc-XmlText $tfvN.Text)</xr:TypesFilterValue>" }
 		}
-		# Числовое значение (обычно -1 или 0) — как есть; разворачивать через Expand-CharField нельзя,
-		# оно примет "0" за короткое имя поля и выдаст "<from>.Attribute.0".
+
+
 		$dpfOut = if ("$dpf" -match '^-?\d+$') { "$dpf" } else { Esc-XmlText (Expand-CharField "$dpf" $tFrom) }
 		X "$indent`t`t`t<xr:DataPathField>$dpfOut</xr:DataPathField>"
 		X "$indent`t`t`t<xr:MultipleValuesUseField>$mvu</xr:MultipleValuesUseField>"
@@ -2258,8 +2256,8 @@ function Emit-Characteristics {
 	X "$indent</Characteristics>"
 }
 
-# <MinValue>/<MaxValue> — граница диапазона реквизита. Нет ключа → nil (не задано). Значение типизировано
-# (зеркало form-compile): число → xs:decimal, строка → xs:string (тип сохранён декомпилятором).
+
+
 function Emit-MinMaxValue {
 	param([string]$indent, [string]$tag, $val)
 	if ($null -eq $val) { X "$indent<$tag xsi:nil=`"true`"/>"; return }
@@ -2269,9 +2267,9 @@ function Emit-MinMaxValue {
 
 function Emit-Attribute {
 	param([string]$indent, $parsed, [string]$context, [string]$elemTag = "Attribute")
-	# $context: "catalog", "document", "object", "processor", "tabular", "processor-tabular", "register",
-	#           "account" (реквизит Плана счетов: как catalog, но без <Use>), "account-flag" (признак учёта ПС:
-	#           как account, но без <Indexing>/<FullTextSearch>, тип по умолчанию Boolean; $elemTag = AccountingFlag/ExtDimensionAccountingFlag)
+
+
+
 	$attrName = $parsed.name
 	$ctxReserved = $script:reservedByContext[$context]
 	if ($ctxReserved) {
@@ -2293,20 +2291,20 @@ function Emit-Attribute {
 	Emit-MLText "$indent`t`t" "Synonym" $parsed.synonym
 	if ($parsed.comment) { X "$indent`t`t<Comment>$(Esc-XmlText $parsed.comment)</Comment>" } else { X "$indent`t`t<Comment/>" }
 
-	# Type
+
 	$typeStr = $parsed.type
 	if ($parsed.typeEmpty) {
-		# Явный пустой тип (реквизит без типа / произвольный) → <Type/>.
+
 		X "$indent`t`t<Type/>"
 	} elseif ($typeStr) {
 		Emit-ValueType "$indent`t`t" $typeStr
 	} elseif ($context -eq "account-flag") {
-		# Признак учёта — по умолчанию Boolean.
+
 		X "$indent`t`t<Type>"
 		X "$indent`t`t`t<v8:Type>xs:boolean</v8:Type>"
 		X "$indent`t`t</Type>"
 	} else {
-		# Default: unqualified string
+
 		X "$indent`t`t<Type>"
 		X "$indent`t`t`t<v8:Type>xs:string</v8:Type>"
 		X "$indent`t`t</Type>"
@@ -2326,28 +2324,28 @@ function Emit-Attribute {
 	Emit-MinMaxValue "$indent`t`t" "MinValue" $parsed.minValue
 	Emit-MinMaxValue "$indent`t`t" "MaxValue" $parsed.maxValue
 
-	# FillFromFillingValue — not for tabular/processor/chart/register-other/register-accum
-	# (Chart*, AccumulationRegister/AccountingRegister/CalculationRegister don't support these)
+
+
 	if ($context -notin @("tabular", "processor", "chart", "register-other", "register-accum", "register-calc", "register-account")) {
-		# Флаг-shorthand `master` у ведущего измерения регистра конвенционально ставит и FillFromFillingValue=true
-		# (эргономика авторинга; декомпилятор пишет key-форму master:true + явный fillFromFillingValue → роундтрип цел).
+
+
 		$ffv = if ($parsed.fillFromFillingValue -eq $true -or ($elemTag -eq "Dimension" -and $parsed.flags -contains "master")) { "true" } else { "false" }
 		X "$indent`t`t<FillFromFillingValue>$ffv</FillFromFillingValue>"
 	}
 
-	# FillValue — same restriction
+
 	if ($context -notin @("tabular", "processor", "chart", "register-other", "register-accum", "register-calc", "register-account")) {
 		Emit-FillValue "$indent`t`t" $typeStr $parsed.fillValue $parsed.hasFillValue ([bool]$parsed.typeEmpty)
 	}
 
-	# FillChecking
+
 	$fillChecking = "DontCheck"
 	if ($parsed.flags -contains "req") { $fillChecking = "ShowError" }
 	if ($parsed.fillChecking) { $fillChecking = $parsed.fillChecking }
 	X "$indent`t`t<FillChecking>$fillChecking</FillChecking>"
 
-	# Поле внешнего источника (eds-field) не имеет ChoiceFoldersAndItems и LinkByType, а ChoiceForm
-	# у него стоит ПОСЛЕ ChoiceHistoryOnInput, а не перед — порядок снят с выгрузки платформы.
+
+
 	if ($context -ne "eds-field") {
 		X "$indent`t`t<ChoiceFoldersAndItems>$(if ($parsed.choiceFoldersAndItems) { "$($parsed.choiceFoldersAndItems)" } else { 'Items' })</ChoiceFoldersAndItems>"
 	}
@@ -2374,7 +2372,7 @@ function Emit-Attribute {
 		X "$indent`t`t<AllowNull>$an</AllowNull>"
 	}
 
-	# Измерение регистра сведений: Master/MainFilter/DenyIncompleteValues (между ChoiceHistoryOnInput и Indexing).
+
 	if ($elemTag -eq "Dimension" -and $context -eq "register-info") {
 		$master = if ($parsed.master -eq $true -or $parsed.flags -contains "master") { "true" } else { "false" }
 		$mainFilter = if ($parsed.mainFilter -eq $true -or $parsed.flags -contains "mainfilter") { "true" } else { "false" }
@@ -2384,27 +2382,27 @@ function Emit-Attribute {
 		X "$indent`t`t<DenyIncompleteValues>$denyIncomplete</DenyIncompleteValues>"
 	}
 
-	# Измерение регистра накопления: DenyIncompleteValues (между ChoiceHistoryOnInput и Indexing).
+
 	if ($elemTag -eq "Dimension" -and $context -eq "register-accum") {
 		$denyIncomplete = if ($parsed.denyIncompleteValues -eq $true -or $parsed.flags -contains "denyincomplete") { "true" } else { "false" }
 		X "$indent`t`t<DenyIncompleteValues>$denyIncomplete</DenyIncompleteValues>"
 	}
 
-	# Измерение регистра расчёта: DenyIncompleteValues + BaseDimension (между ChoiceHistoryOnInput и ScheduleLink/Indexing).
+
 	if ($elemTag -eq "Dimension" -and $context -eq "register-calc") {
 		$denyIncomplete = if ($parsed.denyIncompleteValues -eq $true -or $parsed.flags -contains "denyincomplete") { "true" } else { "false" }
 		$baseDimension = if ($parsed.baseDimension -eq $true -or $parsed.flags -contains "base") { "true" } else { "false" }
 		X "$indent`t`t<DenyIncompleteValues>$denyIncomplete</DenyIncompleteValues>"
 		X "$indent`t`t<BaseDimension>$baseDimension</BaseDimension>"
 	}
-	# Регистр расчёта: ScheduleLink у измерений и реквизитов (НЕ ресурсов), перед Indexing. Дефолт пустой.
+
 	if ($context -eq "register-calc" -and $elemTag -in @("Dimension", "Attribute")) {
 		if ($parsed.scheduleLink) { X "$indent`t`t<ScheduleLink>$(Esc-XmlText "$($parsed.scheduleLink)")</ScheduleLink>" }
 		else { X "$indent`t`t<ScheduleLink/>" }
 	}
 
-	# Измерение/ресурс регистра бухгалтерии: Balance + AccountingFlag (ссылка на признак учёта ПС), затем
-	# DenyIncompleteValues (измерение) / ExtDimensionAccountingFlag (ресурс). Всё между ChoiceHistoryOnInput и Indexing.
+
+
 	if ($context -eq "register-account" -and $elemTag -in @("Dimension", "Resource")) {
 		$balance = if ($parsed.balance -eq $true -or $parsed.flags -contains "balance") { "true" } else { "false" }
 		X "$indent`t`t<Balance>$balance</Balance>"
@@ -2417,21 +2415,21 @@ function Emit-Attribute {
 		}
 	}
 
-	# Use — у реквизитов справочника и ПВХ. Позиция РАЗНАЯ: справочник пишет Use ПЕРЕД
-	# Indexing, ПВХ — ПОСЛЕ него (корпус acc+erp: Catalog `Use,Indexing,FullTextSearch`,
-	# ПВХ `Indexing,Use,FullTextSearch,DataHistory`). Отсюда отдельный контекст "cct":
-	# структурно реквизит ПВХ совпадает со справочником, расходится только этим порядком.
+
+
+
+
 	$use = if ($parsed.use) { $parsed.use } else { "ForItem" }
 	if ($context -eq "catalog") {
 		X "$indent`t`t<Use>$use</Use>"
 	}
 
-	# Indexing/FullTextSearch/DataHistory — not for non-stored objects (processor, processor-tabular)
-	# и не для полей внешнего источника: индексами и полнотекстовым поиском чужой таблицы 1С не владеет.
+
+
 	if ($context -notin @("processor", "processor-tabular", "eds-field")) {
-		# Признаки учёта ПС (account-flag) не имеют <Indexing>/<FullTextSearch>, но имеют <DataHistory>.
+
 		if ($context -ne "account-flag") {
-			# Ресурс регистра накопления/расчёта/бухгалтерии НЕ имеет <Indexing> (только <FullTextSearch>); измерение/реквизит — имеют.
+
 			if (-not ($context -in @("register-accum", "register-calc", "register-account") -and $elemTag -eq "Resource")) {
 				$indexing = "DontIndex"
 				if ($parsed.flags -contains "index") { $indexing = "Index" }
@@ -2441,26 +2439,26 @@ function Emit-Attribute {
 			}
 			if ($context -eq "cct") { X "$indent`t`t<Use>$use</Use>" }
 
-			# Реквизит адресации задачи: AddressingDimension (ссылка на измерение регистра исполнителей), между Indexing и FullTextSearch.
+
 			if ($context -eq "task-addressing" -and $elemTag -eq "AddressingAttribute") {
 				if ($parsed.addressingDimension) { X "$indent`t`t<AddressingDimension>$(Esc-XmlText "$($parsed.addressingDimension)")</AddressingDimension>" } else { X "$indent`t`t<AddressingDimension/>" }
 			}
 			$fts = if ($parsed.fullTextSearch) { $parsed.fullTextSearch } else { "Use" }
 			X "$indent`t`t<FullTextSearch>$fts</FullTextSearch>"
 		}
-		# Измерение регистра накопления: UseInTotals (после FullTextSearch, дефолт true).
+
 		if ($elemTag -eq "Dimension" -and $context -eq "register-accum") {
 			$useInTotals = if ($parsed.useInTotals -eq $false -or $parsed.flags -contains "nouseintotals") { "false" } else { "true" }
 			X "$indent`t`t<UseInTotals>$useInTotals</UseInTotals>"
 		}
-		# DataHistory — not for Chart* types and non-InformationRegister register family
+
 		if ($context -notin @("chart", "register-other", "register-accum", "register-calc", "register-account")) {
 			$dh = if ($parsed.dataHistory) { $parsed.dataHistory } else { "Use" }
 			X "$indent`t`t<DataHistory>$dh</DataHistory>"
 		}
 	}
-	# Формат 2.18 (8.3.25): режим приведения типов — последним в Properties и ТОЛЬКО у измерений
-	# регистра сведений (у реквизитов/ресурсов и у прочих семейств регистров платформа его не пишет).
+
+
 	if ($script:isFormat218 -and $elemTag -eq "Dimension" -and $context -eq "register-info") {
 		$trm = if ($parsed.typeReductionMode) { "$($parsed.typeReductionMode)" } else { "TransformValues" }
 		X "$indent`t`t<TypeReductionMode>$trm</TypeReductionMode>"
@@ -2470,9 +2468,9 @@ function Emit-Attribute {
 	X "$indent</$elemTag>"
 }
 
-# <Picture> команды — структурный блок (зеркало form-compile). Дефолт LoadTransparent=true (конвенция
-# кнопки/команды): фиксируем только false. Значение: строка-ref + sibling `loadTransparent` ЛИБО объект
-# {src, loadTransparent?, transparentPixel?}. src с префиксом "abs:" → <xr:Abs>, иначе <xr:Ref>. Нет → <Picture/>.
+
+
+
 function Emit-CommandPicture {
 	param([string]$indent, $cmd)
 	$pic = $cmd.picture
@@ -2493,10 +2491,10 @@ function Emit-CommandPicture {
 	X "$indent</Picture>"
 }
 
-# --- 8b. Command emitter ---
-# $cmd — объект свойств команды. Поля (omit-on-default): synonym/tooltip (ML), comment, group,
-# commandParameterType (тип), parameterUseMode (Single), modifiesData (false), representation (Auto),
-# picture, shortcut, onMainServerUnavalableBehavior (Auto).
+
+
+
+
 function Emit-Command {
 	param([string]$indent, [string]$cmdName, $cmd)
 	X "$indent<Command uuid=`"$(New-Guid-String)`">"
@@ -2533,14 +2531,14 @@ function Emit-Command {
 	X "$indent</Command>"
 }
 
-# --- 9. TabularSection emitter ---
+
 
 function Emit-TabularSection {
 	param([string]$indent, [string]$tsName, $columns, [string]$objectType, [string]$objectName, $tsSynonymArg = $null, $tsTooltip = $null, $tsComment = $null, $tsLineNumber = $null, $tsFillChecking = $null, $tsUse = $null, $tsLineNumberLength = $null)
 	$uuid = New-Guid-String
 	X "$indent<TabularSection uuid=`"$uuid`">"
 
-	# InternalInfo for TabularSection
+
 	$typePrefix = "${objectType}TabularSection"
 	$rowPrefix = "${objectType}TabularSectionRow"
 
@@ -2564,22 +2562,22 @@ function Emit-TabularSection {
 	Emit-MLText "$indent`t`t" "ToolTip" $tsTooltip
 	$tsFc = if ($tsFillChecking) { Normalize-EnumValue "FillChecking" "$tsFillChecking" } else { "DontCheck" }
 	X "$indent`t`t<FillChecking>$tsFc</FillChecking>"
-	# TS-блок стандартных реквизитов (LineNumber) эмитим ВСЕГДА, кроме подавления `lineNumber: ""` (дом-конвенция
-	# суппресса): ~6% ТЧ исторически опускают блок (правило не выводимо — Товары all-default его имеет, соседи нет).
+
+
 	if (-not ($tsLineNumber -is [string] -and $tsLineNumber -eq '')) {
 		Emit-TabularStandardAttributes "$indent`t`t" $tsLineNumber
 	}
-	# Use у ТЧ иерархических ссылочных типов (Catalog, ChartOfCharacteristicTypes); Document не имеет Use.
-	# Дефолт ForItem; ForFolderAndItem/ForFolder — при явном ключе `use` объектной формы ТЧ.
+
+
 	if ($objectType -in @("Catalog", "ChartOfCharacteristicTypes")) {
 		$use = if ($tsUse) { Normalize-EnumValue "TabularSection.Use" "$tsUse" } else { "ForItem" }
 		X "$indent`t`t<Use>$use</Use>"
 	}
-	# Формат 2.20 (8.3.27): длина номера строки ТЧ (5..9 → до 999 999 999 строк вместо 99 999).
-	# Последним в Properties. Дефолт платформа берёт из режима совместимости на момент создания ТЧ.
-	# ТОЛЬКО у объектов с хранением в БД: обработкам и отчётам платформа тег не пишет вовсе
-	# (проверено на двух конфигурациях: 0 из 235+257 ТЧ обработок и 0 из 106+8 ТЧ отчётов).
-	# Свойство задаёт разрядность физического номера строки в таблице — у обработок таблицы нет.
+
+
+
+
+
 	if ($script:isFormat220 -and $objectType -notin @("DataProcessor", "Report", "ExternalDataProcessor", "ExternalReport")) {
 		$lnl = if ($null -ne $tsLineNumberLength -and "$tsLineNumberLength" -ne '') { [int]$tsLineNumberLength } else { $script:lineNumberLengthDefault }
 		X "$indent`t`t<LineNumberLength>$lnl</LineNumberLength>"
@@ -2597,7 +2595,7 @@ function Emit-TabularSection {
 	X "$indent</TabularSection>"
 }
 
-# --- 10. EnumValue emitter ---
+
 
 function Emit-EnumValue {
 	param([string]$indent, $parsed)
@@ -2607,7 +2605,7 @@ function Emit-EnumValue {
 	X "$indent`t`t<Name>$(Esc-XmlText $parsed.name)</Name>"
 	Emit-MLText "$indent`t`t" "Synonym" $parsed.synonym
 	if ($parsed.comment) { X "$indent`t`t<Comment>$(Esc-XmlText $parsed.comment)</Comment>" } else { X "$indent`t`t<Comment/>" }
-	# Цвет значения перечисления — свойство формата 2.21 (8.5), последним в Properties.
+
 	if ($script:isFormat221) {
 		$color = if ($parsed.color) { "$($parsed.color)" } else { "auto" }
 		X "$indent`t`t<Color>$(Esc-XmlText $color)</Color>"
@@ -2616,11 +2614,11 @@ function Emit-EnumValue {
 	X "$indent</EnumValue>"
 }
 
-# --- 11. Dimension emitter ---
+
 
 function Emit-Dimension {
 	param([string]$indent, $parsed, [string]$registerType)
-	# $registerType: "InformationRegister" or "AccumulationRegister"
+
 	$uuid = New-Guid-String
 	X "$indent<Dimension uuid=`"$uuid`">"
 	X "$indent`t<Properties>"
@@ -2650,7 +2648,7 @@ function Emit-Dimension {
 	Emit-MinMaxValue "$indent`t`t" "MinValue" $parsed.minValue
 	Emit-MinMaxValue "$indent`t`t" "MaxValue" $parsed.maxValue
 
-	# InformationRegister dimensions have FillFromFillingValue
+
 	if ($registerType -eq "InformationRegister") {
 		$fillFrom = if ($parsed.flags -contains "master") { "true" } else { "false" }
 		X "$indent`t`t<FillFromFillingValue>$fillFrom</FillFromFillingValue>"
@@ -2670,7 +2668,7 @@ function Emit-Dimension {
 	X "$indent`t`t<LinkByType/>"
 	X "$indent`t`t<ChoiceHistoryOnInput>Auto</ChoiceHistoryOnInput>"
 
-	# InformationRegister dimensions: Master, MainFilter, DenyIncompleteValues
+
 	if ($registerType -eq "InformationRegister") {
 		$master = if ($parsed.flags -contains "master") { "true" } else { "false" }
 		$mainFilter = if ($parsed.flags -contains "mainfilter") { "true" } else { "false" }
@@ -2680,7 +2678,7 @@ function Emit-Dimension {
 		X "$indent`t`t<DenyIncompleteValues>$denyIncomplete</DenyIncompleteValues>"
 	}
 
-	# AccumulationRegister dimensions: DenyIncompleteValues
+
 	if ($registerType -eq "AccumulationRegister") {
 		$denyIncomplete = if ($parsed.flags -contains "denyincomplete") { "true" } else { "false" }
 		X "$indent`t`t<DenyIncompleteValues>$denyIncomplete</DenyIncompleteValues>"
@@ -2692,13 +2690,13 @@ function Emit-Dimension {
 
 	X "$indent`t`t<FullTextSearch>Use</FullTextSearch>"
 
-	# AccumulationRegister dimensions: UseInTotals
+
 	if ($registerType -eq "AccumulationRegister") {
 		$useInTotals = if ($parsed.flags -contains "nouseintotals") { "false" } else { "true" }
 		X "$indent`t`t<UseInTotals>$useInTotals</UseInTotals>"
 	}
 
-	# InformationRegister dimensions: DataHistory
+
 	if ($registerType -eq "InformationRegister") {
 		X "$indent`t`t<DataHistory>Use</DataHistory>"
 	}
@@ -2707,7 +2705,7 @@ function Emit-Dimension {
 	X "$indent</Dimension>"
 }
 
-# --- 12. Resource emitter ---
+
 
 function Emit-Resource {
 	param([string]$indent, $parsed, [string]$registerType)
@@ -2745,7 +2743,7 @@ function Emit-Resource {
 	Emit-MinMaxValue "$indent`t`t" "MinValue" $parsed.minValue
 	Emit-MinMaxValue "$indent`t`t" "MaxValue" $parsed.maxValue
 
-	# InformationRegister resources have FillFromFillingValue, FillValue
+
 	if ($registerType -eq "InformationRegister") {
 		X "$indent`t`t<FillFromFillingValue>false</FillFromFillingValue>"
 		X "$indent`t`t<FillValue xsi:nil=`"true`"/>"
@@ -2764,14 +2762,14 @@ function Emit-Resource {
 	X "$indent`t`t<LinkByType/>"
 	X "$indent`t`t<ChoiceHistoryOnInput>Auto</ChoiceHistoryOnInput>"
 
-	# InformationRegister resources: Indexing, FullTextSearch, DataHistory
+
 	if ($registerType -eq "InformationRegister") {
 		X "$indent`t`t<Indexing>DontIndex</Indexing>"
 		X "$indent`t`t<FullTextSearch>Use</FullTextSearch>"
 		X "$indent`t`t<DataHistory>Use</DataHistory>"
 	}
 
-	# AccumulationRegister resources: FullTextSearch (no Indexing, no DataHistory)
+
 	if ($registerType -eq "AccumulationRegister") {
 		X "$indent`t`t<FullTextSearch>Use</FullTextSearch>"
 	}
@@ -2780,7 +2778,7 @@ function Emit-Resource {
 	X "$indent</Resource>"
 }
 
-# --- 13. Property emitters per type ---
+
 
 function Emit-CatalogProperties {
 	param([string]$indent)
@@ -2841,7 +2839,7 @@ function Emit-CatalogProperties {
 	$choiceMode = Get-EnumProp "ChoiceMode" "choiceMode" "BothWays"
 	X "$i<QuickChoice>$quickChoice</QuickChoice>"
 	X "$i<ChoiceMode>$choiceMode</ChoiceMode>"
-	# InputByString: override `inputByString` (массив имён, авто-резолв; [] = пусто) ЛИБО дефолт [Descr при D>0]+[Code при C>0].
+
 	if (Test-DefKey 'inputByString') {
 		$ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" })
 	} else {
@@ -2916,9 +2914,9 @@ function Emit-DocumentProperties {
 	Emit-Characteristics $i $def.characteristics
 	Emit-BasedOn $i $def.basedOn
 
-	# InputByString: override `inputByString` ЛИБО дефолт [Номер при N>0].
-	# Номер — в дефолт ввода по строке только при ненулевой длине номера, как код у справочника:
-	# «Указано неверное поле для ввода по строке: Номер» (8.3.24, 8.5.1).
+
+
+
 	if (Test-DefKey 'inputByString') {
 		$ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" })
 	} else {
@@ -2942,7 +2940,7 @@ function Emit-DocumentProperties {
 	X "$i<RegisterRecordsWritingOnPost>$(Get-EnumProp 'RegisterRecordsWritingOnPost' 'registerRecordsWritingOnPost' 'WriteSelected')</RegisterRecordsWritingOnPost>"
 	X "$i<SequenceFilling>$(Get-EnumProp 'SequenceFilling' 'sequenceFilling' 'AutoFill')</SequenceFilling>"
 
-	# RegisterRecords — движения (список MDObjectRef, синонимы типов резолвятся).
+
 	$regRecords = @()
 	if ($def.registerRecords) {
 		foreach ($rr in $def.registerRecords) {
@@ -3022,7 +3020,7 @@ function Emit-ConstantProperties {
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
 
-	# Type — valueType (пустой явный '' → <Type/>, реквизит без типа; отсутствие → String дефолт).
+
 	$valueType = Build-TypeStr $def -ValueTypeOnly
 	$typeEmpty = ($null -ne $def.valueType -and "$($def.valueType)".Trim() -eq '')
 	if ($typeEmpty) { X "$i<Type/>" }
@@ -3078,7 +3076,7 @@ function Emit-InformationRegisterProperties {
 	$periodicity = Get-EnumProp "InformationRegisterPeriodicity" "periodicity" "Nonperiodical"
 	$writeMode = Get-EnumProp "WriteMode" "writeMode" "Independent"
 
-	# MainFilterOnPeriod: захватывается независимо (авто-вывод из periodicity неверен — см. корпус).
+
 	$mainFilterOnPeriod = if (Get-BoolProp "mainFilterOnPeriod" $false) { "true" } else { "false" }
 
 	X "$i<InformationRegisterPeriodicity>$periodicity</InformationRegisterPeriodicity>"
@@ -3143,7 +3141,7 @@ function Emit-AccumulationRegisterProperties {
 	Emit-MLText $i "Explanation" $def.explanation
 }
 
-# --- 13a. Wave 1: DefinedType, CommonModule, ScheduledJob, EventSubscription ---
+
 
 function Emit-DefinedTypeProperties {
 	param([string]$indent)
@@ -3153,16 +3151,16 @@ function Emit-DefinedTypeProperties {
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
 
-	# Type — тип-значение (составной через ' + '); принимаем valueType (строка) или valueTypes (массив).
-	# Единый эмиттер Emit-ValueType/Emit-TypeContent (refs d5p1, cfg:, платформенные, квалификаторы). Пусто → <Type/>.
+
+
 	$vt = if ($def.valueType) { "$($def.valueType)" }
 	      elseif ($def.valueTypes) { (@($def.valueTypes) | ForEach-Object { "$_" }) -join ' + ' }
 	      else { '' }
 	if ($vt) {
-		# Состав определяемого типа — только конкретные типы. Тип-множество внутри платформа не
-		# принимает: загрузка падает целиком с «ОпределяемыйТип.<Имя> - Недопустимый тип» (замерено
-		# на 8.3.24.1691 для ОпределяемыйТип, Характеристика, ЛюбаяСсылка и голых ссылок).
-		# Отказываем здесь, чтобы ошибка называла причину, а не приходила из Конфигуратора.
+
+
+
+
 		$mark = $script:xml.Length
 		Emit-ValueType $i $vt
 		$sets = @(Get-EmittedTypeSets $mark)
@@ -3181,13 +3179,13 @@ function Emit-FunctionalOptionProperties {
 	X "$i<Name>$(Esc-XmlText $objName)</Name>"
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
-	# Location — хранилище значения опции (Constant.X / InformationRegister.X.Resource.Y / <Тип>.X.Attribute.Y).
-	# Ссылка verbatim (MDObjectRef-путь; принимаем location или value).
+
+
 	$loc = if ($def.location) { "$($def.location)" } elseif ($def.value) { "$($def.value)" } else { "" }
 	if ($loc) { X "$i<Location>$(Esc-XmlText (Normalize-MDObjectRef $loc))</Location>" } else { X "$i<Location/>" }
-	# PrivilegedGetMode — привилегированный режим чтения (корпус 2864/2864 = true → дефолт true).
+
 	X "$i<PrivilegedGetMode>$(if (Get-BoolProp 'privilegedGetMode' $true) { 'true' } else { 'false' })</PrivilegedGetMode>"
-	# Content — объекты, зависящие от опции (список MDObjectRef-путей к реквизитам/измерениям/ресурсам). omit-on-empty.
+
 	$content = @()
 	if ($def.content) { $content = @($def.content) }
 	if ($content.Count -gt 0) {
@@ -3199,7 +3197,7 @@ function Emit-FunctionalOptionProperties {
 	}
 }
 
-# Общий эмиттер списка MDObjectRef (Documents/RegisterRecords с обёрткой <xr:Item>). omit-on-empty.
+
 function Emit-MDRefList {
 	param([string]$indent, [string]$tag, $items)
 	$arr = @(); if ($items) { $arr = @($items) }
@@ -3234,7 +3232,7 @@ function Emit-FilterCriterionProperties {
 	if ($vt) { Emit-ValueType $i $vt } else { X "$i<Type/>" }
 	$useStdCmds = if (Get-BoolProp "useStandardCommands" $true) { "true" } else { "false" }
 	X "$i<UseStandardCommands>$useStdCmds</UseStandardCommands>"
-	# Content — объекты (реквизиты), по которым идёт отбор.
+
 	$content = @(); if ($def.content) { $content = @($def.content) }
 	if ($content.Count -gt 0) {
 		X "$i<Content>"
@@ -3284,7 +3282,7 @@ function Emit-CommonFormProperties {
 	X "$i<FormType>$(Get-EnumProp 'FormType' 'formType' 'Managed')</FormType>"
 	$inclHelp = if (Get-BoolProp "includeHelpInContents" $false) { "true" } else { "false" }
 	X "$i<IncludeHelpInContents>$inclHelp</IncludeHelpInContents>"
-	# UsePurposes — назначения (использование в приложениях). Дефолт [PlatformApplication, MobilePlatformApplication].
+
 	$purposes = if ($def.usePurposes) { @($def.usePurposes) } else { @('PlatformApplication', 'MobilePlatformApplication') }
 	if ($purposes.Count -gt 0) {
 		X "$i<UsePurposes>"
@@ -3293,8 +3291,8 @@ function Emit-CommonFormProperties {
 	} else {
 		X "$i<UsePurposes/>"
 	}
-	# Использование в режиме совместимости интерфейса — свойство формата 2.21 (8.5),
-	# между UsePurposes и UseStandardCommands.
+
+
 	if ($script:isFormat221) {
 		X "$i<UseInInterfaceCompatibilityMode>$(Get-EnumProp 'UseInInterfaceCompatibilityMode' 'useInInterfaceCompatibilityMode' 'Any')</UseInInterfaceCompatibilityMode>"
 	}
@@ -3320,7 +3318,7 @@ function Emit-FunctionalOptionsParameterProperties {
 	X "$i<Name>$(Esc-XmlText $objName)</Name>"
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
-	# Use — измерения регистров/реквизиты, к которым привязан параметр (список MDObjectRef).
+
 	Emit-MDRefList $i "Use" $def.use
 }
 
@@ -3397,7 +3395,7 @@ function Emit-CommonAttributeProperties {
 	X "$i<Name>$(Esc-XmlText $objName)</Name>"
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
-	# Дефолт типа — String(0) (переменная длина 0), НЕ $def.type (это тип метаобъекта «CommonAttribute»).
+
 	$vt = if ($def.valueType) { "$($def.valueType)" } else { 'String(0)' }
 	Emit-ValueType $i $vt
 	X "$i<PasswordMode>$(if (Get-BoolProp 'passwordMode' $false) { 'true' } else { 'false' })</PasswordMode>"
@@ -3422,7 +3420,7 @@ function Emit-CommonAttributeProperties {
 	if ($def.choiceForm) { X "$i<ChoiceForm>$(Esc-XmlText "$($def.choiceForm)")</ChoiceForm>" } else { X "$i<ChoiceForm/>" }
 	Emit-LinkByType $i $def.linkByType
 	X "$i<ChoiceHistoryOnInput>$(Get-EnumProp 'ChoiceHistoryOnInput' 'choiceHistoryOnInput' 'Auto')</ChoiceHistoryOnInput>"
-	# Content — объекты, к которым добавлен общий реквизит: {metadata, use?, conditionalSeparation?}.
+
 	$content = @(); if ($def.content) { $content = @($def.content) }
 	if ($content.Count -gt 0) {
 		X "$i<Content>"
@@ -3457,8 +3455,8 @@ function Emit-CommonAttributeProperties {
 	X "$i<DataHistory>$(Get-EnumProp 'DataHistory' 'dataHistory' 'Use')</DataHistory>"
 }
 
-# Измерение последовательности: Name/Synonym/Comment/Type + DocumentMap/RegisterRecordsMap (списки MDObjectRef —
-# соответствие измерения реквизитам документов/движениям регистров).
+
+
 function Emit-SequenceDimension {
 	param([string]$indent, $dimDef)
 	$uuid = New-Guid-String
@@ -3487,7 +3485,7 @@ function Emit-CommonModuleProperties {
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
 
-	# Context shortcuts
+
 	$context = if ($def.context) { "$($def.context)" } else { "" }
 
 	$global = if ($def.global -eq $true) { "true" } else { "false" }
@@ -3530,19 +3528,19 @@ function Emit-ScheduledJobProperties {
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
 
 	$methodName = if ($def.methodName) { "$($def.methodName)" } else { "" }
-	# Ensure CommonModule. prefix
+
 	if ($methodName -and -not $methodName.StartsWith("CommonModule.")) {
 		$methodName = "CommonModule.$methodName"
 	}
 	X "$i<MethodName>$(Esc-XmlText $methodName)</MethodName>"
 
-	# Description — плоская строка (дефолт ПУСТО: корпус 662 пустых / 209 заданы; не подставляем синоним — иначе роундтрип рвётся).
+
 	$description = if ($def.description) { "$($def.description)" } else { "" }
 	if ($description) { X "$i<Description>$(Esc-XmlText $description)</Description>" } else { X "$i<Description/>" }
 
 	$key = if ($def.key) { "$($def.key)" } else { "" }
-	# Пустое значение → самозакрывающийся, как у <Description> выше: Конфигуратор
-	# не пишет пустых пар.
+
+
 	if ($key) { X "$i<Key>$(Esc-XmlText $key)</Key>" } else { X "$i<Key/>" }
 
 	$use = if ($def.use -eq $true) { "true" } else { "false" }
@@ -3565,8 +3563,8 @@ function Emit-EventSubscriptionProperties {
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
 
-	# Source — набор типов-источников (объектные типы CatalogObject.X/DocumentObject.X/…RecordSet/…Manager →
-	# cfg:; ссылочные → d5p1). Единый эмиттер Emit-TypeContent (см. §cfg-типы). Прощающий ввод русских корней типа.
+
+
 	$sources = @()
 	if ($def.source) { $sources = @($def.source) }
 	if ($sources.Count -gt 0) {
@@ -3581,14 +3579,14 @@ function Emit-EventSubscriptionProperties {
 	X "$i<Event>$event</Event>"
 
 	$handler = if ($def.handler) { "$($def.handler)" } else { "" }
-	# Ensure CommonModule. prefix
+
 	if ($handler -and -not $handler.StartsWith("CommonModule.")) {
 		$handler = "CommonModule.$handler"
 	}
 	X "$i<Handler>$(Esc-XmlText $handler)</Handler>"
 }
 
-# --- 13b. Wave 2: Report, DataProcessor ---
+
 
 function Emit-ReportProperties {
 	param([string]$indent)
@@ -3597,8 +3595,8 @@ function Emit-ReportProperties {
 	X "$i<Name>$(Esc-XmlText $objName)</Name>"
 	Emit-MLText $i "Synonym" $synonym
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText $def.comment)</Comment>" } else { X "$i<Comment/>" }
-	# UseStandardCommands: дефолт true (авторски-безопасно — доступность объекта через стандартный командный
-	# интерфейс; при false и без переопределения размещения команд объект доступен лишь по навигационной ссылке).
+
+
 	$useStdCmds = if (Get-BoolProp "useStandardCommands" $true) { "true" } else { "false" }
 	X "$i<UseStandardCommands>$useStdCmds</UseStandardCommands>"
 
@@ -3608,7 +3606,7 @@ function Emit-ReportProperties {
 	Emit-VerbatimRef $i "DefaultSettingsForm"      $def.defaultSettingsForm
 	Emit-VerbatimRef $i "AuxiliarySettingsForm"    $def.auxiliarySettingsForm
 	Emit-VerbatimRef $i "DefaultVariantForm"       $def.defaultVariantForm
-	# Вспомогательная форма варианта отчёта — свойство формата 2.21 (8.5).
+
 	if ($script:isFormat221) { Emit-VerbatimRef $i "AuxiliaryVariantForm" $def.auxiliaryVariantForm }
 	Emit-VerbatimRef $i "VariantsStorage"          $def.variantsStorage
 	Emit-VerbatimRef $i "SettingsStorage"          $def.settingsStorage
@@ -3636,7 +3634,7 @@ function Emit-DataProcessorProperties {
 	Emit-MLText $i "Explanation" $def.explanation
 }
 
-# --- 13c. Wave 3: ExchangePlan, ChartOfCharacteristicTypes, DocumentJournal ---
+
 
 function Emit-ExchangePlanProperties {
 	param([string]$indent)
@@ -3661,7 +3659,7 @@ function Emit-ExchangePlanProperties {
 	X "$i<QuickChoice>$quickChoice</QuickChoice>"
 	X "$i<ChoiceMode>$(Get-EnumProp 'ChoiceMode' 'choiceMode' 'BothWays')</ChoiceMode>"
 
-	# InputByString: override `inputByString` ЛИБО дефолт [Descr при D>0]+[Code при C>0] (prefix ExchangePlan).
+
 	if (Test-DefKey 'inputByString') {
 		$ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" })
 	} else {
@@ -3722,21 +3720,21 @@ function Emit-ChartOfCharacteristicTypesProperties {
 	$inclHelp = if (Get-BoolProp "includeHelpInContents" $false) { "true" } else { "false" }
 	X "$i<IncludeHelpInContents>$inclHelp</IncludeHelpInContents>"
 
-	# CharacteristicExtValues — ссылка на справочник доп. значений характеристик (обычно пусто).
+
 	if ($def.characteristicExtValues) { X "$i<CharacteristicExtValues>$(Esc-XmlText "$($def.characteristicExtValues)")</CharacteristicExtValues>" }
 	else { X "$i<CharacteristicExtValues/>" }
 
-	# Type — тип значения характеристики (составной). DSL `valueType` строка "A + B + C" ИЛИ массив; нет ключа → дефолт.
+
 	$vt = $def.valueType; if (-not $vt -and $def.valueTypes) { $vt = ($def.valueTypes -join ' + ') }
 	if ($vt) {
 		X "$i<Type>"
 		$mark = $script:xml.Length
 		Emit-TypeContent "$i`t" "$vt"
-		# В типе значения ПВХ Конфигуратор предлагает единственное множество — ОпределяемыйТип.
-		# Голого метатипа (СправочникСсылка/ДокументСсылка/…) и ЛюбойСсылки в дереве выбора нет
-		# вовсе, Характеристики — тоже (тип значения характеристики не может быть значением
-		# характеристики). Загрузку платформа пропускает, но ЛюбаяСсылка молча превращается в
-		# ЛюбаяСсылкуИБ на выгрузке. Предупреждаем: не ошибка, но руками так не собрать.
+
+
+
+
+
 		Warn-DefinedTypeInComposite $mark
 		foreach ($ts in @(Get-EmittedTypeSets $mark)) {
 			if ($ts -notmatch '^DefinedType\.') {
@@ -3790,7 +3788,7 @@ function Emit-ChartOfCharacteristicTypesProperties {
 	X "$i<QuickChoice>$quickChoice</QuickChoice>"
 	X "$i<ChoiceMode>$(Get-EnumProp 'ChoiceMode' 'choiceMode' 'BothWays')</ChoiceMode>"
 
-	# InputByString: override ЛИБО дефолт [Descr при D>0]+[Code при C>0] (prefix ChartOfCharacteristicTypes).
+
 	if (Test-DefKey 'inputByString') {
 		$ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" })
 	} else {
@@ -3844,7 +3842,7 @@ function Emit-DocumentJournalProperties {
 	$useStdCmds = if (Get-BoolProp "useStandardCommands" $true) { "true" } else { "false" }
 	X "$i<UseStandardCommands>$useStdCmds</UseStandardCommands>"
 
-	# RegisteredDocuments — регистрируемые документы (список MDObjectRef, прощающий ввод русских корней).
+
 	$regDocs = @()
 	if ($def.registeredDocuments) { $regDocs = @($def.registeredDocuments) }
 	if ($regDocs.Count -gt 0) {
@@ -3865,9 +3863,9 @@ function Emit-DocumentJournalProperties {
 	Emit-MLText $i "Explanation" $def.explanation
 }
 
-# --- 13d. Wave 4: ChartOfAccounts, AccountingRegister, ChartOfCalculationTypes, CalculationRegister ---
 
-# Ссылка на объект метаданных: русский префикс типа → английский (ПланВидовХарактеристик.X → ChartOfCharacteristicTypes.X).
+
+
 function Resolve-TypePrefixSyn {
 	param([string]$ref)
 	if ($ref -and $ref.Contains('.')) {
@@ -3891,11 +3889,11 @@ function Emit-ChartOfAccountsProperties {
 	X "$i<IncludeHelpInContents>$inclHelp</IncludeHelpInContents>"
 	Emit-BasedOn $i $def.basedOn
 
-	# ExtDimensionTypes — ссылка на ПВХ видов субконто (прощающий ввод: ПланВидовХарактеристик.X → ChartOfCharacteristicTypes.X).
+
 	$extDimTypes = if ($def.extDimensionTypes) { Resolve-TypePrefixSyn "$($def.extDimensionTypes)" } else { "" }
 	if ($extDimTypes) { X "$i<ExtDimensionTypes>$(Esc-XmlText $extDimTypes)</ExtDimensionTypes>" } else { X "$i<ExtDimensionTypes/>" }
 
-	# Количество субконто: без ПВХ (extDimensionTypes) платформа не даёт > 0 → дефолт 0; с ПВХ — 3.
+
 	$maxExtDim = if ($null -ne $def.maxExtDimensionCount) { "$($def.maxExtDimensionCount)" } elseif ($extDimTypes) { "3" } else { "0" }
 	X "$i<MaxExtDimensionCount>$maxExtDim</MaxExtDimensionCount>"
 
@@ -3913,8 +3911,8 @@ function Emit-ChartOfAccountsProperties {
 	Emit-StandardAttributes $i "ChartOfAccounts"
 	Emit-Characteristics $i $def.characteristics
 
-	# StandardTabularSections — ExtDimensionTypes (обёртка платформенно-константна: Synonym с пустым lang «Виды субконто»,
-	# Comment/ToolTip/FillChecking; вложены 4 стандартных реквизита all-default). Кастомизация — не выведена (см. WORKFLOW).
+
+
 	X "$i<StandardTabularSections>"
 	X "$i`t<xr:StandardTabularSection name=`"ExtDimensionTypes`">"
 	X "$i`t`t<xr:Synonym>"
@@ -3941,7 +3939,7 @@ function Emit-ChartOfAccountsProperties {
 	X "$i<QuickChoice>$quickChoice</QuickChoice>"
 	X "$i<ChoiceMode>$(Get-EnumProp 'ChoiceMode' 'choiceMode' 'BothWays')</ChoiceMode>"
 
-	# InputByString: override ЛИБО дефолт [Descr при D>0]+[Code при C>0] (prefix ChartOfAccounts).
+
 	if (Test-DefKey 'inputByString') {
 		$ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" })
 	} else {
@@ -4025,8 +4023,8 @@ function Emit-AccountingRegisterProperties {
 	Emit-MLText $i "Explanation" $def.explanation
 }
 
-# Стандартные ТЧ Плана видов расчёта: Ведущие/Вытесняющие/Базовые виды расчёта. Обёртка платформенно-константна
-# (Synonym с пустым lang, Comment/ToolTip/FillChecking); вложены Predefined/CalculationType(ShowError)/LineNumber.
+
+
 $script:calcTypesStdTabular = @(
 	@{ name = "LeadingCalculationTypes";    synonym = "Ведущие виды расчета" }
 	@{ name = "DisplacingCalculationTypes"; synonym = "Вытесняющие виды расчета" }
@@ -4079,7 +4077,7 @@ function Emit-ChartOfCalculationTypesProperties {
 	X "$i<QuickChoice>$quickChoice</QuickChoice>"
 	X "$i<ChoiceMode>$(Get-EnumProp 'ChoiceMode' 'choiceMode' 'BothWays')</ChoiceMode>"
 
-	# InputByString: override ЛИБО дефолт [Descr при D>0]+[Code при C>0].
+
 	if (Test-DefKey 'inputByString') {
 		$ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" })
 	} else {
@@ -4102,7 +4100,7 @@ function Emit-ChartOfCalculationTypesProperties {
 	Emit-BasedOn $i $def.basedOn
 
 	X "$i<DependenceOnCalculationTypes>$(Get-EnumProp 'DependenceOnCalculationTypes' 'dependenceOnCalculationTypes' 'DontUse')</DependenceOnCalculationTypes>"
-	# BaseCalculationTypes — список ссылок на ПВР (прощающий ввод ПланВидовРасчета.X → ChartOfCalculationTypes.X).
+
 	$baseTypes = @(); if ($def.baseCalculationTypes) { $baseTypes = @($def.baseCalculationTypes | ForEach-Object { Resolve-TypePrefixSyn "$_" }) }
 	if ($baseTypes.Count -gt 0) {
 		X "$i<BaseCalculationTypes>"
@@ -4186,7 +4184,7 @@ function Emit-CalculationRegisterProperties {
 	Emit-MLText $i "Explanation" $def.explanation
 }
 
-# --- 13e. Wave 5: BusinessProcess, Task ---
+
 
 function Emit-BusinessProcessProperties {
 	param([string]$indent)
@@ -4200,7 +4198,7 @@ function Emit-BusinessProcessProperties {
 	X "$i<EditType>$(Get-EnumProp 'EditType' 'editType' 'InDialog')</EditType>"
 
 	if (Test-DefKey 'inputByString') { $ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" }) }
-	else { $ibFields = @(if ($null -eq $def.numberLength -or [int]"$($def.numberLength)" -gt 0) { "BusinessProcess.$objName.StandardAttribute.Number" }) }   # Номер — при N>0
+	else { $ibFields = @(if ($null -eq $def.numberLength -or [int]"$($def.numberLength)" -gt 0) { "BusinessProcess.$objName.StandardAttribute.Number" }) }
 	Emit-FieldBlock $i "InputByString" $ibFields
 	X "$i<CreateOnInput>$(Get-EnumProp 'CreateOnInput' 'createOnInput' 'DontUse')</CreateOnInput>"
 	X "$i<SearchStringModeOnInputByString>$(Get-EnumProp 'SearchStringModeOnInputByString' 'searchStringModeOnInputByString' 'Begin')</SearchStringModeOnInputByString>"
@@ -4285,7 +4283,7 @@ function Emit-TaskProperties {
 	X "$i<DefaultPresentation>$(Get-EnumProp 'DefaultPresentation' 'defaultPresentation' 'AsDescription')</DefaultPresentation>"
 	X "$i<EditType>$(Get-EnumProp 'EditType' 'editType' 'InDialog')</EditType>"
 	if (Test-DefKey 'inputByString') { $ibFields = @($def.inputByString | ForEach-Object { Expand-DataPath "$_" }) }
-	else { $ibFields = @(if ($null -eq $def.numberLength -or [int]"$($def.numberLength)" -gt 0) { "Task.$objName.StandardAttribute.Number" }) }   # Номер — при N>0
+	else { $ibFields = @(if ($null -eq $def.numberLength -or [int]"$($def.numberLength)" -gt 0) { "Task.$objName.StandardAttribute.Number" }) }
 	Emit-FieldBlock $i "InputByString" $ibFields
 	X "$i<SearchStringModeOnInputByString>$(Get-EnumProp 'SearchStringModeOnInputByString' 'searchStringModeOnInputByString' 'Begin')</SearchStringModeOnInputByString>"
 	X "$i<FullTextSearchOnInputByString>$(Get-EnumProp 'FullTextSearchOnInputByString' 'fullTextSearchOnInputByString' 'DontUse')</FullTextSearchOnInputByString>"
@@ -4316,7 +4314,7 @@ function Emit-TaskProperties {
 	X "$i<ExecuteAfterWriteDataHistoryVersionProcessing>$execDH</ExecuteAfterWriteDataHistoryVersionProcessing>"
 }
 
-# --- 13f. Wave 6: HTTPService, WebService ---
+
 
 function Emit-HTTPServiceProperties {
 	param([string]$indent)
@@ -4336,8 +4334,8 @@ function Emit-HTTPServiceProperties {
 	X "$i<SessionMaxAge>$sessionMaxAge</SessionMaxAge>"
 }
 
-# XDTO-тип значения: "{uri}Local" (нотация Кларка) → тег с ЛОКАЛЬНЫМ объявлением xmlns, как пишет
-# платформа (<XDTOValueType xmlns:d1p1="uri">d1p1:Local</...>). Простой "xs:string" — как есть.
+
+
 function Emit-XDTOType {
 	param([string]$indent, [string]$tag, [string]$value)
 	if ($value -match '^\{([^}]+)\}(.+)$') {
@@ -4357,12 +4355,12 @@ function Emit-WebServiceProperties {
 	if ($def.comment) { X "$i<Comment>$(Esc-XmlText "$($def.comment)")</Comment>" } else { X "$i<Comment/>" }
 
 	$namespace = if ($def.namespace) { "$($def.namespace)" } else { "" }
-	# Пустое значение → самозакрывающийся, как у <Comment> выше.
+
 	if ($namespace) { X "$i<Namespace>$(Esc-XmlText $namespace)</Namespace>" } else { X "$i<Namespace/>" }
 
-	# XDTOPackages — СПИСОК элементов, а не скаляр: значение либо ссылка на пакет конфигурации
-	# (xr:MDObjectRef "XDTOPackage.Имя"), либо URI внешнего пространства имён (xs:string).
-	# Presentation всегда пуст, CheckState всегда 0 (проверено на корпусе: 19/19).
+
+
+
 	$pkgs = @()
 	if ($def.xdtoPackages) { $pkgs = @($def.xdtoPackages) }
 	if ($pkgs.Count -gt 0) {
@@ -4379,7 +4377,7 @@ function Emit-WebServiceProperties {
 		X "$i</XDTOPackages>"
 	} else { X "$i<XDTOPackages/>" }
 
-	# Имя файла дескриптора не выводится из имени сервиса (DMILService → dmil.1cws) — только дефолт.
+
 	$descriptor = if ($def.descriptorFileName) { "$($def.descriptorFileName)" } else { "$objName.1cws" }
 	X "$i<DescriptorFileName>$(Esc-XmlText $descriptor)</DescriptorFileName>"
 
@@ -4390,7 +4388,7 @@ function Emit-WebServiceProperties {
 	X "$i<SessionMaxAge>$sessionMaxAge</SessionMaxAge>"
 }
 
-# --- 13g. ChildObjects emitters for new types ---
+
 
 function Emit-Column {
 	param([string]$indent, $colDef)
@@ -4407,7 +4405,7 @@ function Emit-Column {
 		$synonym = Split-CamelCase $name
 	} else {
 		$name = "$($colDef.name)"
-		$synonym = if ($null -ne $colDef.synonym) { $colDef.synonym } else { Split-CamelCase $name }   # строка ИЛИ {ru,en}
+		$synonym = if ($null -ne $colDef.synonym) { $colDef.synonym } else { Split-CamelCase $name }
 		if ($colDef.comment) { $comment = "$($colDef.comment)" }
 		if ($colDef.indexing) { $indexing = "$($colDef.indexing)" }
 		if ($colDef.references) { $references = @($colDef.references) }
@@ -4438,8 +4436,8 @@ function Emit-URLTemplate {
 	$tmplSynonym = Split-CamelCase $tmplName
 
 	$template = ""
-	# [ordered], а не @{}: порядок методов должен совпадать с DSL (он же порядок исходного XML),
-	# иначе PS и py расходятся между собой и с выгрузкой платформы.
+
+
 	$methods = [ordered]@{}
 
 	$tmplComment = ""
@@ -4447,11 +4445,11 @@ function Emit-URLTemplate {
 		$template = "$tmplDef"
 	} else {
 		$template = if ($tmplDef.template) { "$($tmplDef.template)" } else { "/$($tmplName.ToLower())" }
-		if ($tmplDef.synonym) { $tmplSynonym = $tmplDef.synonym }   # объект {ru,en} НЕ интерполировать
+		if ($tmplDef.synonym) { $tmplSynonym = $tmplDef.synonym }
 		if ($tmplDef.comment) { $tmplComment = "$($tmplDef.comment)" }
 		if ($tmplDef.methods) {
 			$tmplDef.methods.PSObject.Properties | ForEach-Object {
-				$methods[$_.Name] = $_.Value   # строка (HTTP-метод) ЛИБО объект {httpMethod, handler, synonym, comment}
+				$methods[$_.Name] = $_.Value
 			}
 		}
 	}
@@ -4469,9 +4467,9 @@ function Emit-URLTemplate {
 		foreach ($methodName in $methods.Keys) {
 			$methodUuid = New-Guid-String
 			$mDef = $methods[$methodName]
-			# Строка — сокращение "только HTTP-метод"; объект — полная форма. Обработчик по умолчанию
-			# выводится как ИмяШаблона+ИмяМетода, но в реальных конфигурациях он произвольный,
-			# поэтому задаётся явно ключом handler.
+
+
+
 			if ($mDef -is [string]) {
 				$httpMethod = Normalize-EnumValue "HTTPMethod" "$mDef"; $handler = "${tmplName}${methodName}"
 				$methodSynonym = Split-CamelCase $methodName; $methodComment = ""
@@ -4510,8 +4508,8 @@ function Emit-Operation {
 	$transactioned = "false"
 	$handler = $opName
 	$opComment = ""
-	$dataLock = "Managed"   # у всех 192 операций корпуса
-	# [ordered]: порядок параметров — как в DSL (он же порядок исходного XML).
+	$dataLock = "Managed"
+
 	$params = [ordered]@{}
 
 	if ($opDef -is [string]) {
@@ -4586,17 +4584,17 @@ function Emit-Operation {
 
 function Emit-AddressingAttribute {
 	param([string]$indent, $addrDef)
-	# Реквизит адресации = полный object-слой реквизита (контекст task-addressing) + AddressingDimension.
+
 	$parsed = Parse-AttributeShorthand $addrDef
 	Emit-Attribute $indent $parsed "task-addressing" "AddressingAttribute"
 }
 
-# --- 13h. Внешние источники данных ---
-# Источник пишется в один файл, каждая его таблица — в свой. Функции живут ВНУТРИ файла источника
-# полными узлами, наравне со списком имён таблиц: так их выгружает платформа.
 
-# Таблицы: dict имя → массив полей ЛИБО объект со свойствами и ключом fields/columns.
-# Нормализуем в [ordered]@{ имя = @{ props; fields } } — форма зеркальна tabularSections.
+
+
+
+
+
 function Get-EdsTables {
 	param($val)
 	$tables = [ordered]@{}
@@ -4616,7 +4614,7 @@ function Get-EdsTables {
 	return $tables
 }
 
-# Ссылка на поле таблицы: в DSL короткое имя, в XML — полный путь.
+
 function Get-EdsFieldRef {
 	param([string]$srcName, [string]$tableName, [string]$fieldName)
 	if (-not $fieldName) { return "" }
@@ -4651,11 +4649,11 @@ function Emit-ExternalDataSourceProperties {
 	X "$i<DataLockControlMode>$dlcm</DataLockControlMode>"
 }
 
-# Функция внешнего источника. Параметров как объектов метаданных нет: они записаны прямо
-# в выражении как &1, &2 (см. reference/external-data-source.md).
+
+
 function Emit-EdsFunction {
-	# $typeXml — уже собранный узел <Type> возвращаемого значения: его рендерит вызывающий навык
-	# своим эмиттером типов. Так тело функции не зависит от того, какой это навык.
+
+
 	param([string]$indent, [string]$fnName, $val, [string]$typeXml)
 	$expr = ""
 	$returns = ""
@@ -4692,11 +4690,11 @@ function Emit-EdsFunction {
 	X "$indent</Function>"
 }
 
-# Свойства таблицы: 38 узлов в порядке выгрузки платформы.
+
 function Emit-EdsTableProperties {
-	# $charXml и $defaultFormsXml — уже собранные блоки <Characteristics> и четыре слота
-	# <Default*Form>: их рендерит вызывающий навык своим эмиттером. Так тело не зависит
-	# от хелперов конкретного навыка и годится для копирования (check-inline-drift).
+
+
+
 	param([string]$indent, [string]$srcName, [string]$tableName, $t, [string]$charXml, [string]$defaultFormsXml)
 	$i = $indent
 	$tblSynonym = if ($t -and $null -ne $t.synonym) { $t.synonym } else { Split-CamelCase $tableName }
@@ -4706,7 +4704,7 @@ function Emit-EdsTableProperties {
 
 	$tableType = if ($t -and $t.tableType) { Normalize-EnumValue "TableType" "$($t.tableType)" } else { "Table" }
 	X "$i<TableType>$tableType</TableType>"
-	# Имя в источнике по умолчанию равно имени объекта — так поступает и платформа.
+
 	$nids = if ($t -and $t.nameInDataSource) { "$($t.nameInDataSource)" } elseif ($tableType -eq "Expression") { "" } else { $tableName }
 	if ($nids) { X "$i<NameInDataSource>$(Esc-XmlText $nids)</NameInDataSource>" } else { X "$i<NameInDataSource/>" }
 	$expr = if ($t -and $t.expressionInDataSource) { "$($t.expressionInDataSource)" } elseif ($t -and $t.expression) { "$($t.expression)" } else { "" }
@@ -4717,19 +4715,19 @@ function Emit-EdsTableProperties {
 	Emit-EdsFieldRefList $i "KeyFields" $(if ($t) { $t.keyFields } else { $null }) $srcName $tableName
 	Emit-EdsFieldRefScalar $i "PresentationField" $(if ($t) { $t.presentationField } else { $null }) $srcName $tableName
 	Emit-EdsFieldRefScalar $i "ParentField" $(if ($t) { $t.parentField } else { $null }) $srcName $tableName
-	# Признака незаполненного родителя отдельным узлом нет: NULL против «Заданного значения»
-	# различаются формой самого значения (xsi:nil против типизированного).
-	# ВАЖНО: платформа при загрузке XML сбрасывает заданное значение в пустую строку — проверено
-	# на её собственной выгрузке. Задать его можно только интерактивно, поэтому дефолт у таблицы
-	# с полем родителя — пустая строка (как после загрузки), а без него — nil.
+
+
+
+
+
 	if ($t -and $t.parentField) { X "$i<UnfilledParentValue xsi:type=`"xs:string`"/>" }
 	else { X "$i<UnfilledParentValue xsi:nil=`"true`"/>" }
 	if ($charXml) { X $charXml.TrimEnd("`r", "`n") } else { X "$i<Characteristics/>" }
 
 	X "$i<UseStandardCommands>$(if ($t -and $t.useStandardCommands -eq $false) { 'false' } else { 'true' })</UseStandardCommands>"
 	X "$i<QuickChoice>$(if ($t -and $t.quickChoice -eq $true) { 'true' } else { 'false' })</QuickChoice>"
-	# Ввод по строке: ключа нет → выводим из поля представления (так делает платформа при загрузке).
-	# Явный список, в том числе пустой, уважаем как есть — отсюда presence-aware проверка.
+
+
 	$ibsGiven = ($t -and $t.PSObject -and $t.PSObject.Properties -and ($t.PSObject.Properties.Name -contains 'inputByString'))
 	$ibs = if ($ibsGiven) { $t.inputByString } elseif ($t -and $t.presentationField) { @($t.presentationField) } else { $null }
 	Emit-EdsFieldRefList $i "InputByString" $ibs $srcName $tableName
@@ -4738,7 +4736,7 @@ function Emit-EdsTableProperties {
 	X "$i<ChoiceDataGetModeOnInputByString>$(if ($t -and $t.choiceDataGetModeOnInputByString) { Normalize-EnumValue "ChoiceDataGetModeOnInputByString" "$($t.choiceDataGetModeOnInputByString)" } else { 'Directly' })</ChoiceDataGetModeOnInputByString>"
 	X "$i<ChoiceHistoryOnInput>$(if ($x = Get-EnumField $t 'choiceHistoryOnInput' 'ChoiceHistoryOnInput') { $x } else { 'Auto' })</ChoiceHistoryOnInput>"
 
-	# Пустая строка — четыре слота всё равно обязаны быть: в свойствах таблицы их ровно 38.
+
 	if ($defaultFormsXml) { X $defaultFormsXml.TrimEnd("`r", "`n") }
 	else { foreach ($formTag in @("DefaultObjectForm","DefaultRecordForm","DefaultListForm","DefaultChoiceForm")) { X "$i<$formTag/>" } }
 	foreach ($presTag in @("ObjectPresentation","ExtendedObjectPresentation","RecordPresentation",
@@ -4756,12 +4754,12 @@ function Emit-EdsTableProperties {
 	X "$i<DataLockControlMode>$(if ($t -and $t.dataLockControlMode) { "$($t.dataLockControlMode)" } else { 'Automatic' })</DataLockControlMode>"
 }
 
-# Отдельный XML-документ таблицы. Возвращает строку: X пишет в общий StringBuilder,
-# поэтому «перехват» — запомнить длину, отдать эмиттерам, вырезать добавленное
-# (тот же приём, что у составного типа).
+
+
+
 function Build-EdsTableXml {
-	# $fieldsXml, $charXml, $defaultFormsXml — уже собранные узлы: их рендерит вызывающий навык
-	# своими эмиттерами. Так тело функции не зависит от того, какой это навык.
+
+
 	param([string]$srcName, [string]$tableName, $entry, [string]$fieldsXml, [string]$charXml, [string]$defaultFormsXml)
 	$before = $script:xml.Length
 
@@ -4769,8 +4767,8 @@ function Build-EdsTableXml {
 	X '<?xml version="1.0" encoding="UTF-8"?>'
 	X "<MetaDataObject $($script:xmlnsDecl) version=`"$($script:formatVersion)`">"
 	X "`t<Table uuid=`"$tableUuid`">"
-	# InternalInfo у таблицы эмитится здесь, а не через $script:generatedTypes: имя элемента
-	# трёхчастное (Префикс.Источник.Таблица), общая карта такой формы не знает.
+
+
 	X "`t`t<InternalInfo>"
 	foreach ($pair in @(
 		@("ExternalDataSourceTableManager",       "Manager"),
@@ -4807,17 +4805,17 @@ function Build-EdsTableXml {
 	return $chunk
 }
 
-# --- 14. Namespaces ---
+
 
 $script:xmlnsDecl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# --- 14a. Detect format version from existing Configuration.xml ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -4827,8 +4825,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -4839,19 +4837,19 @@ function Detect-FormatVersion([string]$dir) {
 	return "2.17"
 }
 
-# Режим совместимости конфигурации — из него выводится дефолт <LineNumberLength> табличной части
-# (≤Version8_3_26 → 5, ≥Version8_3_27 → 9; платформа фиксирует значение при СОЗДАНии ТЧ).
-# NB: версия ФОРМАТА от режима совместимости не зависит (её задаёт платформа выгрузки) — это
-# независимые вещи, читаются из одного файла разными функциями.
-# Читаем префикс побольше: <CompatibilityMode> лежит ~11-12 КБ от начала (в отличие от version=
-# в первой строке), 2000 байт Detect-FormatVersion сюда не хватает.
+
+
+
+
+
+
 function Detect-CompatibilityMode([string]$dir) {
 	$d = $dir
 	while ($d) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
-			# NB: длина файла — в БАЙТАХ, а Substring режет по СИМВОЛАМ (кириллица = 2 байта),
-			# поэтому ограничиваем по длине уже декодированной строки.
+
+
 			$text = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
 			$head = $text.Substring(0, [Math]::Min(65536, $text.Length))
 			if ($head -match '<CompatibilityMode>([^<]+)</CompatibilityMode>') { return $Matches[1].Trim() }
@@ -4863,7 +4861,7 @@ function Detect-CompatibilityMode([string]$dir) {
 	return "Version8_3_24"
 }
 
-# Номер версии режима совместимости для сравнений: "Version8_3_27" → 80327, "Version8_5_1" → 80501.
+
 function Get-CompatModeRank([string]$mode) {
 	if ($mode -match '^Version(\d+)_(\d+)_(\d+)$') {
 		return [int]$Matches[1] * 10000 + [int]$Matches[2] * 100 + [int]$Matches[3]
@@ -4871,8 +4869,8 @@ function Get-CompatModeRank([string]$mode) {
 	return 0
 }
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
@@ -4880,36 +4878,36 @@ function Get-FormatRank([string]$ver) {
 
 $script:formatVersion = Detect-FormatVersion $OutputDir
 $script:compatMode = Detect-CompatibilityMode $OutputDir
-# У каждого свойства свой порог: <TypeReductionMode> появился в формате 2.18 (платформа 8.3.25),
-# <LineNumberLength> — в 2.20 (8.3.27). Один общий флаг здесь неверен: на проекте 2.18/2.19 он
-# глушил бы TypeReductionMode, который платформа этих версий пишет, и роундтрип бы разъезжался.
+
+
+
 $script:isFormat218 = (Get-FormatRank $script:formatVersion) -ge 218
 $script:isFormat220 = (Get-FormatRank $script:formatVersion) -ge 220
 $script:isFormat221 = (Get-FormatRank $script:formatVersion) -ge 221
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту.
-# Только для шапок MetaDataObject и Form — в файлах с корнем extrnprops
-# (Ext/ClientApplicationInterface.xml и т.п.) платформа его не пишет.
+
+
+
+
 if ($script:isFormat221) {
 	$palNs = ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette"'
 	$script:xmlnsDecl = $script:xmlnsDecl -replace ' xmlns:style=', "$palNs xmlns:style="
 }
-# Дефолт длины номера строки ТЧ: с режима 8.3.27 платформа заводит новые ТЧ с 9 разрядами.
+
 $script:lineNumberLengthDefault = if ((Get-CompatModeRank $script:compatMode) -ge 80327) { 9 } else { 5 }
 
-# --- 15. Main assembler ---
+
 
 $uuid = New-Guid-String
 
-# XML declaration
+
 X '<?xml version="1.0" encoding="UTF-8"?>'
 X "<MetaDataObject $($script:xmlnsDecl) version=`"$($script:formatVersion)`">"
 X "`t<$objType uuid=`"$uuid`">"
 
-# InternalInfo
+
 Emit-InternalInfo "`t`t" $objType $objName
 
-# Properties
+
 X "`t`t<Properties>"
 
 switch ($objType) {
@@ -4955,10 +4953,10 @@ switch ($objType) {
 
 X "`t`t</Properties>"
 
-# ChildObjects
+
 $hasChildren = $false
 
-# --- Types with Attributes + TabularSections ---
+
 $typesWithAttrTS = @("Catalog","Document","Report","DataProcessor","ExchangePlan",
 	"ChartOfCharacteristicTypes","ChartOfAccounts","ChartOfCalculationTypes",
 	"BusinessProcess","Task")
@@ -4972,8 +4970,8 @@ if ($objType -in $typesWithAttrTS) {
 	}
 	$tsSections = [ordered]@{}
 	if ($def.tabularSections) {
-		# Значение ТЧ: массив колонок (синоним авто) ЛИБО объект {attributes/columns, synonym, tooltip, comment}.
-		# Нормализуем в $tsSections[name] = @{ columns; synonym; tooltip; comment }.
+
+
 		function New-TsEntry { param($val)
 			if ($val -is [array] -or $val.GetType().Name -eq 'Object[]') {
 				return @{ columns = @($val); synonym = $null; tooltip = $null; comment = $null; lineNumber = $null; fillChecking = $null; use = $null; lineNumberLength = $null }
@@ -4988,8 +4986,8 @@ if ($objType -in $typesWithAttrTS) {
 		}
 	}
 
-	# ChartOfAccounts: AccountingFlags + ExtDimensionAccountingFlags (признаки учёта — структурно как реквизит,
-	# но без Indexing/FullTextSearch/Use; тип по умолчанию Boolean). Парсим как реквизиты.
+
+
 	$acctFlags = @()
 	$extDimFlags = @()
 	if ($objType -eq "ChartOfAccounts") {
@@ -4997,13 +4995,13 @@ if ($objType -in $typesWithAttrTS) {
 		if ($def.extDimensionAccountingFlags) { foreach ($edf in $def.extDimensionAccountingFlags) { $extDimFlags += Parse-AttributeShorthand $edf } }
 	}
 
-	# Task: AddressingAttributes
+
 	$addrAttrs = @()
 	if ($objType -eq "Task" -and $def.addressingAttributes) {
 		$addrAttrs = @($def.addressingAttributes)
 	}
 
-	# Commands (map имя→объект ИЛИ array [{name,...}]) — генерируем блок + CommandModule.bsl-заготовку.
+
 	$commands = @()
 	if ($def.commands) {
 		if ($def.commands -is [array] -or $def.commands.GetType().Name -eq 'Object[]') {
@@ -5020,8 +5018,8 @@ if ($objType -in $typesWithAttrTS) {
 			"Catalog"  { "catalog" }
 			"Document" { "document" }
 			{ $_ -in @("DataProcessor","Report") } { "processor" }
-			"ChartOfCharacteristicTypes" { "cct" }   # как catalog (Use/FillFromFillingValue/DataHistory), но Use ПОСЛЕ Indexing
-			{ $_ -in @("ChartOfAccounts","ChartOfCalculationTypes") } { "account" }   # как catalog, но БЕЗ <Use> (реквизиты ПС/ПВР не иерархичны как справочник)
+			"ChartOfCharacteristicTypes" { "cct" }
+			{ $_ -in @("ChartOfAccounts","ChartOfCalculationTypes") } { "account" }
 			default    { "object" }
 		}
 		foreach ($a in $attrs) {
@@ -5049,7 +5047,7 @@ if ($objType -in $typesWithAttrTS) {
 	}
 }
 
-# --- Enum: enum values ---
+
 if ($objType -eq "Enum") {
 	$values = @()
 	if ($def.values) {
@@ -5069,9 +5067,9 @@ if ($objType -eq "Enum") {
 	}
 }
 
-# --- Constant, DefinedType, ScheduledJob, EventSubscription: no ChildObjects ---
 
-# --- Registers: dimensions + resources + attributes ---
+
+
 if ($objType -in @("InformationRegister","AccumulationRegister","AccountingRegister","CalculationRegister")) {
 	$dims = @()
 	$resources = @()
@@ -5103,15 +5101,15 @@ if ($objType -in @("InformationRegister","AccumulationRegister","AccountingRegis
 	if ($dims.Count -gt 0 -or $resources.Count -gt 0 -or $regAttrs.Count -gt 0 -or $regCommands.Count -gt 0) {
 		$hasChildren = $true
 		X "`t`t<ChildObjects>"
-		# InformationRegister.Attribute supports FillFromFillingValue/FillValue/DataHistory; прочие — нет.
-		# CalculationRegister.Attribute несёт <ScheduleLink> → отдельный контекст register-calc.
+
+
 		$regCtx = switch ($objType) { "InformationRegister" { "register-info" } "CalculationRegister" { "register-calc" } default { "register-other" } }
-		# Все семейства регистров: ресурсы/измерения — через богатый Emit-Attribute (общий слой object-свойств).
+
 		$dimResCtx = switch ($objType) { "InformationRegister" { "register-info" } "AccumulationRegister" { "register-accum" } "CalculationRegister" { "register-calc" } "AccountingRegister" { "register-account" } default { $null } }
-		# Порядок видов детей — канон выгрузки, снят с корпуса (acc+erp, разброса внутри
-		# типа нет): у большинства регистров Resource, Attribute, Dimension, а у
-		# бухгалтерского — Dimension, Resource, Attribute. Команды у платформы идут
-		# последними, как и здесь.
+
+
+
+
 		$kindOrder = if ($objType -eq "AccountingRegister") { @('dim','res','attr') } else { @('res','attr','dim') }
 		foreach ($kind in $kindOrder) {
 			switch ($kind) {
@@ -5143,7 +5141,7 @@ if ($objType -in @("InformationRegister","AccumulationRegister","AccountingRegis
 	}
 }
 
-# --- DocumentJournal: columns + commands ---
+
 if ($objType -eq "DocumentJournal") {
 	$columns = @()
 	if ($def.columns) { $columns = @($def.columns) }
@@ -5170,7 +5168,7 @@ if ($objType -eq "DocumentJournal") {
 	}
 }
 
-# --- Sequence: dimensions ---
+
 if ($objType -eq "Sequence") {
 	$seqDims = @()
 	if ($def.dimensions) { $seqDims = @($def.dimensions) }
@@ -5184,7 +5182,7 @@ if ($objType -eq "Sequence") {
 	}
 }
 
-# --- FilterCriterion / SettingsStorage: ChildObjects (формы вне скоупа; FilterCriterion может нести <Command>) ---
+
 if ($objType -in @("FilterCriterion", "SettingsStorage")) {
 	$fcCommands = @()
 	if ($def.commands) {
@@ -5203,12 +5201,12 @@ if ($objType -in @("FilterCriterion", "SettingsStorage")) {
 		X "`t`t<ChildObjects/>"
 	}
 }
-# DocumentNumerator: ChildObjects нет вовсе (не эмитим).
 
-# --- HTTPService: URLTemplates ---
+
+
 if ($objType -eq "HTTPService") {
-	# [ordered]: порядок шаблонов — как в DSL (он же порядок исходного XML). @{} давало произвольный
-	# порядок в PS и расходилось с py, который сортировал; обе ветки приведены к порядку DSL.
+
+
 	$urlTemplates = [ordered]@{}
 	if ($def.urlTemplates) {
 		$def.urlTemplates.PSObject.Properties | ForEach-Object {
@@ -5227,9 +5225,9 @@ if ($objType -eq "HTTPService") {
 	}
 }
 
-# --- WebService: Operations ---
+
 if ($objType -eq "WebService") {
-	# [ordered]: порядок операций — как в DSL (он же порядок исходного XML).
+
 	$operations = [ordered]@{}
 	if ($def.operations) {
 		$def.operations.PSObject.Properties | ForEach-Object {
@@ -5248,7 +5246,7 @@ if ($objType -eq "WebService") {
 	}
 }
 
-# --- ExternalDataSource: Tables (именами) + Functions (полными узлами) ---
+
 $script:edsTables = [ordered]@{}
 if ($objType -eq "ExternalDataSource") {
 	$script:edsTables = Get-EdsTables $def.tables
@@ -5283,16 +5281,16 @@ if ($objType -eq "ExternalDataSource") {
 	}
 }
 
-# --- CommonModule: no ChildObjects ---
+
 
 X "`t</$objType>"
 X "</MetaDataObject>"
 
 $metadataXml = $script:xml.ToString()
 
-# --- 16. Write files ---
 
-# Type → plural directory mapping
+
+
 $script:typePluralMap = @{
 	"Catalog"                   = "Catalogs"
 	"Document"                  = "Documents"
@@ -5337,43 +5335,43 @@ $script:typePluralMap = @{
 $typePlural = $script:typePluralMap[$objType]
 $typeDir = Join-Path $OutputDir $typePlural
 
-# Main XML file: {OutputDir}/{TypePlural}/{Name}.xml
+
 $mainXmlPath = Join-Path $typeDir "$objName.xml"
 
-# Types that don't have subdirectory structure (no Ext/, no modules)
+
 $typesNoSubDir = @("DefinedType","ScheduledJob","EventSubscription")
 
-# Object subdirectory: {OutputDir}/{TypePlural}/{Name}/Ext/
+
 $objSubDir = Join-Path $typeDir $objName
-# --- Predefined data (Ext/Predefined.xml) ---
-# Элемент DSL: строка "(Код) Имя [Наименование]" ЛИБО объект (+ русские синонимы ключей).
-# Наименование: нет [..]/ключа → авто(Split-CamelCase Имени); [] / "" → пусто; [текст]/текст → как есть.
+
+
+
 function Resolve-PredefItem {
 	param($val)
 	if ($val -is [string]) {
-		# Грамматика "(Код) Имя [Наименование]: Тип" (тип — как в полях СКД/реквизитах). Порядок разбора зеркалит
-		# Parse-CalcShorthand: сначала вынуть [Наим] (может содержать ':'), затем отделить тип по ':'.
+
+
 		$s = "$val"; $type = $null; $descRaw = $null; $hasDesc = $false
 		if ($s -match '\[(.*)\]') { $descRaw = $Matches[1]; $hasDesc = $true; $s = $s -replace '\s*\[.*\]', '' }
-		if ($s.Contains(':')) { $p = $s -split ':', 2; $s = $p[0]; $type = $p[1].Trim() }   # '' → пустой <Type/>
+		if ($s.Contains(':')) { $p = $s -split ':', 2; $s = $p[0]; $type = $p[1].Trim() }
 		$m = [regex]::Match($s.Trim(), '^\s*(?:\(([^)]*)\)\s*)?(\S+)\s*$')
 		$name = $m.Groups[2].Value
 		$code = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { '' }
 		$desc = if ($hasDesc) { $descRaw } else { Split-CamelCase $name }
 		return @{ name = $name; code = $code; desc = $desc; isFolder = $false; children = @(); type = $type }
 	}
-	# Объектная форма + русские синонимы (прощающий ввод).
+
 	$gv = { param($o, [string[]]$keys) foreach ($k in $keys) { if ($o.PSObject.Properties[$k]) { return $o.$k } } return $null }
 	$name = "$(& $gv $val @('name','имя'))"
 	$codeV = & $gv $val @('code','код')
 	$code = if ($null -ne $codeV) { "$codeV" } else { '' }
 	$hasDesc = $val.PSObject.Properties['description'] -or $val.PSObject.Properties['наименование']
 	$descV = & $gv $val @('description','наименование')
-	$desc = if ($hasDesc) { "$descV" } else { Split-CamelCase $name }   # ключа нет → авто; '' → пусто
+	$desc = if ($hasDesc) { "$descV" } else { Split-CamelCase $name }
 	$folderV = & $gv $val @('isFolder','группа')
 	$isFolder = ($folderV -eq $true)
 	$subs = & $gv $val @('childItems','подчиненные')
-	$typeV = & $gv $val @('type','тип')   # тип значения характеристики (ПВХ): строка "A + B" ИЛИ массив
+	$typeV = & $gv $val @('type','тип')
 	if ($typeV -is [System.Array]) { $typeV = ($typeV -join ' + ') }
 	return @{ name = $name; code = $code; desc = $desc; isFolder = $isFolder; children = @(if ($subs) { $subs } else { @() }); type = $typeV }
 }
@@ -5387,8 +5385,8 @@ function Emit-PredefItem {
 	else { [void]$sb.Append("$indent`t<Code>$(Esc-XmlText $r.code)</Code>`n") }
 	if ($r.desc -eq '') { [void]$sb.Append("$indent`t<Description/>`n") }
 	else { [void]$sb.Append("$indent`t<Description>$(Esc-XmlText $r.desc)</Description>`n") }
-	# Type — тип значения предопределённой характеристики (ПВХ); между Description и IsFolder.
-	# type=$null → блока нет (Catalog); type='' → пустой <Type/>; type='A + B' → наполненный.
+
+
 	if ($null -ne $r.type -and "$($r.type)" -eq '') { [void]$sb.Append("$indent`t<Type/>`n") }
 	elseif ($r.type) {
 		[void]$sb.Append("$indent`t<Type>`n")
@@ -5412,8 +5410,8 @@ function Build-PredefinedXml {
 	$sb = New-Object System.Text.StringBuilder
 	[void]$sb.Append("<?xml version=`"1.0`" encoding=`"UTF-8`"?>`n")
 	[void]$sb.Append("<PredefinedData xmlns=`"http://v8.1c.ru/8.3/xcf/predef`" xmlns:v8=`"http://v8.1c.ru/8.1/data/core`" xmlns:xr=`"http://v8.1c.ru/8.3/xcf/readable`" xmlns:xs=`"http://www.w3.org/2001/XMLSchema`" xmlns:xsi=`"http://www.w3.org/2001/XMLSchema-instance`" xsi:type=`"$xsiType`" version=`"$($script:formatVersion)`">`n")
-	# Шапка Predefined.xml не объявляет cfg (predef/v8/xr/xs/xsi) — на время сборки этого
-	# файла ссылочный тип уходит на локальную форму, как делает и платформа.
+
+
 	$savedCfgPrefix = $script:cfgPrefix; $script:cfgPrefix = $null
 	try { foreach ($it in $items) { Emit-PredefItem $sb $it "`t" $codeType } }
 	finally { $script:cfgPrefix = $savedCfgPrefix }
@@ -5421,11 +5419,11 @@ function Build-PredefinedXml {
 	return ($sb.ToString() -replace "`r`n", "`n") -replace "`n", "`r`n"
 }
 
-# --- Предопределённые СЧЕТА Плана счетов (отдельная грамматика: AccountType/OffBalance/Order/AccountingFlags/
-# ExtDimensionTypes/ChildItems). Флаги перечисляем по def-порядку списков признаков плана; в DSL — только TRUE. ---
+
+
 $script:predefAccGet = { param($o, [string[]]$keys) foreach ($k in $keys) { if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($k)) { return $o[$k] } } elseif ($o.PSObject -and $o.PSObject.Properties[$k]) { return $o.$k } } return $null }
-# «Только обороты» (<Turnover>) — предопределённый признак учёта субконто. В DSL — токен в списке flags
-# наравне с добавленными признаками (ЛИБО отдельный ключ turnover). Распознаём по имени (регистронезависимо).
+
+
 $script:subcontoTurnoverTokens = @('turnover', 'толькообороты', 'только обороты', 'оборотный')
 function Emit-PredefAccountFlags {
 	param($sb, [string]$indent, [string]$tag, [string]$refKind, [string]$objName, [string[]]$flagNames, $trueSet)
@@ -5461,13 +5459,13 @@ function Emit-PredefAccount {
 	[void]$sb.Append("$indent`t<OffBalance>$off</OffBalance>`n")
 	[void]$sb.Append("$indent`t<Order>$(Esc-XmlText $order)</Order>`n")
 	Emit-PredefAccountFlags $sb "$indent`t" 'AccountingFlags' 'AccountingFlag' $objName $acctFlagNames $flags
-	# ExtDimensionTypes — субконто: пусто → self-close; иначе список <ExtDimensionType name="..."> с Turnover + признаками.
+
 	$subArr = @(); if ($subconto) { $subArr = @($subconto) }
 	if ($subArr.Count -eq 0) { [void]$sb.Append("$indent`t<ExtDimensionTypes/>`n") }
 	else {
 		[void]$sb.Append("$indent`t<ExtDimensionTypes>`n")
 		foreach ($sc in $subArr) {
-			# Строковая форма "Тип | Признак1, Признак2" (флаги после |, turnover=false). Объектная — {type, turnover?, flags?}.
+
 			if ($sc -is [string]) {
 				$scTurnV = $null; $scFlags = $null; $scStr = "$sc"
 				if ($scStr.Contains('|')) {
@@ -5476,10 +5474,10 @@ function Emit-PredefAccount {
 				} else { $scType = $scStr.Trim() }
 			}
 			else { $scType = "$(& $gv $sc @('type','тип'))"; $scTurnV = & $gv $sc @('turnover','толькоОбороты','оборотный'); $scFlags = & $gv $sc @('flags','признаки') }
-			# Короткая запись: голое имя значения → префикс ПВХ видов субконто плана (extDimensionTypes); иначе резолв синонима.
+
 			if (-not $scType.Contains('.')) { if ($extDimTypesRef) { $scType = "$extDimTypesRef.$scType" } }
 			else { $scType = Resolve-TypePrefixSyn $scType }
-			# «Только обороты» — токен в списке flags (или отдельный ключ turnover); вынимаем из настоящих признаков.
+
 			$scTurn = if ($scTurnV -eq $true) { 'true' } else { 'false' }
 			$scFlagsReal = @()
 			foreach ($f in @($scFlags)) { if ("$f".Trim().ToLower() -in $script:subcontoTurnoverTokens) { $scTurn = 'true' } else { $scFlagsReal += $f } }
@@ -5504,7 +5502,7 @@ function Build-PredefinedAccountXml {
 	$sb = New-Object System.Text.StringBuilder
 	[void]$sb.Append("<?xml version=`"1.0`" encoding=`"UTF-8`"?>`n")
 	[void]$sb.Append("<PredefinedData xmlns=`"http://v8.1c.ru/8.3/xcf/predef`" xmlns:v8=`"http://v8.1c.ru/8.1/data/core`" xmlns:xr=`"http://v8.1c.ru/8.3/xcf/readable`" xmlns:xs=`"http://www.w3.org/2001/XMLSchema`" xmlns:xsi=`"http://www.w3.org/2001/XMLSchema-instance`" xsi:type=`"ChartOfAccountsPredefinedItems`" version=`"$($script:formatVersion)`">`n")
-	# См. Build-PredefinedXml: шапка этого файла cfg не объявляет.
+
 	$savedCfgPrefix = $script:cfgPrefix; $script:cfgPrefix = $null
 	try { foreach ($it in $items) { Emit-PredefAccount $sb $it "`t" $objName $acctFlagNames $extDimFlagNames $extDimTypesRef } }
 	finally { $script:cfgPrefix = $savedCfgPrefix }
@@ -5512,8 +5510,8 @@ function Build-PredefinedAccountXml {
 	return ($sb.ToString() -replace "`r`n", "`n") -replace "`n", "`r`n"
 }
 
-# --- Предопределённые ВИДЫ РАСЧЁТА (плоские: Name/Code/Description/ActionPeriodIsBase). Строка "(Код) Имя [Наим]"
-# ЛИБО объект {name, code, description, actionPeriodIsBase}. ---
+
+
 function Emit-PredefCalcType {
 	param($sb, $val, [string]$indent)
 	$r = Resolve-PredefItem $val
@@ -5552,29 +5550,29 @@ if ($objType -notin $typesNoSubDir) {
 
 $enc = New-Object System.Text.UTF8Encoding($true)
 
-# Единая точка записи XML. Конфигуратор не пишет перевод строки в конце файла —
-# последний байт `>`; сборка через AppendLine добавляла лишний.
-# KeepEol в имени — отличие от одноимённой функции в скелетных навыках
-# (cf-init и др.): та ЕЩЁ и нормализует EOL к CRLF, а здесь этого делать
-# НЕЛЬЗЯ — в объектном XML бывают многострочные текстовые узлы (запрос,
-# синоним, значение заполнения), и сплошная нормализация меняла бы содержимое.
-# Разделители тут и так CRLF: документ собран через AppendLine.
-# Модули .bsl сюда НЕ идут: у них свой хвост.
+
+
+
+
+
+
+
+
 function Write-XmlFileKeepEol([string]$path, [string]$text, $encoding) {
 	[System.IO.File]::WriteAllText($path, $text.TrimEnd("`r", "`n"), $encoding)
 }
 
-# Объект с таким именем уже есть: компиляция заменит его файл ЦЕЛИКОМ и выдаст новый uuid —
-# ссылки на прежний объект (из кода, состава подсистем, типов реквизитов) станут висячими.
-# Для доработки существующего объекта есть meta-edit; молчать об этом нельзя.
+
+
+
 if (Test-Path $mainXmlPath) {
 	Write-Warning "$objType '$objName' уже существует ($typePlural/$objName.xml) — файл будет перезаписан, объект получит НОВЫЙ uuid, ссылки на прежний сломаются. Для правки существующего объекта используйте meta-edit."
 }
 
 Write-XmlFileKeepEol $mainXmlPath $metadataXml $enc
 
-# Таблицы внешнего источника — отдельными файлами в <Источник>/Tables/.
-# Единственный вид, у которого объект складывается более чем из одного XML.
+
+
 $edsTablesCreated = @()
 if ($objType -eq "ExternalDataSource" -and $script:edsTables.Count -gt 0) {
 	$tablesDir = Join-Path $objSubDir "Tables"
@@ -5593,8 +5591,8 @@ if ($objType -eq "ExternalDataSource" -and $script:edsTables.Count -gt 0) {
 		$charXml = $script:xml.ToString($charBefore, $script:xml.Length - $charBefore)
 		[void]$script:xml.Remove($charBefore, $script:xml.Length - $charBefore)
 
-		# Слот формы: короткое имя разворачивается в полный путь таблицы внешнего источника —
-		# голое имя платформа отвергает («Неизвестный объект метаданных»).
+
+
 		$formsBefore = $script:xml.Length
 		foreach ($formTag in @("DefaultObjectForm","DefaultRecordForm","DefaultListForm","DefaultChoiceForm")) {
 			$key = $formTag.Substring(0,1).ToLower() + $formTag.Substring(1)
@@ -5612,27 +5610,27 @@ if ($objType -eq "ExternalDataSource" -and $script:edsTables.Count -gt 0) {
 	}
 }
 
-# Module files
+
 $modulesCreated = @()
 
-# Helper: create Ext/ only when needed (avoids empty Ext/ for Constant, Enum, etc.)
+
 function Ensure-ExtDir {
 	if (-not (Test-Path $extDir)) {
 		New-Item -ItemType Directory -Path $extDir -Force | Out-Null
 	}
 }
 
-# Types with ObjectModule.bsl
+
 $typesWithObjectModule = @("Catalog","Document","Report","DataProcessor","ExchangePlan",
 	"ChartOfAccounts","ChartOfCharacteristicTypes","ChartOfCalculationTypes",
 	"BusinessProcess","Task")
-# Types with RecordSetModule.bsl
+
 $typesWithRecordSetModule = @("InformationRegister","AccumulationRegister","AccountingRegister","CalculationRegister")
-# Types with ManagerModule.bsl
+
 $typesWithManagerModule = @("Report","DataProcessor","Constant","Enum")
-# Types with ValueManagerModule.bsl
+
 $typesWithValueManagerModule = @("Constant")
-# Types with Module.bsl (general)
+
 $typesWithModule = @("CommonModule","HTTPService","WebService")
 
 if ($objType -in $typesWithObjectModule) {
@@ -5675,7 +5673,7 @@ if ($objType -in $typesWithModule) {
 		$modulesCreated += $modulePath
 	}
 }
-# CommonCommand — заготовка модуля команды (CommandModule.bsl).
+
 if ($objType -eq "CommonCommand") {
 	$modulePath = Join-Path $extDir "CommandModule.bsl"
 	if (-not (Test-Path $modulePath)) {
@@ -5684,14 +5682,14 @@ if ($objType -eq "CommonCommand") {
 		$modulesCreated += $modulePath
 	}
 }
-# CommonForm — заготовка структуры формы под компиляцию: Ext/Form.xml (пустая управляемая форма) + Ext/Form/Module.bsl.
-# Содержимое формы наполняет form-compile/form-edit (не перезаписываем существующее).
+
+
 if ($objType -eq "CommonForm") {
 	Ensure-ExtDir
 	$cfFormXmlPath = Join-Path $extDir "Form.xml"
 	if (-not (Test-Path $cfFormXmlPath)) {
 		$cfFormNs = 'xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
-		# Шапка Form на 2.21 тоже несёт палитру — см. комментарий у $script:xmlnsDecl.
+
 		if ($script:isFormat221) { $cfFormNs = $cfFormNs -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style=' }
 		$cfFormXml = "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`r`n<Form $cfFormNs version=`"$($script:formatVersion)`">`r`n`t<AutoCommandBar name=`"ФормаКоманднаяПанель`" id=`"-1`">`r`n`t`t<Autofill>true</Autofill>`r`n`t</AutoCommandBar>`r`n`t<ChildItems/>`r`n</Form>`r`n"
 		Write-XmlFileKeepEol $cfFormXmlPath $cfFormXml $enc
@@ -5706,10 +5704,10 @@ if ($objType -eq "CommonForm") {
 	}
 }
 
-# Special files
-# --- Состав плана обмена (ExchangePlan, Ext/Content.xml). Ключ `content`/`Состав`:
-# [ "MDRef" (AutoRecord=Deny, дефолт) | "MDRef: autoRecord" (Allow) | {metadata, autoRecord} ].
-# Токен-признак autoRecord/АвтоРегистрация (или Allow/Разрешить) → авторегистрация вкл. Метаданные — MDObjectRef verbatim. ---
+
+
+
+
 function Parse-ExchangeContentItem($entry) {
 	if ($entry -is [string]) {
 		$s = "$entry"; $ref = $s; $ar = 'Deny'
@@ -5750,9 +5748,9 @@ if ($objType -eq "ExchangePlan") {
 		Write-XmlFileKeepEol $contentPath $sbC.ToString() $enc
 		$modulesCreated += $contentPath
 	} elseif (-not (Test-Path $contentPath)) {
-		# При пустом составе платформа всё равно пишет пустой <ExchangePlanContent/> — проверено на
-		# ОДНОЙ конфигурации, снятой 8.3.24/8.3.25/8.3.26/8.3.27: во всех четырёх файл есть.
-		# (Единственный план обмена БЕЗ файла найден в УТ — хвостовая аномалия конфигурации, не правило.)
+
+
+
 		Ensure-ExtDir
 		$contentXml = "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`r`n<ExchangePlanContent $xepNs version=`"$($script:formatVersion)`"/>`r`n"
 		Write-XmlFileKeepEol $contentPath $contentXml $enc
@@ -5769,10 +5767,10 @@ if ($objType -eq "BusinessProcess") {
 	}
 }
 
-# Предопределённые элементы (Ext/Predefined.xml). Root-элемент — по типу. Пусто/нет ключа → файл не создаём.
+
 $predefRootByType = @{ 'Catalog' = 'CatalogPredefinedItems'; 'ChartOfCharacteristicTypes' = 'PlanOfCharacteristicKindPredefinedItems' }
 if ($objType -eq 'ChartOfAccounts' -and $def.predefined -and @($def.predefined).Count -gt 0) {
-	# Предопределённые СЧЕТА — отдельная грамматика (флаги разворачиваются по def-порядку признаков плана).
+
 	Ensure-ExtDir
 	$afNames = @(); if ($def.accountingFlags) { foreach ($af in $def.accountingFlags) { $afNames += (Parse-AttributeShorthand $af).name } }
 	$edfNames = @(); if ($def.extDimensionAccountingFlags) { foreach ($edf in $def.extDimensionAccountingFlags) { $edfNames += (Parse-AttributeShorthand $edf).name } }
@@ -5796,7 +5794,7 @@ if ($objType -eq 'ChartOfAccounts' -and $def.predefined -and @($def.predefined).
 	$modulesCreated += $predefPath
 }
 
-# Модули команд (Commands/<Имя>/Ext/CommandModule.bsl) — заготовка обработчика.
+
 if ($commands -and $commands.Count -gt 0) {
 	$cmdModuleStub = "&НаКлиенте`r`nПроцедура ОбработкаКоманды(ПараметрКоманды, ПараметрыВыполненияКоманды)`r`n`r`n`t// Вставьте обработчик команды.`r`n`r`nКонецПроцедуры`r`n"
 	foreach ($cmd in $commands) {
@@ -5808,17 +5806,17 @@ if ($commands -and $commands.Count -gt 0) {
 	}
 }
 
-# --- 17. Register in Configuration.xml ---
 
-# Куда навык ставит новую запись в <ChildObjects> — настройка newObjectPosition.
-# databases[].newObjectPosition базы, чей configSrc охватывает каталог родительского XML,
-# иначе корневое поле, иначе end. Значения: end — после последнего объекта того же вида
-# (так дописывает Конфигуратор); byName — по имени среди объектов того же вида.
-# Файл ищем от рабочего каталога вверх, каталог конфигурации — запасной путь: так же
-# его ищут support-guard и группа db-*, а скрипт навыка зовут по абсолютному пути, и cwd
-# остаётся рабочим каталогом проекта.
-# configSrc считается от каталога .v8-project.json, как задокументировано в
-# docs/v8-project-guide.md. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
+
 function Get-NewObjectPosition([string]$cfgDir) {
 	try {
 		if (-not $cfgDir) { $cfgDir = "." }
@@ -5844,25 +5842,25 @@ function Get-NewObjectPosition([string]$cfgDir) {
 	} catch { return "end" }
 }
 
-# Виды, у которых порядок в дереве несёт смысл: автоматически их не упорядочиваем.
-# CommonAttribute — исключение самого стандарта (#std467): у общих реквизитов-разделителей
-# порядок в дереве задаёт порядок установки параметров сеанса. Subsystem и CommandGroup:
-# пока они не перечислены в <SubsystemsOrder> / <GroupsOrder> файла Ext/CommandInterface.xml,
-# порядок дерева задаёт порядок в интерфейсе, а платформа эти списки сама не заводит
-# (в выгрузке ACC вне GroupsOrder 15 живых групп из 39). Language исключён из осторожности,
-# без замера: языков обычно один-два, и в типовых их порядок не алфавитный.
-# Явно названный вид сортируется в любом случае.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
 function Test-OrderSensitiveType([string]$typeName) {
 	return @("CommonAttribute", "Subsystem", "CommandGroup", "Language") -ccontains $typeName
 }
 
-# Порядок имён объектов метаданных, как в дереве Конфигуратора.
-# Ключ — пары «ранг+символ»: регистр не учитывается, подчёркивание раньше цифр, цифры раньше
-# букв, буквы по кодам (латиница раньше кириллицы), ё на месте е. Культурные таблицы не
-# используются — они разные на разных ОС и в разных рантаймах, а так оба порта сравнивают
-# одинаково везде. Равные ключи разводит ordinal-сравнение исходных строк.
-# Возвращает -1 | 0 | 1. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
 function Compare-MetadataNames([string]$a, [string]$b) {
 	$keys = @("", "")
 	$names = @($a, $b)
@@ -5884,13 +5882,13 @@ function Compare-MetadataNames([string]$a, [string]$b) {
 	return 0
 }
 
-# Регистрация объекта в <ChildObjects> родительского XML. Общая реализация: эталон —
-# meta-compile, копии — role-compile, xdto-compile. Реестр семьи: tests/skills/check-inline-drift.mjs.
-# Возвращает исход: added | already | no-childobj | no-config.
-# Канонический порядок видов в <ChildObjects> — эталон в docs/1c-configuration-spec.md,
-# таблица «Порядок типов в ChildObjects». Нужен, чтобы новая группа вида вставала на своё
-# место: иначе платформа переставит её при первой же выгрузке и даст диф на ровном месте.
-# Реестр карт: tests/skills/check-type-maps.mjs.
+
+
+
+
+
+
+
 $childObjectTypes = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -5924,10 +5922,10 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 		if ($e.InnerText -eq $ChildName) { return "already" }
 	}
 
-	# Правка по сырому тексту, зеркально py-порту: сериализация DOM переписала бы файл целиком
-	# (регистр encoding, `<a />` вместо `<a/>`), а текстовая вставка хранит его байт-в-байт —
-	# дельта ровно в одну строку. Правим чужой файл, значит наследуем его стиль (#44/#46/#47).
-	# DOM выше — только на чтение: найти ChildObjects и отсечь дубликат.
+
+
+
+
 	$configContent = [System.IO.File]::ReadAllText($ParentXmlPath, (New-Object System.Text.UTF8Encoding($false)))
 	$eol = if ($configContent.Contains("`r`n")) { "`r`n" } else { "`n" }
 	$entry = "<$ChildTag>$(Esc-XmlText $ChildName)</$ChildTag>"
@@ -5935,7 +5933,7 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 
 	$block = [regex]::Match($configContent, '(?s)<ChildObjects\s*>.*?</ChildObjects>')
 	if (-not $block.Success) {
-		# Самозакрытый <ChildObjects/> раскрываем первой записью
+
 		$empty = [regex]::Match($configContent, '<ChildObjects\s*/>')
 		if (-not $empty.Success) { return "no-childobj" }
 		$replacement = "<ChildObjects>$eol`t`t`t$entry$eol`t`t</ChildObjects>"
@@ -5944,8 +5942,8 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 		return "added"
 	}
 
-	# byName: перед первым объектом того же вида, чьё имя больше нового.
-	# Виды с осмысленным порядком в дереве пропускаем — см. Test-OrderSensitiveType.
+
+
 	if (-not (Test-OrderSensitiveType $ChildTag) -and (Get-NewObjectPosition ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($ParentXmlPath)))) -eq "byName") {
 		$lineRx = [regex]"(?m)^([ \t]*)<$ChildTag>([^<]*)</$ChildTag>"
 		$m = $lineRx.Match($configContent, $block.Index, $block.Length)
@@ -5963,13 +5961,13 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 	$blockEnd = $block.Index + $block.Length
 	$lastSame = $configContent.LastIndexOf($closeSame, $blockEnd - 1, $block.Length, [System.StringComparison]::Ordinal)
 	if ($lastSame -ge 0) {
-		# После последнего объекта того же вида (группы по видам сохраняются)
+
 		$insertAt = $lastSame + $closeSame.Length
 		$newContent = $configContent.Substring(0, $insertAt) + "$eol`t`t`t$entry" + $configContent.Substring($insertAt)
 	} else {
-		# Группы своего вида ещё нет: ставим её в канонический порядок видов — перед первой
-		# группой вида старше по $childObjectTypes. Дописать в конец блока нельзя: платформа
-		# переставит группу при первой же выгрузке и даст диф на ровном месте.
+
+
+
 		$ownIdx = $childObjectTypes.IndexOf($ChildTag)
 		$anchor = $null
 		if ($ownIdx -ge 0) {
@@ -5984,8 +5982,8 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 		if ($anchor) {
 			$newContent = $configContent.Substring(0, $anchor.Index) + $anchor.Groups[1].Value + $entry + $eol + $configContent.Substring($anchor.Index)
 		} else {
-			# Видов старше в файле нет — новая строка перед </ChildObjects>,
-			# отступ закрывающего тега переиспользуется
+
+
 			$closeAt = $configContent.LastIndexOf("</ChildObjects>", $blockEnd - 1, $block.Length, [System.StringComparison]::Ordinal)
 			$newContent = $configContent.Substring(0, $closeAt) + "`t$entry$eol`t`t" + $configContent.Substring($closeAt)
 		}
@@ -5994,13 +5992,13 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 	return "added"
 }
 
-# XML tag name for Configuration.xml ChildObjects
+
 $childTag = $objType
 
 $configXmlPath = Join-Path $OutputDir "Configuration.xml"
 $regResult = Register-InChildObjects $configXmlPath "Configuration" $childTag $objName
 
-# --- 18. Summary ---
+
 
 $attrCount = 0
 $tsCount = 0
@@ -6049,7 +6047,7 @@ switch ($regResult) {
 	"no-config"   { Write-Host "     Configuration.xml: not found at $configXmlPath (register manually)" }
 }
 
-# Cross-reference hints
+
 if ($script:stdAttrTailHint) {
 	Write-Host "[HINT] $($script:stdAttrTailHint)"
 }

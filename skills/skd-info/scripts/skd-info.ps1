@@ -1,6 +1,4 @@
-﻿# skd-info v1.12 — Analyze 1C DCS structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, Position=0)]
 	[Alias('Path')]
@@ -14,7 +12,7 @@ param(
 	[string]$OutFile,
 	[switch]$Raw
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -25,7 +23,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve path ---
+
 
 $originalPath = $TemplatePath
 
@@ -36,7 +34,7 @@ if (-not $TemplatePath.EndsWith(".xml")) {
 	}
 }
 
-# If still not a file, try resolving from object directory (Reports/X, DataProcessors/X)
+
 if (-not (Test-Path $TemplatePath -PathType Leaf)) {
 	$templatesDir = Join-Path $originalPath "Templates"
 	if (Test-Path $templatesDir) {
@@ -84,7 +82,7 @@ if (-not (Test-Path $TemplatePath -PathType Leaf)) {
 
 $resolvedPath = (Resolve-Path $TemplatePath).Path
 
-# --- Load XML ---
+
 
 $xmlDoc = New-Object System.Xml.XmlDocument
 $xmlDoc.PreserveWhitespace = $false
@@ -103,7 +101,7 @@ $ns.AddNamespace("dcsat", "http://v8.1c.ru/8.1/data-composition-system/area-temp
 
 $root = $xmlDoc.DocumentElement
 
-# --- Helpers ---
+
 
 function Get-MLText($node) {
 	if (-not $node) { return "" }
@@ -139,7 +137,7 @@ function Get-CompactType($valueTypeNode) {
 			"v8:AccountType" { $types += "AccountType" }
 			"v8:Null"     { $types += "Null" }
 			default {
-				# Strip namespace prefixes like d4p1: cfg:
+
 				$clean = $raw -replace '^[a-zA-Z0-9]+:', ''
 				$types += $clean
 			}
@@ -284,7 +282,7 @@ function Build-StructureTree {
 		$outLines.Add("$prefix      $selStr")
 	}
 
-	# For Table, show columns and rows
+
 	if ($itemType -eq "Table") {
 		$columns = $itemNode.SelectNodes("dcsset:column", $ns)
 		$rows = $itemNode.SelectNodes("dcsset:row", $ns)
@@ -310,7 +308,7 @@ function Build-StructureTree {
 		}
 	}
 
-	# Recurse into nested structure items (for Group)
+
 	if ($itemType -eq "Group") {
 		$children = $itemNode.SelectNodes("dcsset:item", $ns)
 		for ($i = 0; $i -lt $children.Count; $i++) {
@@ -326,11 +324,11 @@ function Build-StructureTree {
 	}
 }
 
-# --- Output collector ---
+
 
 $lines = [System.Collections.Generic.List[string]]::new()
 
-# Determine template name from path
+
 $pathParts = $resolvedPath -split '[/\\]'
 $templateName = $resolvedPath
 for ($i = $pathParts.Count - 1; $i -ge 0; $i--) {
@@ -357,7 +355,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 		$rp = (Resolve-Path $targetPath).Path
 		$elemUuid = $null
 		$binPath = $null
-		# Reads the uuid of the first metadata element in an .xml file (or $null).
+
 		function Get-RootUuid([string]$xmlPath) {
 			if (-not (Test-Path $xmlPath)) { return $null }
 			try {
@@ -368,7 +366,7 @@ function Get-SupportStatusForPath([string]$targetPath) {
 			} catch {}
 			return $null
 		}
-		# The target file itself may be the element meta-xml (e.g. Subsystems/X.xml).
+
 		$elemUuid = Get-RootUuid $rp
 		if (Test-ExternalObjectRoot $rp) { return $null }
 		$d = [System.IO.Path]::GetDirectoryName($rp)
@@ -419,7 +417,7 @@ function Show-Overview {
 	if ($null -ne $support) { $lines.Add("Поддержка: $support") }
 	$lines.Add("")
 
-	# Sources
+
 	$sources = @()
 	foreach ($ds in $root.SelectNodes("s:dataSource", $ns)) {
 		$dsName = $ds.SelectSingleNode("s:name", $ns).InnerText
@@ -429,7 +427,7 @@ function Show-Overview {
 	$lines.Add("Sources: " + ($sources -join ", "))
 	$lines.Add("")
 
-	# Datasets (recursive for Union)
+
 	$lines.Add("Datasets:")
 	foreach ($ds in $root.SelectNodes("s:dataSet", $ns)) {
 		$dsType = Get-DataSetType $ds
@@ -472,7 +470,7 @@ function Show-Overview {
 		}
 	}
 
-	# Links — only dataset pairs (not field-level)
+
 	$links = $root.SelectNodes("s:dataSetLink", $ns)
 	if ($links.Count -gt 0) {
 		$linkPairs = [ordered]@{}
@@ -492,13 +490,13 @@ function Show-Overview {
 		$lines.Add("Links: " + ($linkStrs -join ", "))
 	}
 
-	# Calculated fields — count only
+
 	$calcFields = $root.SelectNodes("s:calculatedField", $ns)
 	if ($calcFields.Count -gt 0) {
 		$lines.Add("Calculated: $($calcFields.Count)")
 	}
 
-	# Totals — count + group flag
+
 	$totalFields = $root.SelectNodes("s:totalField", $ns)
 	if ($totalFields.Count -gt 0) {
 		$hasGrouped = $false
@@ -516,7 +514,7 @@ function Show-Overview {
 		}
 	}
 
-	# Templates — count with binding types
+
 	$tplDefs = $root.SelectNodes("s:template", $ns)
 	$fieldTpls = $root.SelectNodes("s:fieldTemplate", $ns)
 	$groupTpls = $root.SelectNodes("s:groupTemplate", $ns)
@@ -535,7 +533,7 @@ function Show-Overview {
 		}
 	}
 
-	# Parameters — split visible/hidden
+
 	$params = $root.SelectNodes("s:parameter", $ns)
 	if ($params.Count -gt 0) {
 		$visibleNames = @()
@@ -562,7 +560,7 @@ function Show-Overview {
 
 	$lines.Add("")
 
-	# Variants
+
 	$variants = $root.SelectNodes("s:settingsVariant", $ns)
 	if ($variants.Count -gt 0) {
 		$lines.Add("Variants:")
@@ -587,7 +585,7 @@ function Show-Overview {
 					$structItems += "$siType$groupStr"
 				}
 			}
-			# Compact: if many identical items, show count
+
 			if ($structItems.Count -gt 3) {
 				$grouped = $structItems | Group-Object | Sort-Object Count -Descending
 				$compactParts = @()
@@ -611,10 +609,10 @@ function Show-Overview {
 }
 
 function Show-OverviewHints {
-	# Hints — suggest next commands
+
 	$lines.Add("")
 	$hints = @()
-	# Collect query dataset names for hint
+
 	$queryDsNames = @()
 	foreach ($ds in $root.SelectNodes("s:dataSet", $ns)) {
 		$dsType = Get-DataSetType $ds
@@ -667,22 +665,22 @@ function Show-OverviewHints {
 	foreach ($h in $hints) { $lines.Add("  $h") }
 }
 
-# ============================================================
-# MODE: overview
-# ============================================================
+
+
+
 if ($Mode -eq "overview") {
 	Show-Overview
 	Show-OverviewHints
 }
 
 function Show-Query {
-	# Find dataset
+
 	$dataSets = $root.SelectNodes("s:dataSet", $ns)
 	$targetDs = $null
 
 	if ($Name) {
-		# Search by name: prefer nested Query items over parent Union
-		# Pass 1: search nested items first
+
+
 		foreach ($ds in $dataSets) {
 			foreach ($subDs in $ds.SelectNodes("s:item", $ns)) {
 				$subNameNode = $subDs.SelectSingleNode("s:name", $ns)
@@ -690,7 +688,7 @@ function Show-Query {
 			}
 			if ($targetDs) { break }
 		}
-		# Pass 2: search top-level
+
 		if (-not $targetDs) {
 			foreach ($ds in $dataSets) {
 				$dsNameNode = $ds.SelectSingleNode("s:name", $ns)
@@ -702,7 +700,7 @@ function Show-Query {
 			exit 1
 		}
 	} else {
-		# Take first Query dataset
+
 		foreach ($ds in $dataSets) {
 			$dsType = Get-DataSetType $ds
 			if ($dsType -eq "Query") { $targetDs = $ds; break }
@@ -721,7 +719,7 @@ function Show-Query {
 
 	$queryNode = $targetDs.SelectSingleNode("s:query", $ns)
 	if (-not $queryNode) {
-		# If this is a Union, list nested query datasets
+
 		$dsType = Get-DataSetType $targetDs
 		if ($dsType -eq "Union") {
 			$subNames = @()
@@ -738,7 +736,7 @@ function Show-Query {
 
 	$rawQuery = Unescape-Xml $queryNode.InnerText
 
-	# Raw mode: emit verbatim query text only (no headers/TOC/batch split) for round-trip
+
 	if ($Raw) {
 		foreach ($ql in ($rawQuery.Trim() -split "`n")) { $lines.Add($ql.TrimEnd()) }
 		return
@@ -746,7 +744,7 @@ function Show-Query {
 
 	$dsNameStr = $targetDs.SelectSingleNode("s:name", $ns).InnerText
 
-	# Split into batches
+
 	$batches = @()
 	$batchTexts = $rawQuery -split ';\s*\r?\n\s*/{16,}\s*\r?\n'
 	foreach ($bt in $batchTexts) {
@@ -757,7 +755,7 @@ function Show-Query {
 	$totalQueryLines = ($rawQuery -split "`n").Count
 
 	if ($batches.Count -le 1) {
-		# Single query
+
 		$lines.Add("=== Query: $dsNameStr ($totalQueryLines lines) ===")
 		$lines.Add("")
 		foreach ($ql in ($rawQuery.Trim() -split "`n")) {
@@ -767,12 +765,12 @@ function Show-Query {
 		$lines.Add("=== Query: $dsNameStr ($totalQueryLines lines, $($batches.Count) batches) ===")
 
 		if ($Batch -eq 0) {
-			# Show TOC
+
 			$lineNum = 1
 			for ($bi = 0; $bi -lt $batches.Count; $bi++) {
 				$batchLines = ($batches[$bi] -split "`n")
 				$endLine = $lineNum + $batchLines.Count - 1
-				# Detect ПОМЕСТИТЬ target
+
 				$target = ""
 				foreach ($bl in $batchLines) {
 					if ($bl -match '^\s*(?:ПОМЕСТИТЬ|INTO)\s+(\S+)') {
@@ -781,11 +779,11 @@ function Show-Query {
 					}
 				}
 				$lines.Add("  Batch $($bi + 1): lines $lineNum-$endLine  $target")
-				$lineNum = $endLine + 3  # +separator
+				$lineNum = $endLine + 3
 			}
 			$lines.Add("")
 
-			# Show all batches
+
 			for ($bi = 0; $bi -lt $batches.Count; $bi++) {
 				$lines.Add("--- Batch $($bi + 1) ---")
 				foreach ($ql in ($batches[$bi] -split "`n")) {
@@ -794,7 +792,7 @@ function Show-Query {
 				$lines.Add("")
 			}
 		} else {
-			# Show specific batch
+
 			if ($Batch -gt $batches.Count) {
 				Write-Error "Batch $Batch not found (total: $($batches.Count))"
 				exit 1
@@ -808,9 +806,9 @@ function Show-Query {
 	}
 }
 
-# ============================================================
-# MODE: query
-# ============================================================
+
+
+
 if ($Mode -eq "query") {
 	Show-Query
 }
@@ -834,7 +832,7 @@ function Show-Fields {
 			$titleStr = if ($titleNode) { Get-MLText $titleNode } else { "" }
 			if (-not $titleStr) { $titleStr = "-" }
 
-			# Role
+
 			$role = $f.SelectSingleNode("s:role", $ns)
 			$roleStr = "-"
 			if ($role) {
@@ -847,7 +845,7 @@ function Show-Fields {
 				if ($roleParts.Count -gt 0) { $roleStr = $roleParts -join "," }
 			}
 
-			# UseRestriction
+
 			$restrict = $f.SelectSingleNode("s:useRestriction", $ns)
 			$restrictStr = "-"
 			if ($restrict) {
@@ -860,7 +858,7 @@ function Show-Fields {
 				if ($restrictParts.Count -gt 0) { $restrictStr = $restrictParts -join "," }
 			}
 
-			# Appearance format
+
 			$formatStr = "-"
 			$appearance = $f.SelectSingleNode("s:appearance", $ns)
 			if ($appearance) {
@@ -873,7 +871,7 @@ function Show-Fields {
 				}
 			}
 
-			# presentationExpression
+
 			$presExpr = $f.SelectSingleNode("s:presentationExpression", $ns)
 			$presStr = ""
 			if ($presExpr) { $presStr = "  presExpr" }
@@ -888,7 +886,7 @@ function Show-Fields {
 	}
 
 	if ($Name) {
-		# Detail for specific field by dataPath — search all datasets
+
 		$found = $false
 		$matchedIn = @()
 
@@ -904,11 +902,11 @@ function Show-Fields {
 				$titleNode = $f.SelectSingleNode("s:title", $ns)
 				$info.title = if ($titleNode) { Get-MLText $titleNode } else { "" }
 
-				# ValueType
+
 				$vt = $f.SelectSingleNode("s:valueType", $ns)
 				$info.type = if ($vt) { Get-CompactType $vt } else { "" }
 
-				# Role
+
 				$role = $f.SelectSingleNode("s:role", $ns)
 				$roleParts = @()
 				if ($role) {
@@ -918,7 +916,7 @@ function Show-Fields {
 						if ($txt -eq "true") {
 							$roleParts += $child.LocalName
 						} elseif ($txt -eq "false") {
-							# skip default-false flags
+
 						} else {
 							$roleParts += "$($child.LocalName)=$txt"
 						}
@@ -926,7 +924,7 @@ function Show-Fields {
 				}
 				$info.role = $roleParts -join ", "
 
-				# UseRestriction
+
 				$restrict = $f.SelectSingleNode("s:useRestriction", $ns)
 				$restrictParts = @()
 				if ($restrict) {
@@ -938,7 +936,7 @@ function Show-Fields {
 				}
 				$info.restrict = $restrictParts -join ", "
 
-				# Format
+
 				$formatStr = ""
 				$appearance = $f.SelectSingleNode("s:appearance", $ns)
 				if ($appearance) {
@@ -952,7 +950,7 @@ function Show-Fields {
 				}
 				$info.format = $formatStr
 
-				# PresentationExpression
+
 				$presExpr = $f.SelectSingleNode("s:presentationExpression", $ns)
 				$info.presExpr = if ($presExpr) { $presExpr.InnerText } else { "" }
 
@@ -961,7 +959,7 @@ function Show-Fields {
 			return $null
 		}
 
-		# Search all datasets and nested items
+
 		$fieldInfos = @()
 		foreach ($ds in $dataSets) {
 			$info = Collect-FieldInfo $ds
@@ -980,13 +978,13 @@ function Show-Fields {
 			exit 1
 		}
 
-		# Use first match for detail (they usually share the same properties)
+
 		$first = $fieldInfos[0]
 		$titleStr = if ($first.title) { " `"$($first.title)`"" } else { "" }
 		$lines.Add("=== Field: $Name$titleStr ===")
 		$lines.Add("")
 
-		# Datasets
+
 		$dsList = ($fieldInfos | ForEach-Object { $_.dataset }) -join ", "
 		$lines.Add("Dataset: $dsList")
 
@@ -999,7 +997,7 @@ function Show-Fields {
 			foreach ($el in ($first.presExpr -split "`n")) { $lines.Add("  $($el.TrimEnd())") }
 		}
 	} else {
-		# Compact map: field names per dataset
+
 		$lines.Add("=== Fields map ===")
 
 		function Show-DataSetFieldMap($dsNode, $indent) {
@@ -1033,16 +1031,16 @@ function Show-Fields {
 	}
 }
 
-# ============================================================
-# MODE: fields
-# ============================================================
+
+
+
 if ($Mode -eq "fields") {
 	Show-Fields
 }
 
-# ============================================================
-# MODE: links
-# ============================================================
+
+
+
 elseif ($Mode -eq "links") {
 
 	$links = $root.SelectNodes("s:dataSetLink", $ns)
@@ -1051,7 +1049,7 @@ elseif ($Mode -eq "links") {
 	} else {
 		$lines.Add("=== Links ($($links.Count)) ===")
 		$lines.Add("")
-		# Group by source->dest pair
+
 		$currentPair = ""
 		foreach ($lnk in $links) {
 			$srcDs = $lnk.SelectSingleNode("s:sourceDataSet", $ns).InnerText
@@ -1076,9 +1074,9 @@ elseif ($Mode -eq "links") {
 	}
 }
 
-# ============================================================
-# MODE: calculated
-# ============================================================
+
+
+
 elseif ($Mode -eq "calculated") {
 
 	$calcFields = $root.SelectNodes("s:calculatedField", $ns)
@@ -1122,7 +1120,7 @@ elseif ($Mode -eq "calculated") {
 			exit 1
 		}
 	} else {
-		# Map
+
 		$lines.Add("=== Calculated fields ($($calcFields.Count)) ===")
 		foreach ($cf in $calcFields) {
 			$cfPath = $cf.SelectSingleNode("s:dataPath", $ns).InnerText
@@ -1163,7 +1161,7 @@ function Show-Resources {
 			$lines.Add("  [$groupStr] $tfExpr")
 		}
 	} else {
-		# Map
+
 		$lines.Add("=== Resources ($($totalFields.Count)) ===")
 		$resMap = [ordered]@{}
 		foreach ($tf in $totalFields) {
@@ -1185,9 +1183,9 @@ function Show-Resources {
 	}
 }
 
-# ============================================================
-# MODE: resources
-# ============================================================
+
+
+
 if ($Mode -eq "resources") {
 	Show-Resources
 }
@@ -1202,7 +1200,7 @@ function Show-Params {
 		$pType = Get-CompactType $p.SelectSingleNode("s:valueType", $ns)
 		if (-not $pType) { $pType = "-" }
 
-		# Default value
+
 		$valNode = $p.SelectSingleNode("s:value", $ns)
 		$valStr = "-"
 		if ($valNode) {
@@ -1214,7 +1212,7 @@ function Show-Params {
 				if ($raw -eq "0001-01-01T00:00:00") {
 					$valStr = "-"
 				} elseif ($raw) {
-					# Check for StandardPeriod variant
+
 					$variant = $valNode.SelectSingleNode("v8:variant", $ns)
 					if ($variant) {
 						$valStr = $variant.InnerText
@@ -1226,20 +1224,20 @@ function Show-Params {
 			}
 		}
 
-		# Visibility
+
 		$useRestrict = $p.SelectSingleNode("s:useRestriction", $ns)
 		$visStr = "yes"
 		if ($useRestrict -and $useRestrict.InnerText -eq "true") { $visStr = "hidden" }
 		if ($useRestrict -and $useRestrict.InnerText -eq "false") { $visStr = "yes" }
 
-		# Expression
+
 		$exprNode = $p.SelectSingleNode("s:expression", $ns)
 		$exprStr = "-"
 		if ($exprNode -and $exprNode.InnerText.Trim()) {
 			$exprStr = Unescape-Xml $exprNode.InnerText.Trim()
 		}
 
-		# availableAsField
+
 		$availField = $p.SelectSingleNode("s:availableAsField", $ns)
 		$availStr = ""
 		if ($availField -and $availField.InnerText -eq "false") { $availStr = " [noField]" }
@@ -1253,9 +1251,9 @@ function Show-Params {
 	}
 }
 
-# ============================================================
-# MODE: params
-# ============================================================
+
+
+
 if ($Mode -eq "params") {
 	Show-Params
 }
@@ -1264,7 +1262,7 @@ function Show-Variant {
 	$variants = $root.SelectNodes("s:settingsVariant", $ns)
 
 	if (-not $Name) {
-		# --- Variant list (map) ---
+
 		if ($variants.Count -eq 0) {
 			$lines.Add("=== Variants: (none) ===")
 		} else {
@@ -1307,7 +1305,7 @@ function Show-Variant {
 				}
 				$filterStr = if ($filterCount -gt 0) { "  $filterCount filters" } else { "" }
 
-				# Selection fields
+
 				$selFields = @()
 				if ($settings) { $selFields = Get-SelectionFields $settings }
 				$selStr = if ($selFields.Count -gt 0) { "  sel: " + ($selFields -join ", ") } else { "" }
@@ -1317,7 +1315,7 @@ function Show-Variant {
 			}
 		}
 	} else {
-		# --- Variant detail ---
+
 
 	$targetVariant = $null
 	$varIdx = 0
@@ -1349,14 +1347,14 @@ function Show-Variant {
 	if (-not $settings) {
 		$lines.Add("  (empty settings)")
 	} else {
-		# Selection at settings level
+
 		$topSel = Get-SelectionFields $settings
 		if ($topSel.Count -gt 0) {
 			$lines.Add("")
 			$lines.Add("Selection: " + ($topSel -join ", "))
 		}
 
-		# Structure
+
 		$structItems = $settings.SelectNodes("dcsset:item", $ns)
 		$hasStruct = $false
 		foreach ($si in $structItems) {
@@ -1375,7 +1373,7 @@ function Show-Variant {
 			}
 		}
 
-		# Filter
+
 		$filters = Get-FilterSummary $settings
 		if ($filters.Count -gt 0) {
 			$lines.Add("")
@@ -1385,7 +1383,7 @@ function Show-Variant {
 			}
 		}
 
-		# Data parameters
+
 		$dataParams = $settings.SelectNodes("dcsset:dataParameters/dcsset:item", $ns)
 		if ($dataParams.Count -gt 0) {
 			$dpStrs = @()
@@ -1402,7 +1400,7 @@ function Show-Variant {
 			}
 		}
 
-		# Output parameters
+
 		$outParams = $settings.SelectNodes("dcsset:outputParameters/dcscor:item", $ns)
 		if ($outParams.Count -gt 0) {
 			$opStrs = @()
@@ -1412,7 +1410,7 @@ function Show-Variant {
 				if ($opParam -and $opVal) {
 					$paramName = $opParam.InnerText
 					$paramVal = $opVal.InnerText
-					# Shorten known long names
+
 					switch ($paramName) {
 						"МакетОформления" { $opStrs += "style=$paramVal" }
 						"РасположениеПолейГруппировки" { $opStrs += "groups=$paramVal" }
@@ -1432,19 +1430,19 @@ function Show-Variant {
 			}
 		}
 	}
-	} # end else (variant detail)
+	}
 }
 
-# ============================================================
-# MODE: variant
-# ============================================================
+
+
+
 if ($Mode -eq "variant") {
 	Show-Variant
 }
 
-# ============================================================
-# MODE: full
-# ============================================================
+
+
+
 elseif ($Mode -eq "full") {
 	Show-Overview
 	$lines.Add(""); $lines.Add("--- query ---"); $lines.Add("")
@@ -1470,9 +1468,9 @@ elseif ($Mode -eq "full") {
 	Show-Variant
 }
 
-# ============================================================
-# MODE: trace
-# ============================================================
+
+
+
 elseif ($Mode -eq "trace") {
 
 	if (-not $Name) {
@@ -1480,14 +1478,14 @@ elseif ($Mode -eq "trace") {
 		exit 1
 	}
 
-	# --- Build field index ---
 
-	$dsFields = @{}     # dataPath -> @{ datasets=@(); title="" }
-	$calcFields = @{}   # dataPath -> @{ expression=""; title="" }
-	$resFields = @{}    # dataPath -> @(@{ expression=""; group="" })
-	$titleMap = @{}     # title -> dataPath
 
-	# Scan dataset fields (including nested Union items)
+	$dsFields = @{}
+	$calcFields = @{}
+	$resFields = @{}
+	$titleMap = @{}
+
+
 	$dataSets = $root.SelectNodes("s:dataSet", $ns)
 	foreach ($ds in $dataSets) {
 		$dsName = $ds.SelectSingleNode("s:name", $ns).InnerText
@@ -1536,7 +1534,7 @@ elseif ($Mode -eq "trace") {
 		}
 	}
 
-	# Scan calculated fields
+
 	foreach ($cf in $root.SelectNodes("s:calculatedField", $ns)) {
 		$dpStr = $cf.SelectSingleNode("s:dataPath", $ns).InnerText
 		$expr = $cf.SelectSingleNode("s:expression", $ns).InnerText
@@ -1547,7 +1545,7 @@ elseif ($Mode -eq "trace") {
 		if ($t -and -not $titleMap.ContainsKey($t)) { $titleMap[$t] = $dpStr }
 	}
 
-	# Scan resources
+
 	foreach ($tf in $root.SelectNodes("s:totalField", $ns)) {
 		$dpStr = $tf.SelectSingleNode("s:dataPath", $ns).InnerText
 		$expr = $tf.SelectSingleNode("s:expression", $ns).InnerText
@@ -1558,7 +1556,7 @@ elseif ($Mode -eq "trace") {
 		$resFields[$dpStr] += @{ expression = $expr; group = $groupStr }
 	}
 
-	# --- Resolve name: try dataPath, then exact title, then substring title ---
+
 	$targetPath = $Name
 	$knownPaths = @()
 	$knownPaths += $dsFields.Keys
@@ -1570,7 +1568,7 @@ elseif ($Mode -eq "trace") {
 		if ($titleMap.ContainsKey($Name)) {
 			$targetPath = $titleMap[$Name]
 		} else {
-			# Substring match in titles
+
 			$matchedTitle = $null
 			foreach ($key in $titleMap.Keys) {
 				if ($key -like "*$Name*") {
@@ -1587,7 +1585,7 @@ elseif ($Mode -eq "trace") {
 		}
 	}
 
-	# --- Build output ---
+
 	$title = ""
 	if ($calcFields.ContainsKey($targetPath) -and $calcFields[$targetPath].title) {
 		$title = $calcFields[$targetPath].title
@@ -1599,7 +1597,7 @@ elseif ($Mode -eq "trace") {
 	$lines.Add("=== Trace: $targetPath$titleStr ===")
 	$lines.Add("")
 
-	# Dataset origin
+
 	if ($dsFields.ContainsKey($targetPath)) {
 		$uniqueDs = $dsFields[$targetPath].datasets | Select-Object -Unique
 		$lines.Add("Dataset: $($uniqueDs -join ', ')")
@@ -1607,20 +1605,20 @@ elseif ($Mode -eq "trace") {
 		$lines.Add("Dataset: (schema-level only, not in dataset fields)")
 	}
 
-	# Calculated field
+
 	if ($calcFields.ContainsKey($targetPath)) {
 		$cf = $calcFields[$targetPath]
 		$lines.Add("")
 		$lines.Add("Calculated:")
 		foreach ($el in ($cf.expression -split "`n")) { $lines.Add("  $($el.TrimEnd())") }
 
-		# Extract operands: find known field names in expression
+
 		$operands = @()
 		$allKnown = @()
 		$allKnown += $dsFields.Keys
 		$allKnown += $calcFields.Keys
 		$allKnown = $allKnown | Select-Object -Unique | Where-Object { $_ -ne $targetPath }
-		# Sort by length descending to match longer names first
+
 		$allKnown = $allKnown | Sort-Object -Property Length -Descending
 
 		foreach ($fieldName in $allKnown) {
@@ -1645,7 +1643,7 @@ elseif ($Mode -eq "trace") {
 		}
 	}
 
-	# Resource
+
 	if ($resFields.ContainsKey($targetPath)) {
 		$lines.Add("")
 		$lines.Add("Resource:")
@@ -1654,7 +1652,7 @@ elseif ($Mode -eq "trace") {
 		}
 	}
 
-	# Simple dataset field, no calc/resource
+
 	if (-not $calcFields.ContainsKey($targetPath) -and -not $resFields.ContainsKey($targetPath)) {
 		if ($dsFields.ContainsKey($targetPath)) {
 			$lines.Add("")
@@ -1663,12 +1661,12 @@ elseif ($Mode -eq "trace") {
 	}
 }
 
-# ============================================================
-# MODE: templates
-# ============================================================
+
+
+
 elseif ($Mode -eq "templates") {
 
-	# --- Helper: check if expression is trivial ---
+
 	function Is-TrivialExpr([string]$paramName, [string]$expr) {
 		$e = $expr.Trim()
 		$n = $paramName.Trim()
@@ -1677,7 +1675,7 @@ elseif ($Mode -eq "templates") {
 		return $false
 	}
 
-	# --- Helper: parse template content (rows/cells) ---
+
 	function Get-TemplateContent([System.Xml.XmlNode]$tplNode) {
 		$innerT = $tplNode.SelectSingleNode("s:template", $ns)
 		if (-not $innerT) { return @{ rows = 0; cells = @(); params = @(); nonTrivial = @() } }
@@ -1714,7 +1712,7 @@ elseif ($Mode -eq "templates") {
 			[void]$cellData.Add(@{ row = $rowIdx; cells = $rowCells.ToArray() })
 		}
 
-		# Parameters
+
 		$paramNodes = $tplNode.SelectNodes("s:parameter", $ns)
 		$paramList = [System.Collections.ArrayList]::new()
 		$nonTrivialList = [System.Collections.ArrayList]::new()
@@ -1739,16 +1737,16 @@ elseif ($Mode -eq "templates") {
 		}
 	}
 
-	# --- Build template name -> node index ---
+
 	$tplIndex = @{}
 	foreach ($t in $root.SelectNodes("s:template", $ns)) {
 		$tn = $t.SelectSingleNode("s:name", $ns)
 		if ($tn) { $tplIndex[$tn.InnerText] = $t }
 	}
 
-	# --- Parse bindings ---
-	# Group bindings: groupTemplate + groupHeaderTemplate
-	$groupBindings = [ordered]@{}  # groupName -> @{ bindings = @(@{type; tplName; tplNode}) }
+
+
+	$groupBindings = [ordered]@{}
 
 	foreach ($gt in $root.SelectNodes("s:groupTemplate", $ns)) {
 		$gn = $gt.SelectSingleNode("s:groupName", $ns)
@@ -1793,8 +1791,8 @@ elseif ($Mode -eq "templates") {
 		[void]$groupBindings[$gnStr].Add(@{ type = "GroupFooter"; tplName = $tnStr })
 	}
 
-	# Field bindings: fieldTemplate
-	$fieldBindings = [ordered]@{}  # fieldName -> tplName
+
+	$fieldBindings = [ordered]@{}
 	$fieldNonTrivial = [System.Collections.ArrayList]::new()
 
 	foreach ($ft in $root.SelectNodes("s:fieldTemplate", $ns)) {
@@ -1804,7 +1802,7 @@ elseif ($Mode -eq "templates") {
 			$fName = $fn.InnerText
 			$tName = $tn.InnerText
 			$fieldBindings[$fName] = $tName
-			# Check params for non-trivial expressions
+
 			if ($tplIndex.ContainsKey($tName)) {
 				$content = Get-TemplateContent $tplIndex[$tName]
 				foreach ($nt in $content.nonTrivial) {
@@ -1820,10 +1818,10 @@ elseif ($Mode -eq "templates") {
 	foreach ($k in $groupBindings.Keys) { $groupBindCount += $groupBindings[$k].Count }
 
 	if (-not $Name) {
-		# --- MAP mode ---
+
 		$lines.Add("=== Templates ($totalTpl defined: $fieldCount field, $groupBindCount group) ===")
 
-		# Field bindings
+
 		if ($fieldBindings.Count -gt 0) {
 			$lines.Add("")
 			if ($fieldNonTrivial.Count -eq 0) {
@@ -1843,7 +1841,7 @@ elseif ($Mode -eq "templates") {
 			}
 		}
 
-		# Group bindings
+
 		if ($groupBindings.Count -gt 0) {
 			$lines.Add("")
 			$lines.Add("Group bindings ($groupBindCount):")
@@ -1854,7 +1852,7 @@ elseif ($Mode -eq "templates") {
 					$info = "$($b.type) -> $($b.tplName)"
 					if ($tplIndex.ContainsKey($b.tplName)) {
 						$content = Get-TemplateContent $tplIndex[$b.tplName]
-						# Check if any cell has content
+
 						$hasContent = $false
 						foreach ($r in $content.cells) {
 							foreach ($c in $r.cells) {
@@ -1887,10 +1885,10 @@ elseif ($Mode -eq "templates") {
 			$lines.Add("Use -Name <group|field> for template details.")
 		}
 	} else {
-		# --- DETAIL mode ---
+
 		$found = $false
 
-		# Check group bindings first
+
 		if ($groupBindings.Contains($Name)) {
 			$found = $true
 			$bindings = $groupBindings[$Name]
@@ -1921,7 +1919,7 @@ elseif ($Mode -eq "templates") {
 			}
 		}
 
-		# Check field bindings
+
 		if ($fieldBindings.Contains($Name)) {
 			if ($found) { $lines.Add("") }
 			$found = $true
@@ -1956,12 +1954,12 @@ elseif ($Mode -eq "templates") {
 	}
 }
 
-# --- Output ---
+
 
 $result = $lines.ToArray()
 $totalLines = $result.Count
 
-# OutFile
+
 if ($OutFile) {
 	$utf8Bom = New-Object System.Text.UTF8Encoding($true)
 	if ([System.IO.Path]::IsPathRooted($OutFile)) {
@@ -1974,7 +1972,7 @@ if ($OutFile) {
 	exit 0
 }
 
-# Pagination
+
 if ($Offset -gt 0) {
 	if ($Offset -ge $totalLines) {
 		Write-Host "[INFO] Offset $Offset exceeds total lines ($totalLines). Nothing to show."

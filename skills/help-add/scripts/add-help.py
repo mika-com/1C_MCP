@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# help-add v1.24 — Add built-in help to 1C object (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -10,8 +10,8 @@ import sys
 
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -35,12 +35,12 @@ def ci_parse_args(parser, argv=None):
 NSMAP = {"md": "http://v8.1c.ru/8.3/MDClasses"}
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -106,7 +106,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -213,8 +213,8 @@ def assert_edit_allowed(target_path, require):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -260,15 +260,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -286,8 +286,8 @@ def save_xml_with_bom(tree, path):
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -338,7 +338,7 @@ def main():
     lang = args.Lang
     src_dir = args.SrcDir
 
-    # --- Checks ---
+
 
     object_dir = os.path.join(src_dir, object_name)
     ext_dir = os.path.join(object_dir, "Ext")
@@ -347,10 +347,10 @@ def main():
         print(f"Каталог объекта не найден: {ext_dir}. Проверьте путь ObjectName (например Catalogs/МойСправочник).", file=sys.stderr)
         sys.exit(1)
 
-    # Справка — тело объекта, а тело и дескриптор платформа загружает только в одной версии формата.
-    # Поэтому версию берём прежде всего из дескриптора <объект>.xml (объект может быть старше выгрузки после
-    # мержа веток), и только без него — подъёмом от каталога объекта. Не от SrcDir: у внешней обработки
-    # корень <Имя>.xml лежит В SrcDir, подъём его не видел, и справка обработки 2.20 писалась 2.17.
+
+
+
+
     format_version = None
     owner_xml = os.path.abspath(object_dir) + ".xml"
     if os.path.isfile(owner_xml):
@@ -374,7 +374,7 @@ def main():
 
     assert_edit_allowed(object_dir, "editable")
 
-    # --- 1. Help.xml ---
+
 
     help_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -388,7 +388,7 @@ def main():
 
     write_xml_file(help_xml_path, help_xml)
 
-    # --- 2. Help/<lang>.html ---
+
 
     help_dir = os.path.join(ext_dir, "Help")
     os.makedirs(help_dir, exist_ok=True)
@@ -409,15 +409,15 @@ def main():
         '</html>'
     )
 
-    # Файл страницы НЕ перезаписываем: отказ выше смотрит только на Help.xml, а страница может
-    # пережить его (удалённый дескриптор, частичная выгрузка, справка, сделанная руками) — и тогда
-    # безусловная запись молча стирала бы текст справки с кодом 0.
+
+
+
     if os.path.exists(help_html_path):
         print(f"[WARN] Страница {lang}.html уже лежала на диске — содержимое сохранено, создан только дескриптор.")
     else:
         write_utf8_bom(help_html_path, help_html)
 
-    # --- 3. Check IncludeHelpInContents in form metadata ---
+
 
     forms_dir = os.path.join(object_dir, "Forms")
     if os.path.isdir(forms_dir):
@@ -436,7 +436,7 @@ def main():
             if include_help is not None:
                 continue
 
-            # Add after <FormType>
+
             form_type = form_root.find(".//md:FormType", NSMAP)
             if form_type is None:
                 continue
@@ -445,17 +445,17 @@ def main():
             ns = "http://v8.1c.ru/8.3/MDClasses"
             new_elem = etree.SubElement(parent, f"{{{ns}}}IncludeHelpInContents")
             new_elem.text = "false"
-            # Remove SubElement's auto-placement (it appends to end) and insert after FormType
+
             parent.remove(new_elem)
 
-            # Find index of FormType in parent
+
             form_type_idx = list(parent).index(form_type)
 
-            # Insert after FormType
+
             parent.insert(form_type_idx + 1, new_elem)
 
-            # Whitespace handling: copy FormType's tail as new_elem's tail,
-            # and set FormType's tail to include newline + indent
+
+
             new_elem.tail = form_type.tail
             form_type.tail = "\n\t\t\t"
 

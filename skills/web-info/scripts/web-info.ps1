@@ -1,29 +1,9 @@
-﻿# web-info v1.6 — Apache & 1C publication status
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-<#
-.SYNOPSIS
-    Статус Apache и публикаций 1С
-
-.DESCRIPTION
-    Показывает состояние Apache HTTP Server, список опубликованных баз
-    и последние ошибки из error.log.
-
-.PARAMETER ApachePath
-    Корень Apache (по умолчанию tools\apache24)
-
-.EXAMPLE
-    .\web-info.ps1
-
-.EXAMPLE
-    .\web-info.ps1 -ApachePath "C:\tools\apache24"
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
     [Parameter(Mandatory=$false, Position=0)]
     [string]$ApachePath
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -34,13 +14,13 @@ try {
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve ApachePath ---
+
 if (-not $ApachePath) {
-    $projectRoot = (Get-Location).Path  # OpenCode: корень проекта — рабочий каталог
+    $projectRoot = (Get-Location).Path
     $ApachePath = Join-Path $projectRoot "tools\apache24"
 }
 
-# --- Check Apache installation ---
+
 $httpdExe = Join-Path (Join-Path $ApachePath "bin") "httpd.exe"
 
 Write-Host "=== Apache Web Server ===" -ForegroundColor Cyan
@@ -53,7 +33,7 @@ if (-not (Test-Path $httpdExe)) {
     exit 0
 }
 
-# --- Check process (only our Apache) ---
+
 $httpdExeNorm = (Resolve-Path $httpdExe -ErrorAction SilentlyContinue).Path
 $ourProc = Get-Process httpd -ErrorAction SilentlyContinue | Where-Object {
     try { $_.Path -eq $httpdExeNorm } catch { $false }
@@ -75,7 +55,7 @@ if ($foreignProc) {
 
 Write-Host "Path:   $ApachePath"
 
-# --- Parse httpd.conf ---
+
 $confFile = Join-Path (Join-Path $ApachePath "conf") "httpd.conf"
 if (-not (Test-Path $confFile)) {
     Write-Host "Config: httpd.conf не найден" -ForegroundColor Red
@@ -84,7 +64,7 @@ if (-not (Test-Path $confFile)) {
 
 $confContent = [System.IO.File]::ReadAllText($confFile)
 
-# Extract Listen from global block (fallback — whole file): "Listen [host:]port [proto]"
+
 $port = "—"
 $listenHost = ""
 $listenScope = $confContent
@@ -97,13 +77,13 @@ if ($listenScope -match '(?m)^[ \t]*Listen[ \t]+(?:(\[[^\]]+\]|[^\s:\[\]]+):)?(\
         $listenHost = $Matches[1]
     }
 }
-# Адрес привязки явный — по нему и URL, и проба; иначе все интерфейсы → localhost
+
 $urlHost = if ($listenHost) { $listenHost } else { "localhost" }
 $probeHost = if ($listenHost) { $listenHost.Trim('[', ']') } else { "127.0.0.1" }
-# Проверяем именно TCP-порт: запрос к публикации поднял бы сеанс 1С и занял лицензию
+
 $portState = ""
 if ($port -ne "—") {
-    # Конструктор по умолчанию — только IPv4: для IPv6-литерала нужно семейство адреса
+
     $probeAddr = $null
     if ([System.Net.IPAddress]::TryParse($probeHost, [ref]$probeAddr)) {
         $client = New-Object System.Net.Sockets.TcpClient($probeAddr.AddressFamily)
@@ -126,12 +106,12 @@ if ($port -ne "—") {
 $portLabel = if ($listenHost) { "${listenHost}:$port" } else { $port }
 Write-Host "Port:   $portLabel$portState"
 
-# Extract wsap24 path
+
 if ($confContent -match 'LoadModule\s+_1cws_module\s+"([^"]+)"') {
     Write-Host "Module: $($Matches[1])"
 }
 
-# --- Publications ---
+
 Write-Host ""
 Write-Host "=== Опубликованные базы ===" -ForegroundColor Cyan
 
@@ -144,7 +124,7 @@ if ($pubMatches.Count -eq 0) {
     foreach ($match in $pubMatches) {
         $appName = $match.Groups[1].Value
 
-        # Read default.vrd for this publication
+
         $vrdPath = Join-Path (Join-Path (Join-Path $ApachePath "publish") $appName) "default.vrd"
         $ibInfo = "—"
         if (Test-Path $vrdPath) {
@@ -154,10 +134,10 @@ if ($pubMatches.Count -eq 0) {
             }
         }
 
-        # Detect published services
+
         $svcTags = @()
         if (Test-Path $vrdPath) {
-            # "+ext" — publishExtensionsByDefault: сервисы расширений тоже опубликованы
+
             if ($vrdContent -match '<ws\s[^>]*>') {
                 $wsTag = "WS"
                 if ($Matches[0] -match 'publishExtensionsByDefault\s*=\s*"true"') { $wsTag += "+ext" }
@@ -168,7 +148,7 @@ if ($pubMatches.Count -eq 0) {
                 if ($Matches[0] -match 'publishExtensionsByDefault\s*=\s*"true"') { $hsTag += "+ext" }
                 $svcTags += $hsTag
             }
-            # Актуальная форма — <standardOdata enable="true"/>; enableStandardOdata — до 8.3.9
+
             if ($vrdContent -match '<standardOdata\s[^>]*enable\s*=\s*"true"' -or
                 $vrdContent -match 'enableStandardOdata\s*=\s*"true"') { $svcTags += "OData" }
         }
@@ -182,11 +162,11 @@ if ($pubMatches.Count -eq 0) {
     }
 }
 
-# --- Error log ---
+
 Write-Host ""
 Write-Host "=== Последние ошибки ===" -ForegroundColor Cyan
 
-# Имя файла берём из httpd.conf: сборки Apache расходятся (error.log / error_log)
+
 $errorLog = $null
 if ($confContent -match '(?m)^\s*ErrorLog\s+"?([^"\r\n]+)"?') {
     $logPath = $Matches[1].Trim()
@@ -205,8 +185,8 @@ if (-not $errorLog -or -not (Test-Path $errorLog)) {
 
 if ($errorLog -and (Test-Path $errorLog)) {
     Write-Host "Журнал: $errorLog" -ForegroundColor DarkGray
-    # Только error и выше: warn забит штатным шумом winnt_accept, notice — строки старта.
-    # AH02538 — след нашего же рестарта (родитель убит), пишется как crit при каждой публикации
+
+
     $lines = Get-Content $errorLog -ErrorAction SilentlyContinue |
         Where-Object { $_ -match '\[[a-z_]+:(error|crit|alert|emerg)\]' -and $_ -notmatch 'AH02538' } |
         Select-Object -Last 5

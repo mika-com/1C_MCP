@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# interface-edit v1.22 — Edit 1C CommandInterface.xml (+русские алиасы типов: формы с ё и без)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -10,12 +10,12 @@ import subprocess
 import sys
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 class CIDict(dict):
-    # Ключи храним КАК ЕСТЬ: часть из них — имена объектов (табличные части, стандартные
-    # реквизиты), они попадают в XML. Регистронезависим только поиск. Порядок вставки
-    # сохраняется — от него зависит порядок эмиссии.
+
+
+
     def _actual(self, key):
         if not isinstance(key, str) or dict.__contains__(self, key):
             return key
@@ -38,7 +38,7 @@ class CIDict(dict):
         return dict.pop(self, self._actual(key), *default)
 
     def __setitem__(self, key, value):
-        # запись по ключу, отличающемуся регистром, обновляет существующий, а не плодит дубль
+
         dict.__setitem__(self, self._actual(key), value)
 
 def ci_json(obj):
@@ -56,7 +56,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -70,12 +70,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -141,7 +141,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -248,8 +248,8 @@ def assert_edit_allowed(target_path, require):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -440,15 +440,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -478,7 +478,7 @@ TYPE_NORM_MAP = {
     'CommonTemplates': 'CommonTemplate', 'CommonAttributes': 'CommonAttribute',
     'CommandGroups': 'CommandGroup', 'Roles': 'Role',
     'Subsystems': 'Subsystem', 'StyleItems': 'StyleItem',
-    # Russian singular
+
     'Справочник': 'Catalog', 'Документ': 'Document', 'Перечисление': 'Enum',
     'Константа': 'Constant', 'Отчёт': 'Report', 'Отчет': 'Report', 'Обработка': 'DataProcessor',
     'РегистрСведений': 'InformationRegister', 'РегистрНакопления': 'AccumulationRegister',
@@ -492,7 +492,7 @@ TYPE_NORM_MAP = {
     'ПланВидовРасчёта': 'ChartOfCalculationTypes', 'ПланВидовРасчета': 'ChartOfCalculationTypes',
     'Роль': 'Role', 'ОбщийМакет': 'CommonTemplate', 'ЭлементСтиля': 'StyleItem',
     'ОбщийРеквизит': 'CommonAttribute', 'ГруппаКоманд': 'CommandGroup',
-    # Russian plural
+
     'Справочники': 'Catalog', 'Документы': 'Document', 'Перечисления': 'Enum',
     'Константы': 'Constant', 'Отчёты': 'Report', 'Отчеты': 'Report', 'Обработки': 'DataProcessor',
     'РегистрыСведений': 'InformationRegister', 'РегистрыНакопления': 'AccumulationRegister',
@@ -542,7 +542,7 @@ def main():
     parser.add_argument("-NoValidate", action="store_true")
     args = ci_parse_args(parser)
 
-    # --- Mode validation ---
+
     if args.DefinitionFile and args.Operation:
         print("Cannot use both -DefinitionFile and -Operation", file=sys.stderr)
         sys.exit(1)
@@ -550,11 +550,11 @@ def main():
         print("Either -DefinitionFile or -Operation is required", file=sys.stderr)
         sys.exit(1)
 
-    # --- Detect format version ---
+
     ci_dir = os.path.dirname(os.path.abspath(args.CIPath))
     format_version = detect_format_version(ci_dir)
 
-    # --- Resolve path ---
+
     ci_path = args.CIPath
     if not os.path.isabs(ci_path):
         ci_path = os.path.join(os.getcwd(), ci_path)
@@ -562,7 +562,7 @@ def main():
 
     assert_edit_allowed(ci_path, "editable")
 
-    # --- Create if missing ---
+
     if not os.path.isfile(ci_path):
         if args.CreateIfMissing:
             parent_dir = os.path.dirname(ci_path)
@@ -577,10 +577,10 @@ def main():
                 f'\tversion="{format_version}">\n'
                 f'</CommandInterface>'
             )
-            # Файл СОЗДАЁМ — пишем канон выгрузки: CRLF в разделителях. (Правка
-            # существующего файла, наоборот, наследует его стиль — это делает
-            # save_xml_bom через _detect_xml_style.) newline="" обязателен: без него
-            # текстовый режим дал бы CRLF на Windows и LF на macOS.
+
+
+
+
             empty_ci = empty_ci.replace("\r\n", "\n").replace("\n", "\r\n").rstrip("\r\n")
             with open(ci_path, "w", encoding="utf-8-sig", newline="") as fh:
                 fh.write(empty_ci)
@@ -590,7 +590,7 @@ def main():
             sys.exit(1)
     resolved_path = os.path.abspath(ci_path)
 
-    # --- Load XML ---
+
     xml_parser = etree.XMLParser(remove_blank_text=False)
     tree = etree.parse(resolved_path, xml_parser)
     root = tree.getroot()
@@ -604,12 +604,12 @@ def main():
         sys.exit(1)
 
     def ensure_section(section_name):
-        # Find existing
+
         for child in root:
             if isinstance(child.tag, str) and localname(child) == section_name:
                 return child
 
-        # Create new section
+
         new_section = etree.Element(f"{{{CI_NS}}}{section_name}")
 
         my_idx = SECTION_ORDER.index(section_name) if section_name in SECTION_ORDER else -1
@@ -626,7 +626,7 @@ def main():
         new_section.text = "\r\n" + root_indent
 
         if ref_node is not None:
-            # Insert before ref_node
+
             idx = list(root).index(ref_node)
             new_section.tail = "\r\n" + root_indent
             root.insert(idx, new_section)
@@ -748,7 +748,7 @@ def main():
         section = ensure_section("CommandsOrder")
         section_indent = get_child_indent(section)
 
-        # Remove existing entries for this group
+
         to_remove = []
         for child in section:
             if not isinstance(child.tag, str) or localname(child) != "Command":
@@ -761,7 +761,7 @@ def main():
             remove_with_indent(node)
             remove_count += 1
 
-        # Add new entries
+
         for cmd_name in commands:
             frag_xml = f'<Command name="{cmd_name}"><CommandGroup>{group_name}</CommandGroup></Command>'
             nodes = import_ci_fragment(frag_xml)
@@ -782,13 +782,13 @@ def main():
         section = ensure_section("SubsystemsOrder")
         section_indent = get_child_indent(section)
 
-        # Clear existing
+
         for child in list(section):
             if isinstance(child.tag, str):
                 remove_with_indent(child)
                 remove_count += 1
 
-        # Add new entries
+
         for sub in subsystems:
             new_el = etree.Element(f"{{{CI_NS}}}Subsystem")
             new_el.text = sub
@@ -808,13 +808,13 @@ def main():
         section = ensure_section("GroupsOrder")
         section_indent = get_child_indent(section)
 
-        # Clear existing
+
         for child in list(section):
             if isinstance(child.tag, str):
                 remove_with_indent(child)
                 remove_count += 1
 
-        # Add new entries
+
         for grp in groups:
             new_el = etree.Element(f"{{{CI_NS}}}Group")
             new_el.text = grp
@@ -822,7 +822,7 @@ def main():
             add_count += 1
         info(f"Set group order: {len(groups)} entries")
 
-    # --- Execute operations ---
+
     operations = []
     if args.DefinitionFile:
         def_file = args.DefinitionFile
@@ -838,7 +838,7 @@ def main():
 
     for op in operations:
         op_name = op.get("operation", args.Operation or "")
-        # PS сравнивает имя операции через switch, а он регистронезависим.
+
         op_key = str(op_name).lower()
         op_value = op.get("value", args.Value or "")
 
@@ -858,11 +858,11 @@ def main():
             print(f"Unknown operation: {op_name}", file=sys.stderr)
             sys.exit(1)
 
-    # --- Save ---
+
     save_xml_bom(tree, resolved_path)
     info(f"Saved: {resolved_path}")
 
-    # --- Auto-validate ---
+
     if not args.NoValidate:
         validate_script = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "interface-validate", "scripts", "interface-validate.py"))
         if os.path.isfile(validate_script):
@@ -870,7 +870,7 @@ def main():
             print("--- Running interface-validate ---")
             subprocess.run([sys.executable, validate_script, "-CIPath", resolved_path])
 
-    # --- Summary ---
+
     print()
     print("=== interface-edit summary ===")
     print(f"  Added:    {add_count}")

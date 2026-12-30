@@ -1,55 +1,4 @@
-﻿# epf-dump v1.17 — Dump external data processor or report (EPF/ERF) to XML sources
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# NB: *nix-раскладку платформы (/opt/1cv8/<ver>/1cv8, без .exe) знает только .py-порт — PS на *nix не исполняется.
-<#
-.SYNOPSIS
-    Разборка внешней обработки/отчёта 1С в XML-исходники
-
-.DESCRIPTION
-    Разбирает EPF/ERF-файл во XML-исходники с помощью платформы 1С.
-    Общий скрипт для epf-dump и erf-dump.
-
-.PARAMETER V8Path
-    Путь к каталогу bin платформы или к 1cv8.exe
-
-.PARAMETER InfoBasePath
-    Путь к файловой информационной базе
-
-.PARAMETER InfoBaseServer
-    Сервер 1С (для серверной базы)
-
-.PARAMETER InfoBaseRef
-    Имя базы на сервере
-
-.PARAMETER UserName
-    Имя пользователя 1С
-
-.PARAMETER Password
-    Пароль пользователя
-
-.PARAMETER InputFile
-    Путь к EPF/ERF-файлу
-
-.PARAMETER OutputDir
-    Каталог для выгрузки исходников
-
-.PARAMETER Format
-    Формат выгрузки: Hierarchical или Plain (по умолчанию Hierarchical)
-
-.PARAMETER AdditionalV8Arguments
-    Дополнительные аргументы запуска 1cv8.exe (например /UseHwLicenses+)
-
-.PARAMETER AdditionalIbcmdArguments
-    Дополнительные аргументы запуска ibcmd (форма --ключ=значение)
-
-.EXAMPLE
-    .\epf-dump.ps1 -InfoBasePath "C:\Bases\MyDB" -InputFile "build\МояОбработка.epf" -OutputDir "src"
-
-.EXAMPLE
-    .\epf-dump.ps1 -InfoBasePath "C:\Bases\MyDB" -InputFile "build\МойОтчёт.erf" -OutputDir "src"
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
     [Parameter(Mandatory=$false)]
     [string]$V8Path,
@@ -85,7 +34,7 @@ param(
     [Parameter(Mandatory=$false)]
     [string[]]$AdditionalIbcmdArguments = @()
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -93,15 +42,15 @@ try {
 	$OutputEncoding = $utf8
 } catch {}
 
-# Необработанная ошибка (напр. привязка параметра) внутри try/finally без catch завершала
-# скрипт с кодом 0 — ложный успех без запуска платформы. Любая такая ошибка — код 1.
-# py-порт: необработанное исключение и так даёт код 1.
+
+
+
 trap { Write-Host "Error: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Red; exit 1 }
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Additional platform arguments ---
+
 $script:V8OwnedKeys = @(
     'DESIGNER', 'ENTERPRISE', 'CREATEINFOBASE', 'CONFIG',
     '/F', '/S', '/N', '/P', '/Out', '/DisableStartupDialogs',
@@ -110,11 +59,11 @@ $script:V8OwnedKeys = @(
     '/DumpConfigToFiles', '/LoadConfigFromFiles', '/UpdateDBCfg',
     '/DumpExternalDataProcessorOrReportToFiles', '/LoadExternalDataProcessorOrReportFromFiles'
 )
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 $script:V8BatchKeys = @(
     '/CheckConfig', '/CheckModules', '/CheckCanApplyConfigurationExtensions',
     '/DumpDBCfgList', '/DeleteCfg', '/UpdateCfg', '/CompareCfg', '/MergeCfg',
@@ -130,9 +79,9 @@ $script:V8SecretKeys = @('/P', '/UC', '/WSP', '/AWSP')
 $script:IbcmdSecretKeys = @('--password', '--token', '--db-pwd')
 
 function Test-ArgKeyMatch {
-    # A token matches a key when it equals the key, or starts with it and the next
-    # character is not a letter — catches glued /N"user" and --password=x, while
-    # keeping /ClearCache distinct from /C.
+
+
+
     param([string]$Token, [string]$Key)
     if ($Token.Length -lt $Key.Length) { return $false }
     if (-not $Token.Substring(0, $Key.Length).Equals($Key, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -141,7 +90,7 @@ function Test-ArgKeyMatch {
 }
 
 function Get-ProjectExtraArgs {
-    # v8args / ibcmdargs from .v8-project.json — same upward walk as v8path.
+
     param([string]$Name)
     $dir = (Get-Location).Path
     while ($dir) {
@@ -161,8 +110,8 @@ function Get-ProjectExtraArgs {
 }
 
 function Assert-ExtraArgs {
-    # The platform accepts only one batch operation, and a duplicate connection or
-    # output key fails with an opaque 1C error — reject what the skill owns itself.
+
+
     param([string[]]$ExtraArgs, [string]$Engine, [hashtable]$Hints)
     $paramName = if ($Engine -eq 'ibcmd') { '-AdditionalIbcmdArguments' } else { '-AdditionalV8Arguments' }
     $owned = if ($Engine -eq 'ibcmd') { $script:IbcmdOwnedKeys } else { $script:V8OwnedKeys }
@@ -191,14 +140,14 @@ function Assert-ExtraArgs {
 }
 
 function Resolve-ExtraArgs {
-    # Pick the argument list for the selected engine and validate it. An explicitly passed
-    # parameter for the other engine is an error; the same keys coming from .v8-project.json
-    # simply do not apply — a project may describe both engines.
+
+
+
     param([string]$Engine, [string[]]$V8Extra, [string[]]$IbcmdExtra, [hashtable]$Hints)
-    # powershell.exe -File — how skills are invoked — cannot bind an array parameter:
-    # space-separated values spill into positional ones, a comma-joined list arrives as a
-    # single token. So accept the repo's list convention (comma-separated) and split here;
-    # a native array call keeps working. A value containing a comma is not supported.
+
+
+
+
     $V8Extra = @($V8Extra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     $IbcmdExtra = @($IbcmdExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     if ($Engine -eq 'ibcmd' -and $V8Extra.Count -gt 0) {
@@ -215,15 +164,15 @@ function Resolve-ExtraArgs {
         $extra = @(Get-ProjectExtraArgs 'v8args') + @($V8Extra)
     }
     if ($extra.Count -gt 0) { Assert-ExtraArgs $extra $Engine $Hints }
-    # Plain return, no comma trick: the caller re-collects with @(...), and ,@() there
-    # would nest the array — the tokens would then be glued into one argument.
+
+
     return $extra
 }
 
 function Format-ArgsForDisplay {
-    # Redact values of secret-prone keys in glued, =-joined and separate forms.
-    # Matching here is a plain prefix (no letter rule): over-masking costs nothing,
-    # a leaked password does.
+
+
+
     param([string[]]$ArgList, [string]$Engine)
     $keys = if ($Engine -eq 'ibcmd') { $script:IbcmdSecretKeys } else { $script:V8SecretKeys }
     $res = @()
@@ -243,10 +192,10 @@ function Format-ArgsForDisplay {
 }
 
 function ConvertTo-CleanPath {
-    # Forgive what is unambiguous in a path the caller passed: surrounding whitespace,
-    # surrounding quotes that survived shell parsing, a trailing separator. A quote left
-    # inside afterwards cannot be part of a real path — reject it by name instead of letting
-    # 1C answer with its opaque "Неверные или отсутствующие параметры соединения".
+
+
+
+
     param([string]$Value, [string]$ParamName)
     if (-not $Value) { return $Value }
     $v = $Value.Trim()
@@ -267,8 +216,8 @@ $InputFile = ConvertTo-CleanPath $InputFile '-InputFile'
 $OutputDir = ConvertTo-CleanPath $OutputDir '-OutputDir'
 
 function Assert-InfoBaseExists {
-    # These skills work on a ready infobase. Saying so up front beats the platform's
-    # "Неверные или отсутствующие параметры соединения" after a launch.
+
+
     param([string]$Path)
     if (-not $Path) { return }
     if (-not (Test-Path (Join-Path $Path "1Cv8.1CD"))) {
@@ -279,10 +228,10 @@ function Assert-InfoBaseExists {
 
 Assert-InfoBaseExists $InfoBasePath
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.ps1 (сопоставление по configSrc).
+
+
+
+
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 20 -and $d; $i++) {
@@ -304,7 +253,7 @@ function Test-SamePath {
     } catch { return $false }
 }
 function Find-ProjectDatabase {
-    # Запись базы в реестре, соответствующая переданному соединению. $null, если не найдена.
+
     $pf = Find-V8Project (Get-Location).Path
     if (-not $pf) { return $null }
     try { $proj = Get-Content $pf -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
@@ -319,8 +268,8 @@ function Find-ProjectDatabase {
     return $null
 }
 
-# OpenCode: пользователь и пароль — из .v8-project.json или V8_DB_USER / V8_DB_PASSWORD,
-# если их не передали в командной строке. Явные -UserName/-Password сильнее. Значение пароля не печатаем.
+
+
 if (-not $UserName -or -not $Password) {
     $dbRecCred = Find-ProjectDatabase
     $credFrom = @()
@@ -336,10 +285,10 @@ if (-not $UserName -or -not $Password) {
 }
 
 
-# --- Resolve V8Path ---
+
 function Find-ProjectV8Path {
-    # v8path записи базы сильнее корневого: в одном проекте базы живут на разных версиях
-    # платформы, а версию формата выгрузки задаёт та платформа, которая выгружает.
+
+
     $dbRec = Find-ProjectDatabase
     if ($dbRec -and $dbRec.v8path) { return [string]$dbRec.v8path }
     $dir = (Get-Location).Path
@@ -383,18 +332,18 @@ if (-not (Test-Path $V8Path)) {
     exit 1
 }
 
-# --- Validate database connection ---
+
 if (-not $InfoBasePath -and (-not $InfoBaseServer -or -not $InfoBaseRef)) {
     Write-Host "Error: database connection required. Specify -InfoBasePath or -InfoBaseServer/-InfoBaseRef" -ForegroundColor Red
     Write-Host "Dump in an empty database loses reference types (CatalogRef, DocumentRef, etc.) irreversibly." -ForegroundColor Yellow
     exit 1
 }
 
-# --- Detect engine (ibcmd vs 1cv8) by exe name ---
+
 function ConvertFrom-PlatformBytes {
-    # ibcmd writes UTF-8 (checked on 8.3.24, 8.3.27, 8.5), a crashing 1cv8 may still emit
-    # OEM text. Decode strictly as UTF-8 and fall back to cp866 on invalid bytes — guessing
-    # one of them outright mangles Cyrillic.
+
+
+
     param([byte[]]$Bytes)
     if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
     try {
@@ -406,15 +355,15 @@ function ConvertFrom-PlatformBytes {
 }
 
 function Invoke-PlatformProcess {
-    # Run the platform non-interactively and capture its console output. A closed stdin pipe
-    # (EOF) makes an auth prompt fast-fail instead of hanging; capturing keeps the child's
-    # text out of our stream until we print it labelled (and out of the wrong encoding).
-    # Returns @{ Output; ExitCode }.
-    #
-    # Quoting differs by engine, so the caller says which it built:
-    #   ibcmd    — tokens are bare (--db-path=C:\a b), the whole token gets quoted here;
-    #   1cv8     — -PreQuoted: the caller already put quotes inside the token (File="C:\a b"),
-    #              which is where 1C's own parser expects them; quoting again breaks the value.
+
+
+
+
+
+
+
+
+
     param([string]$Exe, [string[]]$ProcArgs, [switch]$PreQuoted)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -430,8 +379,8 @@ function Invoke-PlatformProcess {
     $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
-    # stderr is drained in parallel: reading the streams one after another deadlocks
-    # as soon as the other one fills its pipe buffer.
+
+
     $errMs = New-Object System.IO.MemoryStream
     $errTask = $p.StandardError.BaseStream.CopyToAsync($errMs)
     $outMs = New-Object System.IO.MemoryStream
@@ -445,8 +394,8 @@ function Invoke-PlatformProcess {
 }
 
 function Write-PlatformOutput {
-    # Print what the platform wrote to the console as its own labelled block. Silence stays
-    # silent: in batch mode 1cv8 reports through /Out and prints nothing here.
+
+
     param([string]$Text)
     if (-not $Text) { return }
     $t = $Text.TrimEnd()
@@ -462,14 +411,14 @@ function Write-PlatformOutput {
 
 
 function Test-DirNonEmpty {
-    # Postcondition: the platform must have written files into the output directory.
-    # Exit code 0 with an empty dir (broken/headless env) is a false success — reject it.
+
+
     param([string]$Path)
     return (Test-Path $Path -PathType Container) -and ([bool](Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue | Select-Object -First 1))
 }
 
 function Protect-Secrets {
-    # Redact literal secret values from a display string (String.Replace is literal, not regex).
+
     param([string]$Text, [string[]]$Secrets)
     foreach ($s in $Secrets) { if ($s) { $Text = $Text.Replace($s, '***') } }
     return $Text
@@ -477,7 +426,7 @@ function Protect-Secrets {
 
 $engine = if ((Split-Path $V8Path -Leaf) -match '^ibcmd') { "ibcmd" } else { "1cv8" }
 
-# --- Resolve additional arguments for the selected engine ---
+
 $argHints = @{ '/F' = '-InfoBasePath'; '/S' = '-InfoBaseServer + -InfoBaseRef'; '/N' = '-UserName'; '/P' = '-Password'; '--db-path' = '-InfoBasePath'; '--user' = '-UserName'; '--password' = '-Password' }
 $extraArgs = @(Resolve-ExtraArgs $engine $AdditionalV8Arguments $AdditionalIbcmdArguments $argHints)
 if ($engine -eq "ibcmd") {
@@ -491,24 +440,24 @@ if ($engine -eq "ibcmd") {
     }
 }
 
-# --- Validate input file ---
+
 if (-not (Test-Path $InputFile)) {
     Write-Host "Error: input file not found: $InputFile" -ForegroundColor Red
     exit 1
 }
 
-# --- Ensure output directory exists ---
+
 if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 }
 
-# --- Temp dir ---
+
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) "epf_dump_$(Get-Random)"
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 try {
     if ($engine -eq "ibcmd") {
-        # --- ibcmd branch: dump EPF/ERF via config export --file ---
+
         $arguments = @("infobase", "config", "export", "--file=$InputFile", "$OutputDir", "--db-path=$InfoBasePath")
         if ($UserName) { $arguments += "--user=$UserName" }
         if ($Password) { $arguments += "--password=$Password" }
@@ -531,8 +480,8 @@ try {
         exit $exitCode
     }
 
-    # --- 1cv8 branch ---
-    # --- Build arguments ---
+
+
     $arguments = @("DESIGNER")
 
     if ($InfoBaseServer -and $InfoBaseRef) {
@@ -547,19 +496,19 @@ try {
     $arguments += "/DumpExternalDataProcessorOrReportToFiles", "`"$OutputDir`"", "`"$InputFile`""
     $arguments += "-Format", $Format
 
-    # --- Output ---
+
     $outFile = Join-Path $tempDir "dump_log.txt"
     $arguments += "/Out", "`"$outFile`""
     $arguments += "/DisableStartupDialogs"
     $arguments += $extraArgs
 
-    # --- Execute ---
+
     Write-Host "Running: 1cv8.exe $(Protect-Secrets ((Format-ArgsForDisplay $arguments $engine) -join ' ') @($Password, $UserName))"
     $__v8 = Invoke-PlatformProcess $V8Path $arguments -PreQuoted
     $exitCode = $__v8.ExitCode
 
-    # --- Result ---
-    # Postcondition: exit 0 with an empty output directory is a false success.
+
+
     $outMissing = ($exitCode -eq 0) -and -not (Test-DirNonEmpty $OutputDir)
     if ($outMissing) { $exitCode = 1 }
     if ($exitCode -eq 0) {

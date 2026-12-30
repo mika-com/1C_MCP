@@ -1,6 +1,3 @@
-// stdio-server.mjs v1.0 — минимальный MCP-сервер на stdio (JSON-RPC 2.0, по строке на сообщение)
-// без зависимостей. Поддерживает tools, MCP roots (рабочая папка сеанса) и запросы к клиенту.
-
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -24,13 +21,13 @@ export function startServer({ name, version = '1.0.0', instructions = '', tools 
     try {
       const res = await request('roots/list', {});
       state.roots = (res?.roots || []).map((r) => r.uri).filter((u) => /^file:/.test(u)).map((u) => fileURLToPath(u));
-    } catch { /* клиент не ответил — останемся на cwd */ }
+    } catch {   }
   }
 
   const ctx = {
     state,
     request,
-    // Рабочая папка: аргумент инструмента → MCP root от клиента → текущий каталог процесса.
+
     root: (arg) => arg || state.roots[0] || process.cwd(),
     refreshRoots,
   };

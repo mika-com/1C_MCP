@@ -1,67 +1,4 @@
-﻿# db-dump-xml v1.24 — Dump 1C configuration to XML files
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-# NB: *nix-раскладку платформы (/opt/1cv8/<ver>/1cv8, без .exe) знает только .py-порт — PS на *nix не исполняется.
-<#
-.SYNOPSIS
-    Выгрузка конфигурации 1С в XML-файлы
-
-.DESCRIPTION
-    Выполняет выгрузку конфигурации 1С в файлы в четырёх режимах:
-    - Full: полная выгрузка всей конфигурации
-    - Changes: инкрементальная выгрузка изменённых объектов (в пустой каталог — полная)
-    - Partial: выгрузка конкретных объектов из списка
-    - UpdateInfo: обновление только ConfigDumpInfo.xml
-
-.PARAMETER V8Path
-    Путь к каталогу bin платформы или к 1cv8.exe
-
-.PARAMETER InfoBasePath
-    Путь к файловой информационной базе
-
-.PARAMETER InfoBaseServer
-    Сервер 1С (для серверной базы)
-
-.PARAMETER InfoBaseRef
-    Имя базы на сервере
-
-.PARAMETER UserName
-    Имя пользователя 1С
-
-.PARAMETER Password
-    Пароль пользователя
-
-.PARAMETER ConfigDir
-    Каталог для выгрузки конфигурации
-
-.PARAMETER Mode
-    Режим выгрузки: Full, Changes, Partial, UpdateInfo (по умолчанию Changes)
-
-.PARAMETER Objects
-    Имена объектов метаданных через запятую (для режима Partial)
-
-.PARAMETER Extension
-    Имя расширения для выгрузки
-
-.PARAMETER AllExtensions
-    Выгрузить все расширения
-
-.PARAMETER Format
-    Формат выгрузки: Hierarchical или Plain (по умолчанию Hierarchical)
-
-.PARAMETER AdditionalV8Arguments
-    Дополнительные аргументы запуска 1cv8.exe (например /UseHwLicenses+)
-
-.PARAMETER AdditionalIbcmdArguments
-    Дополнительные аргументы запуска ibcmd (форма --ключ=значение)
-
-.EXAMPLE
-    .\db-dump-xml.ps1 -InfoBasePath "C:\Bases\MyDB" -ConfigDir "C:\src" -Mode Full
-
-.EXAMPLE
-    .\db-dump-xml.ps1 -InfoBasePath "C:\Bases\MyDB" -ConfigDir "C:\src" -Mode Partial -Objects "Справочник.Номенклатура,Документ.Заказ"
-#>
-
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
     [Parameter(Mandatory=$false)]
     [string]$V8Path,
@@ -85,8 +22,8 @@ param(
     [string]$ConfigDir,
 
     [Parameter(Mandatory=$false)]
-    # Пустое значение = режим не задан. Прежнее умолчание Changes подставляется ниже, после
-    # того как станет видно, перечислены ли объекты.
+
+
     [ValidateSet("", "Full", "Changes", "Partial", "UpdateInfo")]
     [string]$Mode = "",
 
@@ -121,7 +58,7 @@ param(
     [Parameter(Mandatory=$false)]
     [string[]]$AdditionalIbcmdArguments = @()
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -129,18 +66,18 @@ try {
 	$OutputEncoding = $utf8
 } catch {}
 
-# Необработанная ошибка (напр. привязка параметра) внутри try/finally без catch завершала
-# скрипт с кодом 0 — ложный успех без запуска платформы. Любая такая ошибка — код 1.
-# py-порт: необработанное исключение и так даёт код 1.
+
+
+
 trap { Write-Host "Error: $($_.Exception.Message) ($($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Red; exit 1 }
 
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Запись базы в .v8-project.json ---
-# Модель не передаёт ни путь к платформе конкретной базы, ни реквизиты хранилища: скрипт
-# сопоставляет параметры соединения с записью в databases[] и берёт их оттуда. Тот же приём,
-# что в cf-edit.ps1 (сопоставление по configSrc).
+
+
+
+
 function Find-V8Project([string]$startDir) {
 	$d = $startDir
 	for ($i = 0; $i -lt 20 -and $d; $i++) {
@@ -163,7 +100,7 @@ function Test-SamePath {
 }
 
 function Find-ProjectDatabase {
-    # Запись базы в реестре, соответствующая переданному соединению. $null, если не найдена.
+
     $pf = Find-V8Project (Get-Location).Path
     if (-not $pf) { return $null }
     try { $proj = Get-Content $pf -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
@@ -178,8 +115,8 @@ function Find-ProjectDatabase {
     return $null
 }
 
-# OpenCode: пользователь и пароль — из .v8-project.json или V8_DB_USER / V8_DB_PASSWORD,
-# если их не передали в командной строке. Явные -UserName/-Password сильнее. Значение пароля не печатаем.
+
+
 if (-not $UserName -or -not $Password) {
     $dbRecCred = Find-ProjectDatabase
     $credFrom = @()
@@ -196,13 +133,13 @@ if (-not $UserName -or -not $Password) {
 
 
 function Resolve-RepositorySettings {
-    # Возвращает @{ Path; User; Password; FromRegistry }. Явные -Repository* всегда сильнее реестра.
+
     $dbRec = Find-ProjectDatabase
     $rec = $null
     if ($dbRec) {
         if ($Extension) {
-            # У расширения СВОЁ хранилище со своим путём (проверено): выбирается парой
-            # /ConfigurationRepositoryF"<путь расширения>" + -Extension "<Имя>".
+
+
             if ($dbRec.extensions) {
                 foreach ($ext in $dbRec.extensions) {
                     if ($ext.name -and $ext.name.Equals($Extension, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -217,7 +154,7 @@ function Resolve-RepositorySettings {
     }
     $path = if ($RepositoryPath) { $RepositoryPath } elseif ($rec -and $rec.path) { [string]$rec.path } else { $null }
     $user = if ($RepositoryUser) { $RepositoryUser } elseif ($rec -and $rec.user) { [string]$rec.user } else { $null }
-    # Пустой пароль = отсутствующий: 1С требует опускать ключ целиком, а не передавать пустое значение.
+
     $pwd  = if ($RepositoryPassword) { $RepositoryPassword } elseif ($rec -and $rec.password) { [string]$rec.password } else { $null }
     return @{
         Path         = if ($path) { $path.Trim().Trim('"') } else { $null }
@@ -229,7 +166,7 @@ function Resolve-RepositorySettings {
 }
 
 function Get-RepositoryArgs {
-    # Ключи доступа к хранилищу. Форма — кавычки ВНУТРИ токена, как у /N и /P.
+
     param([hashtable]$Repo)
     $a = @()
     if (-not $Repo -or -not $Repo.Path) { return $a }
@@ -240,13 +177,13 @@ function Get-RepositoryArgs {
 }
 
 function Protect-Secrets {
-    # Redact literal secret values from a display string (String.Replace is literal, not regex).
+
     param([string]$Text, [string[]]$Secrets)
     foreach ($s in $Secrets) { if ($s) { $Text = $Text.Replace($s, '***') } }
     return $Text
 }
 
-# --- Additional platform arguments ---
+
 $script:V8OwnedKeys = @(
     'DESIGNER', 'ENTERPRISE', 'CREATEINFOBASE', 'CONFIG',
     '/F', '/S', '/N', '/P', '/Out', '/DisableStartupDialogs',
@@ -255,11 +192,11 @@ $script:V8OwnedKeys = @(
     '/DumpConfigToFiles', '/LoadConfigFromFiles', '/UpdateDBCfg',
     '/DumpExternalDataProcessorOrReportToFiles', '/LoadExternalDataProcessorOrReportFromFiles'
 )
-# Пакетные команды платформы. В одной командной строке DESIGNER выполняет ТОЛЬКО ПОСЛЕДНЮЮ,
-# остальные молча отбрасывает (проверено на 8.3.24: /LoadConfigFromFiles вместе с
-# /CheckCanApplyConfigurationExtensions завершились кодом 0 с пустым логом, и загрузка НЕ
-# состоялась). Такая команда в дополнительных аргументах подменяет собой операцию навыка, а навык
-# отчитывается успехом. Дополнительные аргументы — это опции, а не режимы.
+
+
+
+
+
 $script:V8BatchKeys = @(
     '/CheckConfig', '/CheckModules', '/CheckCanApplyConfigurationExtensions',
     '/DumpDBCfgList', '/DeleteCfg', '/UpdateCfg', '/CompareCfg', '/MergeCfg',
@@ -275,9 +212,9 @@ $script:V8SecretKeys = @('/P', '/UC', '/WSP', '/AWSP', '/ConfigurationRepository
 $script:IbcmdSecretKeys = @('--password', '--token', '--db-pwd')
 
 function Test-ArgKeyMatch {
-    # A token matches a key when it equals the key, or starts with it and the next
-    # character is not a letter — catches glued /N"user" and --password=x, while
-    # keeping /ClearCache distinct from /C.
+
+
+
     param([string]$Token, [string]$Key)
     if ($Token.Length -lt $Key.Length) { return $false }
     if (-not $Token.Substring(0, $Key.Length).Equals($Key, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -286,7 +223,7 @@ function Test-ArgKeyMatch {
 }
 
 function Get-ProjectExtraArgs {
-    # v8args / ibcmdargs from .v8-project.json — same upward walk as v8path.
+
     param([string]$Name)
     $dir = (Get-Location).Path
     while ($dir) {
@@ -306,8 +243,8 @@ function Get-ProjectExtraArgs {
 }
 
 function Assert-ExtraArgs {
-    # The platform accepts only one batch operation, and a duplicate connection or
-    # output key fails with an opaque 1C error — reject what the skill owns itself.
+
+
     param([string[]]$ExtraArgs, [string]$Engine, [hashtable]$Hints)
     $paramName = if ($Engine -eq 'ibcmd') { '-AdditionalIbcmdArguments' } else { '-AdditionalV8Arguments' }
     $owned = if ($Engine -eq 'ibcmd') { $script:IbcmdOwnedKeys } else { $script:V8OwnedKeys }
@@ -336,14 +273,14 @@ function Assert-ExtraArgs {
 }
 
 function Resolve-ExtraArgs {
-    # Pick the argument list for the selected engine and validate it. An explicitly passed
-    # parameter for the other engine is an error; the same keys coming from .v8-project.json
-    # simply do not apply — a project may describe both engines.
+
+
+
     param([string]$Engine, [string[]]$V8Extra, [string[]]$IbcmdExtra, [hashtable]$Hints)
-    # powershell.exe -File — how skills are invoked — cannot bind an array parameter:
-    # space-separated values spill into positional ones, a comma-joined list arrives as a
-    # single token. So accept the repo's list convention (comma-separated) and split here;
-    # a native array call keeps working. A value containing a comma is not supported.
+
+
+
+
     $V8Extra = @($V8Extra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     $IbcmdExtra = @($IbcmdExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
     if ($Engine -eq 'ibcmd' -and $V8Extra.Count -gt 0) {
@@ -360,15 +297,15 @@ function Resolve-ExtraArgs {
         $extra = @(Get-ProjectExtraArgs 'v8args') + @($V8Extra)
     }
     if ($extra.Count -gt 0) { Assert-ExtraArgs $extra $Engine $Hints }
-    # Plain return, no comma trick: the caller re-collects with @(...), and ,@() there
-    # would nest the array — the tokens would then be glued into one argument.
+
+
     return $extra
 }
 
 function Format-ArgsForDisplay {
-    # Redact values of secret-prone keys in glued, =-joined and separate forms.
-    # Matching here is a plain prefix (no letter rule): over-masking costs nothing,
-    # a leaked password does.
+
+
+
     param([string[]]$ArgList, [string]$Engine)
     $keys = if ($Engine -eq 'ibcmd') { $script:IbcmdSecretKeys } else { $script:V8SecretKeys }
     $res = @()
@@ -388,10 +325,10 @@ function Format-ArgsForDisplay {
 }
 
 function ConvertTo-CleanPath {
-    # Forgive what is unambiguous in a path the caller passed: surrounding whitespace,
-    # surrounding quotes that survived shell parsing, a trailing separator. A quote left
-    # inside afterwards cannot be part of a real path — reject it by name instead of letting
-    # 1C answer with its opaque "Неверные или отсутствующие параметры соединения".
+
+
+
+
     param([string]$Value, [string]$ParamName)
     if (-not $Value) { return $Value }
     $v = $Value.Trim()
@@ -411,8 +348,8 @@ $InfoBasePath = ConvertTo-CleanPath $InfoBasePath '-InfoBasePath'
 $ConfigDir = ConvertTo-CleanPath $ConfigDir '-ConfigDir'
 
 function Assert-InfoBaseExists {
-    # These skills work on a ready infobase. Saying so up front beats the platform's
-    # "Неверные или отсутствующие параметры соединения" after a launch.
+
+
     param([string]$Path)
     if (-not $Path) { return }
     if (-not (Test-Path (Join-Path $Path "1Cv8.1CD"))) {
@@ -423,10 +360,10 @@ function Assert-InfoBaseExists {
 
 Assert-InfoBaseExists $InfoBasePath
 
-# --- Resolve V8Path ---
+
 function Find-ProjectV8Path {
-    # v8path записи базы сильнее корневого: в одном проекте базы живут на разных версиях
-    # платформы, а версию формата выгрузки задаёт та платформа, которая выгружает.
+
+
     $dbRec = Find-ProjectDatabase
     if ($dbRec -and $dbRec.v8path) { return [string]$dbRec.v8path }
     $dir = (Get-Location).Path
@@ -470,11 +407,11 @@ if (-not (Test-Path $V8Path)) {
     exit 1
 }
 
-# --- Detect engine (ibcmd vs 1cv8) by exe name ---
+
 function ConvertFrom-PlatformBytes {
-    # ibcmd writes UTF-8 (checked on 8.3.24, 8.3.27, 8.5), a crashing 1cv8 may still emit
-    # OEM text. Decode strictly as UTF-8 and fall back to cp866 on invalid bytes — guessing
-    # one of them outright mangles Cyrillic.
+
+
+
     param([byte[]]$Bytes)
     if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
     try {
@@ -486,15 +423,15 @@ function ConvertFrom-PlatformBytes {
 }
 
 function Invoke-PlatformProcess {
-    # Run the platform non-interactively and capture its console output. A closed stdin pipe
-    # (EOF) makes an auth prompt fast-fail instead of hanging; capturing keeps the child's
-    # text out of our stream until we print it labelled (and out of the wrong encoding).
-    # Returns @{ Output; ExitCode }.
-    #
-    # Quoting differs by engine, so the caller says which it built:
-    #   ibcmd    — tokens are bare (--db-path=C:\a b), the whole token gets quoted here;
-    #   1cv8     — -PreQuoted: the caller already put quotes inside the token (File="C:\a b"),
-    #              which is where 1C's own parser expects them; quoting again breaks the value.
+
+
+
+
+
+
+
+
+
     param([string]$Exe, [string[]]$ProcArgs, [switch]$PreQuoted)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -510,8 +447,8 @@ function Invoke-PlatformProcess {
     $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
-    # stderr is drained in parallel: reading the streams one after another deadlocks
-    # as soon as the other one fills its pipe buffer.
+
+
     $errMs = New-Object System.IO.MemoryStream
     $errTask = $p.StandardError.BaseStream.CopyToAsync($errMs)
     $outMs = New-Object System.IO.MemoryStream
@@ -525,8 +462,8 @@ function Invoke-PlatformProcess {
 }
 
 function Write-PlatformOutput {
-    # Print what the platform wrote to the console as its own labelled block. Silence stays
-    # silent: in batch mode 1cv8 reports through /Out and prints nothing here.
+
+
     param([string]$Text)
     if (-not $Text) { return }
     $t = $Text.TrimEnd()
@@ -542,17 +479,17 @@ function Write-PlatformOutput {
 
 
 function Test-DirNonEmpty {
-    # Postcondition: the platform must have written files into the output directory.
-    # Exit code 0 with an empty dir (broken/headless env) is a false success — reject it.
+
+
     param([string]$Path)
     return (Test-Path $Path -PathType Container) -and ([bool](Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue | Select-Object -First 1))
 }
 
 function Copy-TreeOver {
-    # Скопировать дерево поверх каталога: файлы заменяются, лишнее в приёмнике остаётся —
-    # так пишет полную выгрузку конфигуратор (устаревшие объекты, .git и прочее не трогает).
-    # Через .NET: исключение на первой же ошибке (а не пропуск файла с продолжением), и без
-    # накладных расходов командлетов на десятках тысяч файлов. Пустые каталоги не переносятся.
+
+
+
+
     param([string]$From, [string]$To)
     $root = [System.IO.Path]::GetFullPath($From).TrimEnd('\')
     $dest = (Resolve-Path -LiteralPath $To).ProviderPath
@@ -564,9 +501,9 @@ function Copy-TreeOver {
 }
 
 function Write-FormatMismatchHint {
-    # Отказ инкрементальной выгрузки из-за версии формата: каталог выгружен другой платформой.
-    # Тексты: 1cv8 — «версия формата платформы отличается от версии формата выгрузки»,
-    # ibcmd — «Версия формат выгрузки и платформы не совпадают».
+
+
+
     param([string]$Text)
     if ($Text -match 'верси\S* формат\S* .{0,40}(отличается|не совпадают)') {
         Write-Host "[подсказка] Каталог выгружен в другой версии формата. -Mode Full перевыгрузит конфигурацию" -ForegroundColor Yellow
@@ -576,11 +513,11 @@ function Write-FormatMismatchHint {
 
 $engine = if ((Split-Path $V8Path -Leaf) -match '^ibcmd') { "ibcmd" } else { "1cv8" }
 
-# --- Resolve additional arguments for the selected engine ---
+
 $argHints = @{ '/F' = '-InfoBasePath'; '/S' = '-InfoBaseServer + -InfoBaseRef'; '/N' = '-UserName'; '/P' = '-Password'; '--db-path' = '-InfoBasePath'; '--user' = '-UserName'; '--password' = '-Password' }
 $extraArgs = @(Resolve-ExtraArgs $engine $AdditionalV8Arguments $AdditionalIbcmdArguments $argHints)
 
-# --- Validate connection ---
+
 if ($engine -eq "ibcmd") {
     if (-not $InfoBasePath) {
         Write-Host "Error: ibcmd supports file infobases only (use -InfoBasePath)" -ForegroundColor Red
@@ -591,9 +528,9 @@ if ($engine -eq "ibcmd") {
     exit 1
 }
 
-# --- Validate Partial mode ---
-# Список объектов приходит либо строкой, либо файлом: файл нужен, чтобы не перепечатывать
-# то, что уже напечатал другой навык (например /db-repo update со списком полученных объектов).
+
+
+
 if ($ObjectsFile) {
     if (-not (Test-Path $ObjectsFile)) {
         Write-Host "Error: -ObjectsFile not found: $ObjectsFile" -ForegroundColor Red
@@ -603,11 +540,11 @@ if ($ObjectsFile) {
         ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
     $Objects = (@(@($Objects -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) + $fromFile) -join ',')
 }
-# Перечислены объекты — операция частичная. Иначе список молча игнорировался бы: умолчание
-# Changes выгружает «изменённое с прошлой выгрузки», а не то, что просили.
+
+
 if ($Objects) {
     if ($Mode -eq "UpdateInfo") {
-        # Не «шире/уже», а другая операция: обновление ConfigDumpInfo без выгрузки файлов.
+
         Write-Host "Error: -Mode UpdateInfo does not take an object list — it only refreshes ConfigDumpInfo.xml" -ForegroundColor Red
         exit 1
     }
@@ -622,11 +559,11 @@ if ($Mode -eq "Partial" -and -not $Objects) {
     exit 1
 }
 
-# --- Changes: инкремент ведётся от файла версий прошлой выгрузки ---
-# Без ConfigDumpInfo.xml платформа инкремент отвергает. Выгрузки в каталоге ещё нет (пусто или
-# только .git, README и т.п.) — первая выгрузка, она полная. Выгрузка есть, а файла версий нет —
-# не трогаем: полная выгрузка перепишет её целиком, и это решение пользователя. У -AllExtensions
-# файлы версий лежат в подкаталогах расширений — их проверяет платформа.
+
+
+
+
+
 if ($Mode -eq "Changes") {
     $firstDump = if ($AllExtensions) { -not (Test-DirNonEmpty $ConfigDir) } else {
         -not (Test-Path -LiteralPath (Join-Path $ConfigDir "ConfigDumpInfo.xml")) -and
@@ -642,26 +579,26 @@ if ($Mode -eq "Changes") {
     }
 }
 
-# --- Create output dir if needed ---
+
 if (-not (Test-Path $ConfigDir)) {
     New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
     Write-Host "Created output directory: $ConfigDir"
 }
 
-# --- Temp dir ---
+
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) "db_dump_xml_$(Get-Random)"
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 try {
     if ($engine -eq "ibcmd") {
-        # --- ibcmd branch (file infobase only; hierarchical Full/Changes) ---
+
         if ($Format -eq "Plain") {
             Write-Host "Error: ibcmd config export supports hierarchical format only (use -Format Hierarchical or 1cv8)" -ForegroundColor Red
             exit 1
         }
-        # Полный экспорт ibcmd в непустой каталог отказывает («Каталог не пуст»), а конфигуратор
-        # пишет поверх. Чтобы движки вели себя одинаково, такой экспорт идёт во временный каталог
-        # и копируется поверх ConfigDir.
+
+
+
         if ($AllExtensions -and $Mode -eq "Changes") {
             Write-Host "[note] ibcmd выгружает все расширения только полностью" -ForegroundColor Yellow
         }
@@ -670,8 +607,8 @@ try {
         $dataDir = Join-Path $tempDir "data"
         New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
         if ($Mode -eq "UpdateInfo") {
-            # Раньше развилки по -AllExtensions: иначе вместо обновления файла версий ушла бы
-            # полная выгрузка всех расширений.
+
+
             Write-Host "Error: ibcmd config export does not support Mode UpdateInfo; use 1cv8" -ForegroundColor Red
             exit 1
         } elseif ($AllExtensions) {
@@ -684,7 +621,7 @@ try {
         } else {
             $arguments = @("infobase", "config", "export", "--db-path=$InfoBasePath")
             if ($Extension) { $arguments += "--extension=$Extension" }
-            # Инкремент — --sync; без --force: при другой версии формата ibcmd честно отказывает.
+
             if ($Mode -eq "Changes") { $arguments += "--sync" }
             $arguments += "$outDir"
         }
@@ -717,8 +654,8 @@ try {
         exit $exitCode
     }
 
-    # --- 1cv8 branch ---
-    # --- Build arguments ---
+
+
     $arguments = @("DESIGNER")
 
     if ($InfoBaseServer -and $InfoBaseRef) {
@@ -730,8 +667,8 @@ try {
     if ($UserName) { $arguments += "/N`"$UserName`"" }
     if ($Password) { $arguments += "/P`"$Password`"" }
 
-    # База под хранилищем не примет НИ ОДНОЙ операции конфигуратора без этих реквизитов, а для
-    # базы вне хранилища они безвредны — поэтому подставляем всегда, когда они известны.
+
+
     $__repo = Resolve-RepositorySettings
     $arguments += Get-RepositoryArgs $__repo
 
@@ -744,7 +681,7 @@ try {
         }
         "Changes" {
             Write-Host "Executing incremental configuration dump..."
-            # Без -force: с ним при другой версии формата платформа молча выгружает всё заново.
+
             $arguments += "-update"
         }
         "Partial" {
@@ -765,26 +702,26 @@ try {
         }
     }
 
-    # --- Extensions ---
+
     if ($Extension) {
         $arguments += "-Extension", "`"$Extension`""
     } elseif ($AllExtensions) {
         $arguments += "-AllExtensions"
     }
 
-    # --- Output ---
+
     $outFile = Join-Path $tempDir "dump_log.txt"
     $arguments += "/Out", "`"$outFile`""
     $arguments += "/DisableStartupDialogs"
     $arguments += $extraArgs
 
-    # --- Execute ---
+
     Write-Host "Running: 1cv8.exe $(Protect-Secrets ((Format-ArgsForDisplay $arguments $engine) -join ' ') @($Password, $UserName, $__repo.Password))"
     $__v8 = Invoke-PlatformProcess $V8Path $arguments -PreQuoted
     $exitCode = $__v8.ExitCode
 
-    # --- Result ---
-    # Postcondition: exit 0 with an empty output directory is a false success.
+
+
     $outMissing = ($exitCode -eq 0) -and -not (Test-DirNonEmpty $ConfigDir)
     if ($outMissing) { $exitCode = 1 }
     if ($exitCode -eq 0) {

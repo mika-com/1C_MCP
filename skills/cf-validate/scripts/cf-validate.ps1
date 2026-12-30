@@ -1,6 +1,4 @@
-﻿# cf-validate v1.12 — Validate 1C configuration root structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -12,7 +10,7 @@ param(
 
 	[string]$OutFile
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -23,7 +21,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($ConfigPath)) {
 	$ConfigPath = Join-Path (Get-Location).Path $ConfigPath
 }
@@ -46,7 +44,7 @@ if (-not (Test-Path $ConfigPath)) {
 $resolvedPath = (Resolve-Path $ConfigPath).Path
 $configDir = Split-Path $resolvedPath -Parent
 
-# --- Output infrastructure ---
+
 $script:errors = 0
 $script:warnings = 0
 $script:okCount = 0
@@ -97,21 +95,21 @@ $finalize = {
 	}
 }
 
-# --- Format version ---
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 $formatVerifiedMin = "2.17"
 $formatVerifiedMax = "2.21"
-# Версия формата как число: "2.20" → 220. Строковое сравнение неверно ("2.9" > "2.17").
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -125,22 +123,22 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# --- Reference tables ---
+
 $guidPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 $identPattern = '^[A-Za-z\u0410-\u042F\u0401\u0430-\u044F\u0451_][A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
 
-# 7 fixed ClassIds for Configuration
+
 $validClassIds = @(
-	"9cd510cd-abfc-11d4-9434-004095e12fc7",  # managed application module
-	"9fcd25a0-4822-11d4-9414-008048da11f9",  # ordinary application module
-	"e3687481-0a87-462c-a166-9f34594f9bba",  # session module
-	"9de14907-ec23-4a07-96f0-85521cb6b53b",  # external connection module
-	"51f2d5d8-ea4d-4064-8892-82951750031e",  # command interface
-	"e68182ea-4237-4383-967f-90c1e3370bc7",  # main section command interface
-	"fb282519-d103-4dd3-bc12-cb271d631dfc"   # home page / client app interface
+	"9cd510cd-abfc-11d4-9434-004095e12fc7",
+	"9fcd25a0-4822-11d4-9414-008048da11f9",
+	"e3687481-0a87-462c-a166-9f34594f9bba",
+	"9de14907-ec23-4a07-96f0-85521cb6b53b",
+	"51f2d5d8-ea4d-4064-8892-82951750031e",
+	"e68182ea-4237-4383-967f-90c1e3370bc7",
+	"fb282519-d103-4dd3-bc12-cb271d631dfc"
 )
 
-# 45 types in canonical order
+
 $childObjectTypes = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -156,7 +154,7 @@ $childObjectTypes = @(
 	"BusinessProcess","Task","ExternalDataSource","IntegrationService"
 )
 
-# Type -> directory mapping
+
 $childTypeDirMap = @{
 	"Language"="Languages"; "Subsystem"="Subsystems"; "StyleItem"="StyleItems"; "Style"="Styles"
 	"CommonPicture"="CommonPictures"; "SessionParameter"="SessionParameters"; "Role"="Roles"
@@ -182,7 +180,7 @@ $childTypeDirMap = @{
 	"ExternalDataSource"="ExternalDataSources"; "IntegrationService"="IntegrationServices"
 }
 
-# Valid enum values for Configuration properties
+
 $validEnumValues = @{
 	"ConfigurationExtensionCompatibilityMode" = @("DontUse","Version8_1","Version8_2_13","Version8_2_16","Version8_3_1","Version8_3_2","Version8_3_3","Version8_3_4","Version8_3_5","Version8_3_6","Version8_3_7","Version8_3_8","Version8_3_9","Version8_3_10","Version8_3_11","Version8_3_12","Version8_3_13","Version8_3_14","Version8_3_15","Version8_3_16","Version8_3_17","Version8_3_18","Version8_3_19","Version8_3_20","Version8_3_21","Version8_3_22","Version8_3_23","Version8_3_24","Version8_3_25","Version8_3_26","Version8_3_27","Version8_3_28","Version8_5_1")
 	"DefaultRunMode" = @("ManagedApplication","OrdinaryApplication","Auto")
@@ -193,12 +191,12 @@ $validEnumValues = @{
 	"SynchronousPlatformExtensionAndAddInCallUseMode" = @("DontUse","Use","UseWithWarnings")
 	"InterfaceCompatibilityMode" = @("Version8_2","Version8_2EnableTaxi","Taxi","TaxiEnableVersion8_2","TaxiEnableVersion8_5","Version8_5EnableTaxi","Version8_5")
 	"DatabaseTablespacesUseMode" = @("DontUse","Use")
-	# Проверено платформой 8.3.24 и 8.5.1: Fullscreen нет (ошибка XDTO), есть …Workplace и Kiosk
+
 	"MainClientApplicationWindowMode" = @("Normal","Workplace","FullscreenWorkplace","Kiosk","EmbeddedWorkplace")
 	"CompatibilityMode" = @("DontUse","Version8_1","Version8_2_13","Version8_2_16","Version8_3_1","Version8_3_2","Version8_3_3","Version8_3_4","Version8_3_5","Version8_3_6","Version8_3_7","Version8_3_8","Version8_3_9","Version8_3_10","Version8_3_11","Version8_3_12","Version8_3_13","Version8_3_14","Version8_3_15","Version8_3_16","Version8_3_17","Version8_3_18","Version8_3_19","Version8_3_20","Version8_3_21","Version8_3_22","Version8_3_23","Version8_3_24","Version8_3_25","Version8_3_26","Version8_3_27","Version8_3_28","Version8_5_1")
 }
 
-# --- 1. Parse XML ---
+
 Out-Line ""
 
 $xmlDoc = $null
@@ -214,7 +212,7 @@ try {
 	exit 1
 }
 
-# --- Register namespaces ---
+
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
 $ns.AddNamespace("v8", "http://v8.1c.ru/8.1/data/core")
@@ -225,7 +223,7 @@ $ns.AddNamespace("app", "http://v8.1c.ru/8.2/managed-application/core")
 
 $root = $xmlDoc.DocumentElement
 
-# --- Check 1: Root structure ---
+
 $check1Ok = $true
 $expectedNs = "http://v8.1c.ru/8.3/MDClasses"
 
@@ -252,7 +250,7 @@ if (-not $version) {
 	Report-Warn "1. Format version '$version' is above the tested range $formatVerifiedMin-$formatVerifiedMax — skills were not verified on it"
 }
 
-# Must have Configuration child
+
 $cfgNode = $null
 foreach ($child in $root.ChildNodes) {
 	if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "Configuration" -and $child.NamespaceURI -eq $expectedNs) {
@@ -266,7 +264,7 @@ if (-not $cfgNode) {
 	exit 1
 }
 
-# UUID
+
 $cfgUuid = $cfgNode.GetAttribute("uuid")
 if (-not $cfgUuid) {
 	Report-Error "1. Missing uuid on <Configuration>"
@@ -276,7 +274,7 @@ if (-not $cfgUuid) {
 	$check1Ok = $false
 }
 
-# Get name early for header
+
 $propsNode = $cfgNode.SelectSingleNode("md:Properties", $ns)
 $nameNode = if ($propsNode) { $propsNode.SelectSingleNode("md:Name", $ns) } else { $null }
 $objName = if ($nameNode -and $nameNode.InnerText) { $nameNode.InnerText } else { "(unknown)" }
@@ -289,7 +287,7 @@ if ($check1Ok) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 2: InternalInfo ---
+
 $internalInfo = $cfgNode.SelectSingleNode("md:InternalInfo", $ns)
 $check2Ok = $true
 
@@ -333,7 +331,7 @@ if (-not $internalInfo) {
 		}
 	}
 
-	# Check missing ClassIds
+
 	$missingIds = @($validClassIds | Where-Object { -not $foundClassIds.ContainsKey($_) })
 	if ($missingIds.Count -gt 0) {
 		Report-Warn "2. Missing ClassIds: $($missingIds.Count) of 7"
@@ -346,13 +344,13 @@ if (-not $internalInfo) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 3: Properties — Name, Synonym, DefaultLanguage, DefaultRunMode ---
+
 if (-not $propsNode) {
 	Report-Error "3. Properties block missing"
 } else {
 	$check3Ok = $true
 
-	# Name
+
 	if (-not $nameNode -or -not $nameNode.InnerText) {
 		Report-Error "3. Properties: Name is missing or empty"
 		$check3Ok = $false
@@ -364,7 +362,7 @@ if (-not $propsNode) {
 		}
 	}
 
-	# Synonym
+
 	$synNode = $propsNode.SelectSingleNode("md:Synonym", $ns)
 	$synPresent = $false
 	if ($synNode) {
@@ -375,7 +373,7 @@ if (-not $propsNode) {
 		}
 	}
 
-	# DefaultLanguage
+
 	$defLangNode = $propsNode.SelectSingleNode("md:DefaultLanguage", $ns)
 	$defLang = if ($defLangNode -and $defLangNode.InnerText) { $defLangNode.InnerText } else { "" }
 	if (-not $defLang) {
@@ -383,7 +381,7 @@ if (-not $propsNode) {
 		$check3Ok = $false
 	}
 
-	# DefaultRunMode
+
 	$defRunNode = $propsNode.SelectSingleNode("md:DefaultRunMode", $ns)
 	if (-not $defRunNode -or -not $defRunNode.InnerText) {
 		Report-Warn "3. Properties: DefaultRunMode is missing or empty"
@@ -397,7 +395,7 @@ if (-not $propsNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 4: Property values — enum properties ---
+
 if ($propsNode) {
 	$enumChecked = 0
 	$check4Ok = $true
@@ -424,7 +422,7 @@ if ($propsNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 5: ChildObjects — valid types, no duplicates, order ---
+
 $childObjNode = $cfgNode.SelectSingleNode("md:ChildObjects", $ns)
 
 if (-not $childObjNode) {
@@ -434,7 +432,7 @@ if (-not $childObjNode) {
 	$totalCount = 0
 	$typeCounts = @{}
 	$duplicates = @{}
-	$typeFirstIndex = @{}    # type -> first position index
+	$typeFirstIndex = @{}
 	$lastTypeOrder = -1
 	$orderOk = $true
 	$idx = 0
@@ -444,13 +442,13 @@ if (-not $childObjNode) {
 		$typeName = $child.LocalName
 		$objNameVal = $child.InnerText
 
-		# Valid type?
+
 		$typeIdx = $childObjectTypes.IndexOf($typeName)
 		if ($typeIdx -lt 0) {
 			Report-Error "5. Unknown type '$typeName' in ChildObjects"
 			$check5Ok = $false
 		} else {
-			# Check order
+
 			if (-not $typeFirstIndex.ContainsKey($typeName)) {
 				$typeFirstIndex[$typeName] = $typeIdx
 				if ($typeIdx -lt $lastTypeOrder) {
@@ -461,7 +459,7 @@ if (-not $childObjNode) {
 			}
 		}
 
-		# Count and dedup
+
 		if (-not $typeCounts.ContainsKey($typeName)) { $typeCounts[$typeName] = @{} }
 		if ($typeCounts[$typeName].ContainsKey($objNameVal)) {
 			if (-not $duplicates.ContainsKey("$typeName.$objNameVal")) {
@@ -486,9 +484,9 @@ if (-not $childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 6: DefaultLanguage references existing Language in ChildObjects ---
+
 if ($defLang -and $childObjNode) {
-	# DefaultLanguage is like "Language.Русский"
+
 	$langName = $defLang
 	if ($langName.StartsWith("Language.")) {
 		$langName = $langName.Substring(9)
@@ -516,7 +514,7 @@ if ($defLang -and $childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 7: Language files exist ---
+
 if ($childObjNode) {
 	$langNames = @()
 	foreach ($child in $childObjNode.ChildNodes) {
@@ -547,13 +545,13 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 8: Object directories exist (spot-check) ---
+
 if ($childObjNode) {
 	$dirsToCheck = @{}
 	foreach ($child in $childObjNode.ChildNodes) {
 		if ($child.NodeType -ne 'Element') { continue }
 		$typeName = $child.LocalName
-		if ($typeName -eq "Language") { continue }  # Already checked
+		if ($typeName -eq "Language") { continue }
 		if ($childTypeDirMap.ContainsKey($typeName)) {
 			$dirName = $childTypeDirMap[$typeName]
 			if (-not $dirsToCheck.ContainsKey($dirName)) {
@@ -580,10 +578,10 @@ if ($childObjNode) {
 	}
 }
 
-# --- Check 9: Form references (HomePageWorkArea + Properties) ---
+
 function Test-FormRef([string]$ref) {
 	if (-not $ref) { return $true }
-	# UUID — cannot verify without scanning all forms; skip
+
 	if ($ref -match $guidPattern) { return $true }
 	$parts = $ref.Split(".")
 	if ($parts.Count -eq 2 -and $parts[0] -eq "CommonForm") {
@@ -603,7 +601,7 @@ function Test-FormRef([string]$ref) {
 $formRefsChecked = 0
 $formRefErrors = @()
 
-# HomePageWorkArea
+
 $hpPath = Join-Path (Join-Path $configDir "Ext") "HomePageWorkArea.xml"
 if (Test-Path $hpPath) {
 	try {
@@ -623,7 +621,7 @@ if (Test-Path $hpPath) {
 	}
 }
 
-# Properties: DefaultXxxForm refs
+
 if ($propsNode) {
 	$formProps = @("DefaultReportForm","DefaultReportVariantForm","DefaultReportSettingsForm","DefaultDynamicListSettingsForm","DefaultSearchForm","DefaultDataHistoryChangeHistoryForm","DefaultDataHistoryVersionDataForm","DefaultDataHistoryVersionDifferencesForm","DefaultCollaborationSystemUsersChoiceForm","DefaultConstantsForm")
 	foreach ($pn in $formProps) {
@@ -646,10 +644,10 @@ if ($formRefsChecked -eq 0) {
 	foreach ($err in $formRefErrors) { Report-Error "9. $err" }
 }
 
-# --- Check 10: тела конфигурации Ext/*.xml в версии Configuration.xml ---
-# Конфигурация для платформы — такой же объект, как остальные: Configuration.xml и штампованные тела
-# Ext/*.xml (CommandInterface, HomePageWorkArea, Splash, …) загружаются только в одной версии формата
-# («Версия формата загружаемого файла … отличается от версии формата ранее загруженных файлов»).
+
+
+
+
 $cfgExtDir = Join-Path $configDir "Ext"
 $cfgBodiesOk = 0
 $cfgBodyErrors = 0
@@ -668,7 +666,7 @@ if ($cfgBodyErrors -eq 0 -and $cfgBodiesOk -gt 0) {
 	Report-OK "10. Format version: $cfgBodiesOk stamped Ext part(s) agree with Configuration.xml"
 }
 
-# --- Final output ---
+
 & $finalize
 
 if ($script:errors -gt 0) {

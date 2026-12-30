@@ -1,10 +1,3 @@
-// web-test dom/errors-stack v1.0 — DOM scripts for fetching error stack via OpenReport link.
-// Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-//
-// Path-1 flow for platform exceptions: click "Сформировать отчет об ошибке" link,
-// open detailed error dialog, read textarea, close cleanup dialogs.
-
-/** Find OpenReport link coordinates on the error modal for given formNum. */
 export function getOpenReportCoordsScript(formNum) {
   return `(() => {
     const el = document.getElementById('form${formNum}_OpenReport#text');
@@ -14,7 +7,7 @@ export function getOpenReportCoordsScript(formNum) {
   })()`;
 }
 
-/** Check whether the "подробный текст ошибки" link is visible (signals report dialog ready). */
+
 export function isErrorDetailLinkVisibleScript() {
   return `(() => {
     const links = document.querySelectorAll('a, [class*="hyper"], span');
@@ -25,7 +18,7 @@ export function isErrorDetailLinkVisibleScript() {
   })()`;
 }
 
-/** Read the largest visible non-empty textarea — contains the detailed error stack. */
+
 export function readLargestVisibleTextareaScript() {
   return `(() => {
     let best = null;
@@ -38,7 +31,7 @@ export function readLargestVisibleTextareaScript() {
   })()`;
 }
 
-/** Click the OK button in the topmost cloud window (closes "Подробный текст ошибки"). */
+
 export function clickTopCloudOkButtonScript() {
   return `(() => {
     const psWins = [...document.querySelectorAll('[id^="ps"][id$="win"]')]
@@ -52,7 +45,7 @@ export function clickTopCloudOkButtonScript() {
   })()`;
 }
 
-/** Click the × CloseButton in the topmost visible cloud window (closes "Отчет об ошибке"). */
+
 export function clickReportCloseButtonScript() {
   return `(() => {
     const psWins = [...document.querySelectorAll('[id^="ps"][id$="win"]')]

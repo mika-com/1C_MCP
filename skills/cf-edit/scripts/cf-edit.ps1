@@ -1,6 +1,4 @@
-﻿# cf-edit v1.29 — Edit 1C configuration root (Configuration.xml)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)][Alias('Path')][string]$ConfigPath,
 	[string]$DefinitionFile,
@@ -9,7 +7,7 @@ param(
 	[string]$Value,
 	[switch]$NoValidate
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -19,17 +17,17 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -47,15 +45,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -84,11 +82,11 @@ function Read-JsonInputFile([string]$path) {
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Mode validation ---
+
 if ($DefinitionFile -and $Operation) { Write-Error "Cannot use both -DefinitionFile and -Operation"; exit 1 }
 if (-not $DefinitionFile -and -not $Operation) { Write-Error "Either -DefinitionFile or -Operation is required"; exit 1 }
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($ConfigPath)) {
 	$ConfigPath = Join-Path (Get-Location).Path $ConfigPath
 }
@@ -101,11 +99,11 @@ if (-not (Test-Path $ConfigPath)) { Write-Error "File not found: $ConfigPath"; e
 $resolvedPath = (Resolve-Path $ConfigPath).Path
 $script:configDir = [System.IO.Path]::GetDirectoryName($resolvedPath)
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -162,7 +160,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -179,7 +177,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -211,8 +209,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -234,15 +232,15 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 
 Assert-EditAllowed $resolvedPath 'editable'
 
-# --- Load XML with PreserveWhitespace ---
-# NB: парсер XML по спецификации схлопывает CRLF в LF, а вставки ниже собираются с
-# явным CRLF — поэтому EOL приводится к целевому в точке записи (см. финализацию).
+
+
+
 $script:xmlDoc = New-Object System.Xml.XmlDocument
 $script:xmlDoc.PreserveWhitespace = $true
 $script:xmlDoc.Load($resolvedPath)
 
-# Версия формата редактируемой конфигурации — создаваемые рядом файлы (Ext/HomePageWorkArea.xml)
-# должны нести ту же версию, иначе в проекте окажутся файлы разных версий формата.
+
+
 $script:formatVersion = $script:xmlDoc.DocumentElement.GetAttribute("version")
 if (-not $script:formatVersion) { $script:formatVersion = "2.17" }
 
@@ -253,7 +251,7 @@ $script:modifyCount = 0
 function Info([string]$msg) { Write-Host "[INFO] $msg" }
 function Warn([string]$msg) { Write-Host "[WARN] $msg" }
 
-# --- Detect structure ---
+
 $root = $script:xmlDoc.DocumentElement
 $script:mdNs = "http://v8.1c.ru/8.3/MDClasses"
 $script:xrNs = "http://v8.1c.ru/8.3/xcf/readable"
@@ -284,7 +282,7 @@ foreach ($child in $script:propsEl.ChildNodes) {
 }
 Info "Configuration: $($script:objName)"
 
-# --- Canonical type order for ChildObjects (46 types) ---
+
 $script:typeOrder = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -300,7 +298,7 @@ $script:typeOrder = @(
 	"BusinessProcess","Task","ExternalDataSource","IntegrationService"
 )
 
-# --- Type → on-disk directory name (plural) ---
+
 $script:typeToDir = @{
 	"Language"="Languages"; "Subsystem"="Subsystems"; "StyleItem"="StyleItems"; "Style"="Styles"
 	"CommonPicture"="CommonPictures"; "SessionParameter"="SessionParameters"; "Role"="Roles"; "CommonTemplate"="CommonTemplates"
@@ -316,7 +314,7 @@ $script:typeToDir = @{
 	"BusinessProcess"="BusinessProcesses"; "Task"="Tasks"; "ExternalDataSource"="ExternalDataSources"; "IntegrationService"="IntegrationServices"
 }
 
-# --- XML manipulation helpers (from subsystem-edit pattern) ---
+
 function Get-ChildIndent($container) {
 	foreach ($child in $container.ChildNodes) {
 		if ($child.NodeType -eq 'Whitespace' -or $child.NodeType -eq 'SignificantWhitespace') {
@@ -382,11 +380,11 @@ function Import-Fragment([string]$xmlString) {
 	return ,$nodes
 }
 
-# --- Parse batch value (split by ;;) ---
 
-# Имя вида из пользовательского ввода → каноническое имя или $null.
-# Ввод прощающий: регистр не важен, принимается имя каталога выгрузки (Catalogs → Catalog)
-# и русское имя вида в единственном и множественном числе.
+
+
+
+
 function Resolve-TypeName([string]$token) {
 	$key = "$token".Trim()
 	if (-not $key) { return $null }
@@ -407,14 +405,14 @@ function Parse-BatchValue([string]$val) {
 	return ,$items
 }
 
-# --- LocalString properties ---
+
 $mlProps = @("Synonym","BriefInformation","DetailedInformation","Copyright","VendorInformationAddress","ConfigurationInformationAddress")
-# Scalar properties
+
 $scalarProps = @("Name","Version","Vendor","Comment","NamePrefix","UpdateCatalogAddress")
-# Ref properties
+
 $refProps = @("DefaultLanguage")
 
-# --- Operation: modify-property ---
+
 function Do-ModifyProperty([string]$batchVal) {
 	$items = Parse-BatchValue $batchVal
 	foreach ($item in $items) {
@@ -426,7 +424,7 @@ function Do-ModifyProperty([string]$batchVal) {
 		$propName = $item.Substring(0, $eqIdx).Trim()
 		$propValue = $item.Substring($eqIdx + 1).Trim()
 
-		# Find property element
+
 		$propEl = $null
 		foreach ($child in $script:propsEl.ChildNodes) {
 			if ($child.NodeType -eq 'Element' -and $child.LocalName -eq $propName) {
@@ -439,7 +437,7 @@ function Do-ModifyProperty([string]$batchVal) {
 		}
 
 		if ($mlProps -contains $propName) {
-			# LocalString
+
 			if (-not $propValue) {
 				$propEl.InnerXml = ""
 			} else {
@@ -449,11 +447,11 @@ function Do-ModifyProperty([string]$batchVal) {
 				$propEl.InnerXml = $mlXml
 			}
 		} elseif ($scalarProps -contains $propName -or $refProps -contains $propName) {
-			# Simple text
+
 			if (-not $propValue) { $propEl.InnerXml = "" }
 			else { $propEl.InnerText = $propValue }
 		} else {
-			# Enum or other — just set text
+
 			$propEl.InnerText = $propValue
 		}
 
@@ -462,16 +460,16 @@ function Do-ModifyProperty([string]$batchVal) {
 	}
 }
 
-# --- Operation: add-childObject ---
-# Куда навык ставит новую запись в <ChildObjects> — настройка newObjectPosition.
-# databases[].newObjectPosition базы, чей configSrc охватывает каталог родительского XML,
-# иначе корневое поле, иначе end. Значения: end — после последнего объекта того же вида
-# (так дописывает Конфигуратор); byName — по имени среди объектов того же вида.
-# Файл ищем от рабочего каталога вверх, каталог конфигурации — запасной путь: так же
-# его ищут support-guard и группа db-*, а скрипт навыка зовут по абсолютному пути, и cwd
-# остаётся рабочим каталогом проекта.
-# configSrc считается от каталога .v8-project.json, как задокументировано в
-# docs/v8-project-guide.md. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
+
 function Get-NewObjectPosition([string]$cfgDir) {
 	try {
 		if (-not $cfgDir) { $cfgDir = "." }
@@ -497,25 +495,25 @@ function Get-NewObjectPosition([string]$cfgDir) {
 	} catch { return "end" }
 }
 
-# Виды, у которых порядок в дереве несёт смысл: автоматически их не упорядочиваем.
-# CommonAttribute — исключение самого стандарта (#std467): у общих реквизитов-разделителей
-# порядок в дереве задаёт порядок установки параметров сеанса. Subsystem и CommandGroup:
-# пока они не перечислены в <SubsystemsOrder> / <GroupsOrder> файла Ext/CommandInterface.xml,
-# порядок дерева задаёт порядок в интерфейсе, а платформа эти списки сама не заводит
-# (в выгрузке ACC вне GroupsOrder 15 живых групп из 39). Language исключён из осторожности,
-# без замера: языков обычно один-два, и в типовых их порядок не алфавитный.
-# Явно названный вид сортируется в любом случае.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
 function Test-OrderSensitiveType([string]$typeName) {
 	return @("CommonAttribute", "Subsystem", "CommandGroup", "Language") -ccontains $typeName
 }
 
-# Порядок имён объектов метаданных, как в дереве Конфигуратора.
-# Ключ — пары «ранг+символ»: регистр не учитывается, подчёркивание раньше цифр, цифры раньше
-# букв, буквы по кодам (латиница раньше кириллицы), ё на месте е. Культурные таблицы не
-# используются — они разные на разных ОС и в разных рантаймах, а так оба порта сравнивают
-# одинаково везде. Равные ключи разводит ordinal-сравнение исходных строк.
-# Возвращает -1 | 0 | 1. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
 function Compare-MetadataNames([string]$a, [string]$b) {
 	$keys = @("", "")
 	$names = @($a, $b)
@@ -537,12 +535,12 @@ function Compare-MetadataNames([string]$a, [string]$b) {
 	return 0
 }
 
-# Сортировка имён компаратором Compare-MetadataNames. В py-порту ту же роль играет
-# functools.cmp_to_key — штатный способ отсортировать компаратором; в PS 5.1 его нет,
-# поэтому слияние вручную. Порядок обоих портов задаёт один и тот же компаратор.
+
+
+
 function Sort-MetadataNames([string[]]$names) {
-	# Возврат без запятой-обёртки: приёмная сторона всегда пишет @(...), и одноэлементный
-	# результат остаётся массивом. С `return ,@(...)` @() собрал бы ОДИН объект-массив.
+
+
 	if ($names.Count -le 1) { return $names }
 	$mid = [int]($names.Count / 2)
 	$left = @(Sort-MetadataNames $names[0..($mid - 1)])
@@ -558,19 +556,19 @@ function Sort-MetadataNames([string[]]$names) {
 	return $out.ToArray()
 }
 
-# Упорядочить <ChildObjects>: имена внутри вида, а без аргумента — и группы видов.
-# Виды из Test-OrderSensitiveType по имени не сортируются, пока не названы явно.
-# Вызов без значения дополнительно ставит группы видов в канонический порядок: платформа
-# починила бы его только при загрузке-выгрузке, то есть неканоничный файл даёт диф на
-# ровном месте. Переставляем ЗНАЧЕНИЯ узлов, а не сами узлы — отступы и структура файла
-# остаются как были, в дифе только перестановка строк.
+
+
+
+
+
+
 function Do-SortChildObjects([string]$batchVal) {
 	if (-not $script:childObjsEl) { Write-Error "No <ChildObjects> element found"; exit 1 }
 
-	# Ввод прощающий: регистр не важен, принимается и имя каталога (Catalogs → Catalog) —
-	# в дереве выгрузки виды видны именно во множественном числе.
-	# Без @(...) на приёме: Parse-BatchValue возвращает ,$items — обёртка, которую @()
-	# собрал бы как ОДИН объект-массив, и вид не нашёлся бы в $script:typeOrder.
+
+
+
+
 	$tokens = @()
 	if ("$batchVal".Trim()) { $tokens = Parse-BatchValue $batchVal }
 	$requested = @()
@@ -605,11 +603,11 @@ function Do-SortChildObjects([string]$batchVal) {
 
 	if ($requested.Count -gt 0) { return }
 
-	# Без аргумента приводим в порядок и сами группы видов: собранная навыками конфигурация
-	# может держать их не в каноне, и первая же выгрузка платформы даст диф. Переставляем
-	# содержимое существующих узлов, а не узлы, поэтому отступы и структура файла не меняются —
-	# в дифе только перестановка строк. Имя тега у XmlElement неизменяемо, поэтому там, где вид
-	# меняется, узел заменяется через ReplaceChild: он сохраняет окружающие пробельные узлы.
+
+
+
+
+
 	$elems = @()
 	foreach ($child in $script:childObjsEl.ChildNodes) {
 		if ($child.NodeType -eq 'Element') { $elems += $child }
@@ -622,7 +620,7 @@ function Do-SortChildObjects([string]$batchVal) {
 		if ($r -lt 0) { $r = $script:typeOrder.Count }
 		$rank += $r
 	}
-	# Порядок стабильный: вторым ключом идёт исходная позиция
+
 	$order = @(0..($tags.Count - 1) | Sort-Object @{e={$rank[$_]}}, @{e={$_}})
 	$same = $true
 	for ($i = 0; $i -lt $order.Count; $i++) { if ($order[$i] -ne $i) { $same = $false; break } }
@@ -642,9 +640,9 @@ function Do-SortChildObjects([string]$batchVal) {
 	Info "Reordered type groups: $($elems.Count) entries"
 }
 
-# Стиль существующего файла для round-trip-сохранения: BOM / EOL / регистр encoding /
-# финальный перенос. $null → файл новый (сохранить текущее поведение).
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
 function Detect-XmlStyle([string]$path) {
 	if (-not (Test-Path -LiteralPath $path)) { return $null }
 	$raw = [System.IO.File]::ReadAllBytes($path)
@@ -660,16 +658,16 @@ function Detect-XmlStyle([string]$path) {
 	}
 }
 
-# Привести текст XmlWriter к стилю оригинала; для НОВОГО файла ($null) — к канону выгрузки
-# Конфигуратора: encoding="UTF-8", CRLF, без перевода строки в конце.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
 function Finalize-XmlText([string]$text, $style) {
 	if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
 	$encDecl = $(if ($style) { $style.enc } else { "UTF-8" })
 	$text = $text.Replace('encoding="utf-8"', 'encoding="' + $encDecl + '"')
-	# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-	# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-	# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 	$text = [regex]::Replace($text, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
 	$text = ($text -replace "`r`n", "`n").TrimEnd("`n")
 	if ($style -and $style.finalNl) { $text += "`n" }
@@ -683,7 +681,7 @@ function Do-AddChildObject([string]$batchVal) {
 	$items = Parse-BatchValue $batchVal
 	$cfgIndent = Get-ChildIndent $script:cfgEl
 
-	# Expand self-closing if needed
+
 	if (-not $script:childObjsEl.HasChildNodes -or $script:childObjsEl.IsEmpty) {
 		Expand-SelfClosingElement $script:childObjsEl $cfgIndent
 	}
@@ -700,19 +698,19 @@ function Do-AddChildObject([string]$batchVal) {
 		if ($canonType) { $typeName = $canonType }
 		$objNameVal = $item.Substring($dotIdx + 1)
 
-		# Check type is valid
+
 		$typeIdx = $script:typeOrder.IndexOf($typeName)
 		if ($typeIdx -lt 0) {
 			Write-Error "Unknown type '$typeName'"
 			exit 1
 		}
 
-		# Check that the referenced object actually exists on disk.
-		# cf-edit add-childObject is a low-level operation for rare scenarios
-		# (e.g. restoring a rolled-back Configuration.xml when object files are intact).
-		# For creating NEW objects, meta-compile/role-compile/subsystem-compile already
-		# auto-register in Configuration.xml — calling cf-edit add-childObject there is
-		# unnecessary and error-prone.
+
+
+
+
+
+
 		$typeDir = $script:typeToDir[$typeName]
 		$objFile = Join-Path (Join-Path $script:configDir $typeDir) "$objNameVal.xml"
 		if (-not (Test-Path $objFile)) {
@@ -730,7 +728,7 @@ To create a new $typeName, use $hintSkill (auto-registers in Configuration.xml):
 			exit 1
 		}
 
-		# Dedup check
+
 		$existing = $false
 		foreach ($child in $script:childObjsEl.ChildNodes) {
 			if ($child.NodeType -eq 'Element' -and $child.LocalName -eq $typeName -and $child.InnerText -eq $objNameVal) {
@@ -742,7 +740,7 @@ To create a new $typeName, use $hintSkill (auto-registers in Configuration.xml):
 			continue
 		}
 
-		# Место вставки. Вид — по $script:typeOrder; внутри вида — по newObjectPosition.
+
 		$byName = (-not (Test-OrderSensitiveType $typeName) -and (Get-NewObjectPosition $script:configDir) -eq "byName")
 		$insertBefore = $null
 		$lastSameType = $null
@@ -754,9 +752,9 @@ To create a new $typeName, use $hintSkill (auto-registers in Configuration.xml):
 			if ($childTypeIdx -lt 0) { continue }
 
 			if ($child.LocalName -eq $typeName) {
-				# Внутри вида — по newObjectPosition: end (по умолчанию) кладёт после последнего
-				# объекта того же вида, byName — по имени. Subsystem по имени не упорядочиваем
-				# никогда: порядок подсистем в дереве задаёт порядок разделов в панели.
+
+
+
 				$lastSameType = $child
 				if ($byName -and -not $insertBefore -and (Compare-MetadataNames $child.InnerText $objNameVal) -gt 0) {
 					$insertBefore = $child
@@ -767,10 +765,10 @@ To create a new $typeName, use $hintSkill (auto-registers in Configuration.xml):
 		}
 
 		if (-not $insertBefore) {
-			# Место не выбрано именем — ставим сразу за последним объектом того же вида,
-			# то есть перед его следующим соседом. Через $firstLaterType этого не сделать:
-			# если видов старше в файле нет, запись уехала бы в самый конец блока,
-			# за пределы своей группы.
+
+
+
+
 			if ($lastSameType) {
 				$next = $lastSameType.NextSibling
 				while ($next -and $next.NodeType -ne 'Element') { $next = $next.NextSibling }
@@ -780,14 +778,14 @@ To create a new $typeName, use $hintSkill (auto-registers in Configuration.xml):
 			}
 		}
 
-		# Create element
+
 		$newEl = $script:xmlDoc.CreateElement($typeName, $script:mdNs)
 		$newEl.InnerText = $objNameVal
 
 		if ($insertBefore) {
 			Insert-BeforeElement $script:childObjsEl $newEl $insertBefore $childIndent
 		} else {
-			# Append at end (or after last same/preceding type)
+
 			Insert-BeforeElement $script:childObjsEl $newEl $null $childIndent
 		}
 
@@ -796,7 +794,7 @@ To create a new $typeName, use $hintSkill (auto-registers in Configuration.xml):
 	}
 }
 
-# --- Operation: remove-childObject ---
+
 function Do-RemoveChildObject([string]$batchVal) {
 	if (-not $script:childObjsEl) { Write-Error "No <ChildObjects> element found"; exit 1 }
 
@@ -826,11 +824,11 @@ function Do-RemoveChildObject([string]$batchVal) {
 	}
 }
 
-# --- Operation: add-defaultRole ---
+
 function Do-AddDefaultRole([string]$batchVal) {
 	$items = Parse-BatchValue $batchVal
 
-	# Find DefaultRoles element
+
 	$rolesEl = $null
 	foreach ($child in $script:propsEl.ChildNodes) {
 		if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "DefaultRoles") {
@@ -849,7 +847,7 @@ function Do-AddDefaultRole([string]$batchVal) {
 		$roleName = $item
 		if (-not $roleName.StartsWith("Role.")) { $roleName = "Role.$roleName" }
 
-		# Dedup
+
 		$existing = $false
 		foreach ($child in $rolesEl.ChildNodes) {
 			if ($child.NodeType -eq 'Element' -and $child.InnerText.Trim() -eq $roleName) {
@@ -871,7 +869,7 @@ function Do-AddDefaultRole([string]$batchVal) {
 	}
 }
 
-# --- Operation: remove-defaultRole ---
+
 function Do-RemoveDefaultRole([string]$batchVal) {
 	$items = Parse-BatchValue $batchVal
 
@@ -901,8 +899,8 @@ function Do-RemoveDefaultRole([string]$batchVal) {
 	}
 }
 
-# --- Operation: set-panels ---
-# Canonical English aliases — preferred form, used in docs and error messages.
+
+
 $script:panelUuids = @{
 	"sections"  = "b553047f-c9aa-4157-978d-448ecad24248"
 	"open"      = "cbab57f2-a0f3-4f0a-89ea-4cb19570ab75"
@@ -910,8 +908,8 @@ $script:panelUuids = @{
 	"history"   = "c933ac92-92cd-459d-81cc-e0c8a83ced99"
 	"functions" = "b2735bd3-d822-4430-ba59-c9e869693b24"
 }
-# Russian synonyms — silently accepted (cf-info displays Russian names; users
-# may copy them straight into cf-edit value).
+
+
 $script:panelSynonyms = @{
 	"разделов"   = "sections"; "разделы"   = "sections"
 	"открытых"   = "open";     "открытые"  = "open"
@@ -921,7 +919,7 @@ $script:panelSynonyms = @{
 }
 
 function Build-PanelEntryXml($entry, [string]$indent) {
-	# String alias -> <panel><uuid>...</uuid></panel>
+
 	if ($entry -is [string]) {
 		$key = $entry.ToLowerInvariant()
 		if ($script:panelSynonyms.ContainsKey($key)) { $key = $script:panelSynonyms[$key] }
@@ -933,7 +931,7 @@ function Build-PanelEntryXml($entry, [string]$indent) {
 		$instId = [guid]::NewGuid().ToString()
 		return "$indent<panel id=`"$instId`">`r`n$indent`t<uuid>$u</uuid>`r`n$indent</panel>"
 	}
-	# Object {group: [...]} -> <group id=""><group><panel/></group>...</group> (stack)
+
 	if ($entry.PSObject.Properties['group']) {
 		$children = $entry.group
 		if (-not $children -or $children.Count -eq 0) {
@@ -953,7 +951,7 @@ function Build-PanelEntryXml($entry, [string]$indent) {
 }
 
 function Do-SetPanels($valArg) {
-	# Accept string (JSON), PSCustomObject, or hashtable
+
 	$layout = $valArg
 	if ($layout -is [string]) {
 		$layout = ConvertFrom-JsonInput $layout "-Value for operation 'set-panels'" "a JSON object with panel layout" -Inline
@@ -969,7 +967,7 @@ function Do-SetPanels($valArg) {
 		$entries = $null
 		if ($layout.PSObject.Properties[$side]) { $entries = $layout.$side }
 		if ($null -eq $entries) { continue }
-		# Normalize to array
+
 		if ($entries -isnot [System.Array] -and $entries -isnot [System.Collections.IList]) {
 			$entries = @($entries)
 		}
@@ -979,7 +977,7 @@ function Do-SetPanels($valArg) {
 		}
 	}
 
-	# Reject unknown side keys (catches typos like "Top" vs "top")
+
 	foreach ($prop in $layout.PSObject.Properties) {
 		if ($sides -notcontains $prop.Name) {
 			Write-Error "Unknown side '$($prop.Name)'. Allowed: $($sides -join ', ')"
@@ -1007,15 +1005,15 @@ $bodyBlock$declarations
 	if (-not (Test-Path $extDir)) { New-Item -ItemType Directory -Path $extDir -Force | Out-Null }
 	$caiPath = Join-Path $extDir "ClientApplicationInterface.xml"
 	$utf8Bom = New-Object System.Text.UTF8Encoding($true)
-	# Файл создаём мы — канон: CRLF в разделителях, без перевода строки в конце.
+
 	$caiXml = ($caiXml -replace "`r`n", "`n") -replace "`n", "`r`n"
 	[System.IO.File]::WriteAllText($caiPath, $caiXml.TrimEnd("`r", "`n"), $utf8Bom)
 	$script:modifyCount++
 	Info "Wrote panel layout: $caiPath"
 }
 
-# --- Operation: set-home-page ---
-# Russian → English type aliases for form-ref normalization
+
+
 $script:ruTypeMap = @{
 	"справочник"               = "Catalog"
 	"документ"                 = "Document"
@@ -1039,7 +1037,7 @@ $script:ruTypeMap = @{
 	"бот"                      = "Bot"
 	"планобмена"               = "ExchangePlan"
 	"хранилищенастроек"        = "SettingsStorage"
-	# Множественное число: в дереве конфигурации виды подписаны именно так.
+
 	"справочники"              = "Catalog"
 	"документы"                = "Document"
 	"перечисления"             = "Enum"
@@ -1063,19 +1061,19 @@ $script:ruTypeMap = @{
 	"планыобмена"              = "ExchangePlan"
 	"хранилищанастроек"        = "SettingsStorage"
 }
-# plural folder → singular type
+
 $script:dirToType = @{}
 foreach ($k in $script:typeToDir.Keys) { $script:dirToType[$script:typeToDir[$k].ToLowerInvariant()] = $k }
 
 function Normalize-FormRef([string]$s) {
 	$s = $s.Trim()
 	if (-not $s) { return $s }
-	# UUID — leave as-is
+
 	if ($s -match '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return $s }
-	# Path form?
+
 	if ($s.Contains("/") -or $s.Contains("\")) {
 		$parts = $s.Replace("\","/").Split("/") | Where-Object { $_ -ne "" -and $_.ToLowerInvariant() -ne "ext" }
-		# Strip trailing Form.xml
+
 		if ($parts.Count -gt 0 -and $parts[-1].ToLowerInvariant() -eq "form.xml") {
 			$parts = @($parts[0..($parts.Count - 2)])
 		}
@@ -1093,7 +1091,7 @@ function Normalize-FormRef([string]$s) {
 		}
 		return $s
 	}
-	# Dot form — translate Russian head and 'Форма' segment, auto-insert 'Form'
+
 	$segs = $s.Split(".")
 	if ($segs.Count -ge 1) {
 		$head = $segs[0].ToLowerInvariant()
@@ -1101,7 +1099,7 @@ function Normalize-FormRef([string]$s) {
 		for ($i = 1; $i -lt $segs.Count; $i++) {
 			if ($segs[$i] -eq "Форма") { $segs[$i] = "Form" }
 		}
-		# Auto-insert Form: for object types with 3 segments (Type.Object.FormName)
+
 		if ($segs.Count -eq 3 -and $script:typeOrder -contains $segs[0] -and $segs[0] -ne "CommonForm") {
 			$segs = @($segs[0], $segs[1], "Form", $segs[2])
 		}
@@ -1109,7 +1107,7 @@ function Normalize-FormRef([string]$s) {
 	return ($segs -join ".")
 }
 
-# Accept short DSL or canonical XML keys (silently)
+
 function Get-FieldValue($obj, [string[]]$keys) {
 	foreach ($k in $keys) {
 		if ($obj.PSObject.Properties[$k]) { return $obj.PSObject.Properties[$k].Value }
@@ -1118,7 +1116,7 @@ function Get-FieldValue($obj, [string[]]$keys) {
 }
 
 function Build-HomePageItemXml($entry, [string]$indent) {
-	# Resolve fields
+
 	if ($entry -is [string]) {
 		$formRef = Normalize-FormRef $entry
 		$height = 10
@@ -1138,7 +1136,7 @@ function Build-HomePageItemXml($entry, [string]$indent) {
 	$visParts = @()
 	$visParts += "$indent`t`t<xr:Common>$($common.ToString().ToLower())</xr:Common>"
 	if ($roles) {
-		# roles is PSCustomObject {Role.X: bool, ...}
+
 		foreach ($prop in $roles.PSObject.Properties) {
 			$rname = $prop.Name
 			if (-not $rname.StartsWith("Role.") -and -not ($rname -match '^[0-9a-fA-F]{8}-')) { $rname = "Role.$rname" }
@@ -1177,7 +1175,7 @@ function Do-SetHomePage($valArg) {
 	$leftItems = Get-FieldValue $layout @("left","LeftColumn")
 	$rightItems = Get-FieldValue $layout @("right","RightColumn")
 
-	# Reject unknown keys
+
 	$known = @("template","WorkingAreaTemplate","left","LeftColumn","right","RightColumn")
 	foreach ($prop in $layout.PSObject.Properties) {
 		if ($known -notcontains $prop.Name) {
@@ -1219,14 +1217,14 @@ $rightXml
 	if (-not (Test-Path $extDir)) { New-Item -ItemType Directory -Path $extDir -Force | Out-Null }
 	$hpPath = Join-Path $extDir "HomePageWorkArea.xml"
 	$utf8Bom = New-Object System.Text.UTF8Encoding($true)
-	# Файл создаём мы — канон: CRLF в разделителях, без перевода строки в конце.
+
 	$hpXml = ($hpXml -replace "`r`n", "`n") -replace "`n", "`r`n"
 	[System.IO.File]::WriteAllText($hpPath, $hpXml.TrimEnd("`r", "`n"), $utf8Bom)
 	$script:modifyCount++
 	Info "Wrote home page layout: $hpPath"
 }
 
-# --- Operation: set-defaultRoles ---
+
 function Do-SetDefaultRoles([string]$batchVal) {
 	$items = Parse-BatchValue $batchVal
 
@@ -1238,7 +1236,7 @@ function Do-SetDefaultRoles([string]$batchVal) {
 	}
 	if (-not $rolesEl) { Write-Error "No <DefaultRoles> element found"; exit 1 }
 
-	# Clear all existing children
+
 	while ($rolesEl.HasChildNodes) {
 		$rolesEl.RemoveChild($rolesEl.FirstChild) | Out-Null
 	}
@@ -1252,7 +1250,7 @@ function Do-SetDefaultRoles([string]$batchVal) {
 	$propsIndent = Get-ChildIndent $script:propsEl
 	$roleIndent = "$propsIndent`t"
 
-	# Add closing whitespace
+
 	$closeWs = $script:xmlDoc.CreateWhitespace("`r`n$propsIndent")
 	$rolesEl.AppendChild($closeWs) | Out-Null
 
@@ -1271,7 +1269,7 @@ function Do-SetDefaultRoles([string]$batchVal) {
 	Info "Set DefaultRoles: $($items.Count) roles"
 }
 
-# --- Execute operations ---
+
 $operations = @()
 if ($DefinitionFile) {
 	if (-not [System.IO.Path]::IsPathRooted($DefinitionFile)) {
@@ -1290,7 +1288,7 @@ if ($DefinitionFile) {
 
 foreach ($op in $operations) {
 	$opName = if ($op.operation) { "$($op.operation)" } else { "$Operation" }
-	# Pass value through as-is (object or string); set-panels needs object form
+
 	$opValue = if ($null -ne $op.value) { $op.value } else { $Value }
 	$opValueStr = if ($opValue -is [string]) { $opValue } else { "$opValue" }
 
@@ -1308,9 +1306,9 @@ foreach ($op in $operations) {
 	}
 }
 
-# --- Save ---
-# Стиль исходника снимаем ДО записи: правка чужого файла наследует его BOM/EOL/заголовок
-# (#44/#46/#47), новый файл получает канон выгрузки. Зеркало _detect_xml_style в py-порту.
+
+
+
 $xmlStyle = Detect-XmlStyle $resolvedPath
 
 $settings = New-Object System.Xml.XmlWriterSettings
@@ -1331,7 +1329,7 @@ $writeBom = ($null -eq $xmlStyle) -or $xmlStyle.bom
 [System.IO.File]::WriteAllText($resolvedPath, $text, (New-Object System.Text.UTF8Encoding($writeBom)))
 Info "Saved: $resolvedPath"
 
-# --- Auto-validate ---
+
 if (-not $NoValidate) {
 	$validateScript = Join-Path (Join-Path $PSScriptRoot "..\..\cf-validate") "scripts\cf-validate.ps1"
 	$validateScript = [System.IO.Path]::GetFullPath($validateScript)
@@ -1342,7 +1340,7 @@ if (-not $NoValidate) {
 	}
 }
 
-# --- Summary ---
+
 Write-Host ""
 Write-Host "=== cf-edit summary ==="
 Write-Host "  Configuration: $($script:objName)"

@@ -1,6 +1,4 @@
-﻿# xdto-compile v1.16 — Build a 1C XDTO package from an XML Schema (XSD) (+support-guard: общая реализация вместо урезанной)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory=$true, ParameterSetName='File')]
 	[Alias('Path')]
@@ -14,7 +12,7 @@ param(
 	[string]$Comment,
 	[switch]$Force
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -24,9 +22,9 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# Эти пространства имён предоставляет сама платформа — пакетов в конфигурации
-# для них нет и быть не должно (выведено по корпусу: импортируются, но
-# targetNamespace с таким значением ни у одного пакета нет)
+
+
+
 $PLATFORM_NS = @(
 		"http://v8.1c.ru/8.1/data/core",
 		"http://v8.1c.ru/8.1/data/enterprise",
@@ -44,11 +42,11 @@ $XSI_NS  = "http://www.w3.org/2001/XMLSchema-instance"
 $MD_NS   = "http://v8.1c.ru/8.3/MDClasses"
 $V8_NS   = "http://v8.1c.ru/8.1/data/core"
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -105,7 +103,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -122,7 +120,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -154,8 +152,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -175,13 +173,13 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- Detect format version ---
+
 
 function Detect-FormatVersion([string]$dir) {
 	$d = $dir
 	while ($d) {
-		# Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-		# корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
 		$extPath = "$d.xml"
 		if (Test-Path $extPath) {
 			$extText = [System.IO.File]::ReadAllText($extPath, [System.Text.Encoding]::UTF8)
@@ -191,8 +189,8 @@ function Detect-FormatVersion([string]$dir) {
 		$cfgPath = Join-Path $d "Configuration.xml"
 		if (Test-Path $cfgPath) {
 			$cfgText = [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8)
-			# Длину среза берём по СТРОКЕ, а не по размеру файла: размер в БАЙТАХ, Substring считает
-			# СИМВОЛЫ, и на кириллице байт больше — короткий Configuration.xml ронял навык исключением.
+
+
 			$head = $cfgText.Substring(0, [Math]::Min(2000, $cfgText.Length))
 			if ($head -match '<MetaDataObject[^>]+version="(\d+\.\d+)"') { return $Matches[1] }
 		}
@@ -203,7 +201,7 @@ function Detect-FormatVersion([string]$dir) {
 	return "2.17"
 }
 
-# --- Load the schema ---
+
 
 if ($PSCmdlet.ParameterSetName -eq 'Inline') {
 	$xsdText = $Xsd
@@ -225,15 +223,15 @@ if ($schema.get_LocalName() -ne "schema" -or $schema.NamespaceURI -ne $XS_NS) {
 
 $targetNs = $schema.GetAttribute("targetNamespace")
 
-# --- Emit-tree primitives -----------------------------------------------------
-# A node carries attributes in canonical order; QName values keep their namespace
-# so prefixes can be assigned per depth at serialization time (the dNpN scheme).
+
+
+
 
 function New-Node([string]$tag) {
 	return [pscustomobject]@{ Tag = $tag; Attrs = (New-Object System.Collections.ArrayList); Children = (New-Object System.Collections.ArrayList); Text = $null; Prefix = $null; DeclareNs = $null }
 }
 function Add-Attr($node, [string]$name, $value) {
-	# $value НЕ типизируем: [string]$null коэрсится в "" и атрибут ложно появляется
+
 	if ($null -eq $value) { return }
 	[void]$node.Attrs.Add([pscustomobject]@{ Name = $name; Value = [string]$value; Ns = $null; Local = $null })
 }
@@ -247,8 +245,8 @@ function Add-QListAttr($node, [string]$name, $pairs, [bool]$clark) {
 }
 function Add-Child($node, $child) { if ($child) { [void]$node.Children.Add($child) } }
 
-# Canonical attribute order per element — derived by topological sort over the
-# whole 8.3.24 corpus (acc + erp, 760 packages), see docs/1c-xdto-spec.md.
+
+
 $ATTR_ORDER = @{
 	"package"     = @("targetNamespace", "elementFormQualified", "attributeFormQualified")
 	"import"      = @("namespace")
@@ -279,7 +277,7 @@ function EscText([string]$s) {
 	return $s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
 }
 
-# --- Serializer with the dNpN prefix scheme ---
+
 
 $out = New-Object System.Text.StringBuilder
 
@@ -287,9 +285,9 @@ function Serialize-Node($node, [int]$depth, $inherited) {
 	$indent = "`t" * ($depth - 1)
 	$attrs = Sort-Attrs $node
 
-	# Namespaces needing a NEW declaration here: те, что ещё не в области видимости.
-	# Сериализатор платформы объявляет префикс на первом узле, где он нужен, а
-	# потомки его переиспользуют — отсюда d2p1 у property внутри objectType.
+
+
+
 	$localNs = New-Object System.Collections.ArrayList
 	function Need-Prefix([string]$ns) {
 		if (-not $ns -or $ns -eq $XS_NS -or $ns -eq $XSI_NS) { return }
@@ -298,13 +296,13 @@ function Serialize-Node($node, [int]$depth, $inherited) {
 	}
 	foreach ($a in $attrs) {
 		if ($a.PSObject.Properties.Name -contains 'List' -and $a.List) {
-			# Нотация Кларка несёт ns в значении и префикса не требует; редкие
-			# случаи, где платформа его всё же объявила, приходят зеркалом declareNs
+
+
 			if (-not $a.Clark) { foreach ($p in $a.List) { Need-Prefix $p.Ns } }
 		} elseif ($a.Ns) { Need-Prefix $a.Ns }
 	}
-	# Свойство с qualified платформа сериализует с явным префиксом пространства
-	# имён XDTO — и в имени тега, и в имени самого атрибута
+
+
 	$hasQualified = $false
 	foreach ($a in $attrs) { if ($a.Name -eq "qualified") { $hasQualified = $true } }
 	if ($hasQualified) { Need-Prefix $XDTO_NS }
@@ -314,7 +312,7 @@ function Serialize-Node($node, [int]$depth, $inherited) {
 	foreach ($k in $inherited.Keys) { $prefixOf[$k] = $inherited[$k] }
 	$nsDecls = ""
 	for ($i = 0; $i -lt $localNs.Count; $i++) {
-		# Осмысленный префикс из исходника (зеркало xdto:prefix) имеет приоритет
+
 		$px = if ($i -eq 0 -and $node.Prefix) { $node.Prefix } else { "d${depth}p$($i + 1)" }
 		$prefixOf[$localNs[$i]] = $px
 		$nsDecls += " xmlns:$px=`"$(Esc $localNs[$i])`""
@@ -348,7 +346,7 @@ function Serialize-Node($node, [int]$depth, $inherited) {
 	if ($hasQualified) { $tagName = "$($prefixOf[$XDTO_NS]):$($node.Tag)" }
 
 	$hasChildren = $node.Children.Count -gt 0
-	# Пустое значение пишется самозакрывающимся тегом: <enumeration/>, а не <enumeration></enumeration>
+
 	$hasText = ($null -ne $node.Text -and $node.Text -ne "")
 
 	if (-not $hasChildren -and -not $hasText) {
@@ -364,10 +362,10 @@ function Serialize-Node($node, [int]$depth, $inherited) {
 	[void]$out.Append("$indent</$tagName>`r`n")
 }
 
-# --- XSD reading helpers ---
 
-# Предупреждения о том, что XSD выражает, а модель XDTO — нет. Молча ронять
-# такие конструкции нельзя: пакет соберётся, а половина свойств исчезнет.
+
+
+
 $script:warnings = New-Object System.Collections.ArrayList
 function Warn([string]$msg) {
 	if (-not $script:warnings.Contains($msg)) { [void]$script:warnings.Add($msg) }
@@ -378,8 +376,8 @@ function XA([System.Xml.XmlElement]$el, [string]$name) {
 	return $null
 }
 function MA([System.Xml.XmlElement]$el, [string]$name) {
-	# xdto: mirror attribute — the literal value to write into Package.bin.
-	# Префикс не фиксируем: ищем по namespace, а не по строке "xdto:".
+
+
 	$a = $el.Attributes.GetNamedItem($name, $XDTO_NS)
 	if ($null -eq $a) { return $null }
 	return $a.Value
@@ -389,7 +387,7 @@ function XChildren([System.Xml.XmlElement]$el, [string]$local) {
 	foreach ($c in $el.ChildNodes) {
 		if ($c.NodeType -eq [System.Xml.XmlNodeType]::Element -and $c.NamespaceURI -eq $XS_NS -and $c.get_LocalName() -eq $local) { [void]$res.Add($c) }
 	}
-	# ArrayList, а не @(): PowerShell разворачивает массив из одного элемента при return
+
 	return ,$res
 }
 function XFirst([System.Xml.XmlElement]$el, [string]$local) {
@@ -398,7 +396,7 @@ function XFirst([System.Xml.XmlElement]$el, [string]$local) {
 	return $null
 }
 
-# Split a QName from the XSD into (ns, local) using that element's prefix scope
+
 function Split-QName([System.Xml.XmlElement]$el, [string]$qname) {
 	if ($null -eq $qname -or $qname -eq "") { return $null }
 	$parts = $qname.Split(":")
@@ -406,7 +404,7 @@ function Split-QName([System.Xml.XmlElement]$el, [string]$qname) {
 		$ns = $el.GetNamespaceOfPrefix($parts[0])
 		$local = $parts[1]
 	} else {
-		# Прощающий ввод: голое имя типа трактуем как тип целевого пространства
+
 		$ns = $el.GetNamespaceOfPrefix("")
 		if (-not $ns) { $ns = $targetNs }
 		$local = $parts[0]
@@ -423,7 +421,7 @@ function Split-QNameList([System.Xml.XmlElement]$el, [string]$list) {
 $FACETS = @("length", "minLength", "maxLength", "totalDigits", "fractionDigits",
             "minInclusive", "maxInclusive", "minExclusive", "maxExclusive", "whiteSpace")
 
-# --- simpleType -> valueType / typeDef(ValueType) ---
+
 
 function Fill-SimpleType($node, [System.Xml.XmlElement]$st) {
 	$restriction = XFirst $st "restriction"
@@ -441,12 +439,12 @@ function Fill-SimpleType($node, [System.Xml.XmlElement]$st) {
 		$mv = MA $union "variety"
 		Set-AttrValue $node "variety" $(if ($null -ne $mv) { $mv } else { "Union" })
 		$members = @(Split-QNameList $union (XA $union "memberTypes"))
-		# По умолчанию нотация Кларка — так записано 125 из 135 memberTypes корпуса
+
 		$useClark = ((MA $union "memberTypesForm") -ne "prefixed")
 		if ($members.Count -gt 0) { Add-QListAttr $node "memberTypes" $members $useClark }
 		$node.DeclareNs = MA $union "declareNs"
 		foreach ($anon in (XChildren $union "simpleType")) {
-			# typeDef в контексте простого типа xsi:type не несёт (40 узлов корпуса)
+
 			$td = New-Node "typeDef"
 			Fill-SimpleType $td $anon
 			Add-Child $node $td
@@ -458,7 +456,7 @@ function Fill-SimpleType($node, [System.Xml.XmlElement]$st) {
 		if ($b) { Add-QAttr $node "base" $b.Ns $b.Local }
 		$mv = MA $restriction "variety"
 		if ($null -ne $mv) { Add-Attr $node "variety" $mv }
-		# Анонимный базовый тип внутри xs:restriction — typeDef без xsi:type
+
 		$anonBase = XFirst $restriction "simpleType"
 		if ($anonBase) {
 			$td = New-Node "typeDef"
@@ -490,7 +488,7 @@ function Get-PropKey($p) {
 	return $null
 }
 
-# Восстановить исходный порядок свойств по зеркалу xdto:order
+
 function Reorder-Properties($node, $names) {
 	$props = @($node.Children | Where-Object { $_.Tag -eq "property" })
 	if ($props.Count -lt 2) { return }
@@ -515,7 +513,7 @@ function Set-AttrValue($node, [string]$name, [string]$value) {
 	Add-Attr $node $name $value
 }
 
-# --- element / attribute -> property ---
+
 
 function Build-Property([System.Xml.XmlElement]$el, [bool]$isAttribute) {
 	$p = New-Node "property"
@@ -547,8 +545,8 @@ function Build-Property([System.Xml.XmlElement]$el, [bool]$isAttribute) {
 		Add-Attr $p "nillable" (XA $el "nillable")
 	}
 
-	# XSD-шный fixed="V" несёт значение, в модели это fixed="true" + default="V".
-	# Прощающий ввод: модельная форма через зеркало xdto:fixed тоже принимается.
+
+
 	$mFixed = MA $el "fixed"
 	if ($null -ne $mFixed) {
 		Add-Attr $p "fixed" $mFixed
@@ -573,7 +571,7 @@ function Build-Property([System.Xml.XmlElement]$el, [bool]$isAttribute) {
 	Add-Attr $p "qualified" (MA $el "qualified")
 	$p.Prefix = MA $el "prefix"
 
-	# Anonymous inline type
+
 	$anonSimple  = XFirst $el "simpleType"
 	$anonComplex = XFirst $el "complexType"
 	if ($anonSimple) {
@@ -590,9 +588,9 @@ function Build-Property([System.Xml.XmlElement]$el, [bool]$isAttribute) {
 	return $p
 }
 
-# --- complexType -> objectType / typeDef(ObjectType) ---
 
-# Разрешение xs:group / xs:attributeGroup по ссылке
+
+
 $script:GROUPS = @{}
 $script:ATTR_GROUPS = @{}
 function Resolve-Group([System.Xml.XmlElement]$el, [string]$kind) {
@@ -605,8 +603,8 @@ function Resolve-Group([System.Xml.XmlElement]$el, [string]$kind) {
 	return $null
 }
 
-# Модель XDTO знает только плоский список свойств: вложенные частицы уплощаются.
-# Каждое уплощение — предупреждение, потому что меняется смысл схемы.
+
+
 function Collect-Particle([System.Xml.XmlElement]$particle, $elemList, [ref]$isOpen, [string]$typeName, [int]$depth, [bool]$optionalize = $false) {
 	if ($depth -gt 20) { return }
 	foreach ($c in $particle.ChildNodes) {
@@ -614,8 +612,8 @@ function Collect-Particle([System.Xml.XmlElement]$particle, $elemList, [ref]$isO
 		switch ($c.get_LocalName()) {
 			"element" {
 				$prop = Build-Property $c $false
-				# Ветка уплощённого xs:choice обязана стать необязательной: иначе
-				# «одно из двух» превращается в «оба сразу», и тип нельзя заполнить
+
+
 				if ($optionalize) { Set-AttrValue $prop "lowerBound" "0" }
 				[void]$elemList.Add($prop)
 			}
@@ -654,7 +652,7 @@ function Collect-Particle([System.Xml.XmlElement]$particle, $elemList, [ref]$isO
 				}
 			}
 		}
-		# Кратность на самой частице модель выразить не может
+
 		if (@("sequence", "choice", "all", "group") -contains $c.get_LocalName()) {
 			if ((XA $c "maxOccurs") -or (XA $c "minOccurs")) {
 				Warn "$typeName : кратность на вложенной частице (<xs:$($c.get_LocalName()) minOccurs/maxOccurs>) не выражается в модели XDTO"
@@ -663,8 +661,8 @@ function Collect-Particle([System.Xml.XmlElement]$particle, $elemList, [ref]$isO
 	}
 }
 
-# open / ordered / sequenced / abstract / mixed: выводим где выводимо,
-# остальное приходит зеркалом xdto:
+
+
 function Set-TypeFlags($node, [System.Xml.XmlElement]$ct, $isOpen, $choice) {
 	$mOpen = MA $ct "open"
 	if ($null -ne $mOpen) { Add-Attr $node "open" $mOpen }
@@ -687,7 +685,7 @@ function Set-TypeFlags($node, [System.Xml.XmlElement]$ct, $isOpen, $choice) {
 }
 
 function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
-	# xs:complexContent/xs:extension carries the base type
+
 	$content = XFirst $ct "complexContent"
 	$body = $ct
 	if ($content) {
@@ -699,7 +697,7 @@ function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
 		}
 	}
 
-	# xs:simpleContent -> a "Text" property holding the element's own value
+
 	$simple = XFirst $ct "simpleContent"
 	if ($simple) {
 		$ext = XFirst $simple "extension"
@@ -715,13 +713,13 @@ function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
 			Add-Attr $tp "nillable"   (MA $ext "textnillable")
 			Add-Attr $tp "form" "Text"
 			Add-Child $node $tp
-			# xs:simpleContent не отменяет флаги самого xs:complexType
+
 			Set-TypeFlags $node $ct $false $null
 			return
 		}
 	}
 
-	# Particle: xs:sequence (ordered) or xs:choice (ordered="false")
+
 	$seq = XFirst $body "sequence"
 	$cho = XFirst $body "choice"
 	$all = XFirst $body "all"
@@ -729,8 +727,8 @@ function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
 	$particle = if ($seq) { $seq } elseif ($cho) { $cho } elseif ($all) { $all } else { $grp }
 	$isOpen = $false
 
-	# Порядок в XDTO: сначала form="Attribute", потом остальные (верно для 96.5%
-	# типов корпуса). Отклонения приходят зеркалом xdto:order.
+
+
 	$elemProps = New-Object System.Collections.ArrayList
 	$typeName = if ($ct.HasAttribute("name")) { $ct.GetAttribute("name") } else { "(анонимный тип)" }
 	if ($particle) {
@@ -739,7 +737,7 @@ function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
 			Warn "$typeName : xs:all трактуется как последовательность"
 		}
 		if ($grp -and -not $seq -and -not $cho -and -not $all) {
-			# Корневая частица задана ссылкой на группу — раскрываем её содержимое
+
 			$g = Resolve-Group $grp "group"
 			if ($g) {
 				foreach ($gc in $g.ChildNodes) {
@@ -757,7 +755,7 @@ function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
 		$isOpen = $openRef.Value
 	}
 	foreach ($a in (XChildren $body "attribute")) { Add-Child $node (Build-Property $a $true) }
-	# xs:attributeGroup раскрываем по ссылке
+
 	foreach ($ag in (XChildren $body "attributeGroup")) {
 		$g = Resolve-Group $ag "attributeGroup"
 		if ($g) {
@@ -775,7 +773,7 @@ function Fill-ComplexType($node, [System.Xml.XmlElement]$ct) {
 	Set-TypeFlags $node $ct $isOpen $cho
 }
 
-# --- Build the package tree ---
+
 
 $pkgNode = New-Node "package"
 Add-Attr $pkgNode "targetNamespace" $targetNs
@@ -789,7 +787,7 @@ elseif ($null -ne $efd)   { Add-Attr $pkgNode "elementFormQualified" $(if ($efd 
 if ($null -ne $afqMirror) { Add-Attr $pkgNode "attributeFormQualified" $afqMirror }
 elseif ($null -ne $afd)   { Add-Attr $pkgNode "attributeFormQualified" $(if ($afd -eq "qualified") { "true" } else { "false" }) }
 
-# Metadata properties from xs:annotation/xs:appinfo
+
 $metaName = $null; $metaComment = $null; $metaSynonym = @()
 $ann = XFirst $schema "annotation"
 if ($ann) {
@@ -809,7 +807,7 @@ if ($ann) {
 	}
 }
 
-# Реестр глобальных групп — нужен до обхода, чтобы раскрывать ссылки
+
 foreach ($node in $schema.ChildNodes) {
 	if ($node.NodeType -ne [System.Xml.XmlNodeType]::Element -or $node.NamespaceURI -ne $XS_NS) { continue }
 	$nm = XA $node "name"
@@ -817,7 +815,7 @@ foreach ($node in $schema.ChildNodes) {
 	if ($node.get_LocalName() -eq "attributeGroup" -and $nm) { $script:ATTR_GROUPS[$nm] = $node }
 }
 
-# Конструкции XSD, которым в модели XDTO нет соответствия
+
 foreach ($sg in $schema.SelectNodes("//*[local-name()='element'][@substitutionGroup]")) {
 	Warn "Подстановочные группы (substitutionGroup) не поддерживаются моделью XDTO — объявление $($sg.GetAttribute('name')) сохранено как обычное"
 }
@@ -863,13 +861,13 @@ foreach ($node in $schema.ChildNodes) {
 	}
 }
 
-# --- Serialize Package.bin ---
 
-# Модель XDTO требует строгой последовательности элементов верхнего уровня:
-# import → property → valueType → objectType. Порядок объявлений в XSD произвольный,
-# поэтому пересортировываем — иначе платформа отвергает пакет с «Ошибка преобразования
-# данных XDTO». Все 760 пакетов корпуса этому порядку удовлетворяют, так что
-# round-trip не затрагивается.
+
+
+
+
+
+
 $TOP_ORDER = @("import", "property", "valueType", "objectType")
 $sortedChildren = New-Object System.Collections.ArrayList
 foreach ($t in $TOP_ORDER) {
@@ -888,12 +886,12 @@ foreach ($c in $pkgNode.Children) { Serialize-Node $c 2 @{} }
 
 $binText = $out.ToString()
 
-# --- Resolve the package name ---
+
 
 if (-not $Name) {
 	if ($metaName) { $Name = $metaName } else { $Name = $defaultName }
 }
-# Санация под идентификатор 1С
+
 $Name = ($Name -replace '[^\wЀ-ӿ]', '_')
 if ($Name -match '^\d') { $Name = "_$Name" }
 
@@ -901,20 +899,20 @@ Assert-EditAllowed $OutputDir "editable"
 
 $script:formatVersion = Detect-FormatVersion $OutputDir
 
-# Объявления пространств имён — одной переменной: место эмиссии её только интерполирует.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
 $script:xmlnsDecl = 'xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:cmi="http://v8.1c.ru/8.2/managed-application/cmi" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xen="http://v8.1c.ru/8.3/xcf/enums" xmlns:xpr="http://v8.1c.ru/8.3/xcf/predef" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 
-# Версия формата как число для сравнений: "2.20" → 220, "2.9" → 209.
-# Строковое сравнение здесь неверно ("2.9" > "2.17" лексикографически) — известная ловушка.
+
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-# дописать в конец нельзя.
+
+
+
 if ((Get-FormatRank $script:formatVersion) -ge 221) {
 	$script:xmlnsDecl = $script:xmlnsDecl -replace ' xmlns:style=', ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style='
 }
@@ -933,7 +931,7 @@ New-Item -ItemType Directory -Path $extDir -Force | Out-Null
 $encBom = New-Object System.Text.UTF8Encoding($true)
 [System.IO.File]::WriteAllText($binFile, $binText, $encBom)
 
-# --- Metadata object file ---
+
 
 if (-not $Synonym -and $metaSynonym.Count -gt 0) {
 	$synItems = $metaSynonym
@@ -971,9 +969,9 @@ M "`t</XDTOPackage>"
 
 [System.IO.File]::WriteAllText($mdFile, $md.ToString(), $encBom)
 
-# --- Register in Configuration.xml ---
 
-# Ранняя диагностика: отказ платформы при db-update дешевле поймать на сборке
+
+
 $xdtoRootDir = Join-Path $OutputDir "XDTOPackages"
 $declaredImports = @()
 foreach ($c in $pkgNode.Children) { if ($c.Tag -eq "import") { foreach ($a in $c.Attrs) { if ($a.Name -eq "namespace") { $declaredImports += $a.Value } } } }
@@ -1000,15 +998,15 @@ function Esc-XmlText {
 	return $s.Replace('&','&amp;').Replace('<','&lt;').Replace('>','&gt;')
 }
 
-# Куда навык ставит новую запись в <ChildObjects> — настройка newObjectPosition.
-# databases[].newObjectPosition базы, чей configSrc охватывает каталог родительского XML,
-# иначе корневое поле, иначе end. Значения: end — после последнего объекта того же вида
-# (так дописывает Конфигуратор); byName — по имени среди объектов того же вида.
-# Файл ищем от рабочего каталога вверх, каталог конфигурации — запасной путь: так же
-# его ищут support-guard и группа db-*, а скрипт навыка зовут по абсолютному пути, и cwd
-# остаётся рабочим каталогом проекта.
-# configSrc считается от каталога .v8-project.json, как задокументировано в
-# docs/v8-project-guide.md. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
 function Get-NewObjectPosition([string]$cfgDir) {
 	try {
 		if (-not $cfgDir) { $cfgDir = "." }
@@ -1034,25 +1032,25 @@ function Get-NewObjectPosition([string]$cfgDir) {
 	} catch { return "end" }
 }
 
-# Виды, у которых порядок в дереве несёт смысл: автоматически их не упорядочиваем.
-# CommonAttribute — исключение самого стандарта (#std467): у общих реквизитов-разделителей
-# порядок в дереве задаёт порядок установки параметров сеанса. Subsystem и CommandGroup:
-# пока они не перечислены в <SubsystemsOrder> / <GroupsOrder> файла Ext/CommandInterface.xml,
-# порядок дерева задаёт порядок в интерфейсе, а платформа эти списки сама не заводит
-# (в выгрузке ACC вне GroupsOrder 15 живых групп из 39). Language исключён из осторожности,
-# без замера: языков обычно один-два, и в типовых их порядок не алфавитный.
-# Явно названный вид сортируется в любом случае.
-# Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
+
+
+
 function Test-OrderSensitiveType([string]$typeName) {
 	return @("CommonAttribute", "Subsystem", "CommandGroup", "Language") -ccontains $typeName
 }
 
-# Порядок имён объектов метаданных, как в дереве Конфигуратора.
-# Ключ — пары «ранг+символ»: регистр не учитывается, подчёркивание раньше цифр, цифры раньше
-# букв, буквы по кодам (латиница раньше кириллицы), ё на месте е. Культурные таблицы не
-# используются — они разные на разных ОС и в разных рантаймах, а так оба порта сравнивают
-# одинаково везде. Равные ключи разводит ordinal-сравнение исходных строк.
-# Возвращает -1 | 0 | 1. Реестр семьи: tests/skills/check-inline-drift.mjs.
+
+
+
+
+
+
 function Compare-MetadataNames([string]$a, [string]$b) {
 	$keys = @("", "")
 	$names = @($a, $b)
@@ -1074,13 +1072,13 @@ function Compare-MetadataNames([string]$a, [string]$b) {
 	return 0
 }
 
-# Регистрация объекта в <ChildObjects> родительского XML. Общая реализация: эталон —
-# meta-compile, копии — role-compile, xdto-compile. Реестр семьи: tests/skills/check-inline-drift.mjs.
-# Возвращает исход: added | already | no-childobj | no-config.
-# Канонический порядок видов в <ChildObjects> — эталон в docs/1c-configuration-spec.md,
-# таблица «Порядок типов в ChildObjects». Нужен, чтобы новая группа вида вставала на своё
-# место: иначе платформа переставит её при первой же выгрузке и даст диф на ровном месте.
-# Реестр карт: tests/skills/check-type-maps.mjs.
+
+
+
+
+
+
+
 $childObjectTypes = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -1114,10 +1112,10 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 		if ($e.InnerText -eq $ChildName) { return "already" }
 	}
 
-	# Правка по сырому тексту, зеркально py-порту: сериализация DOM переписала бы файл целиком
-	# (регистр encoding, `<a />` вместо `<a/>`), а текстовая вставка хранит его байт-в-байт —
-	# дельта ровно в одну строку. Правим чужой файл, значит наследуем его стиль (#44/#46/#47).
-	# DOM выше — только на чтение: найти ChildObjects и отсечь дубликат.
+
+
+
+
 	$configContent = [System.IO.File]::ReadAllText($ParentXmlPath, (New-Object System.Text.UTF8Encoding($false)))
 	$eol = if ($configContent.Contains("`r`n")) { "`r`n" } else { "`n" }
 	$entry = "<$ChildTag>$(Esc-XmlText $ChildName)</$ChildTag>"
@@ -1125,7 +1123,7 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 
 	$block = [regex]::Match($configContent, '(?s)<ChildObjects\s*>.*?</ChildObjects>')
 	if (-not $block.Success) {
-		# Самозакрытый <ChildObjects/> раскрываем первой записью
+
 		$empty = [regex]::Match($configContent, '<ChildObjects\s*/>')
 		if (-not $empty.Success) { return "no-childobj" }
 		$replacement = "<ChildObjects>$eol`t`t`t$entry$eol`t`t</ChildObjects>"
@@ -1134,8 +1132,8 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 		return "added"
 	}
 
-	# byName: перед первым объектом того же вида, чьё имя больше нового.
-	# Виды с осмысленным порядком в дереве пропускаем — см. Test-OrderSensitiveType.
+
+
 	if (-not (Test-OrderSensitiveType $ChildTag) -and (Get-NewObjectPosition ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($ParentXmlPath)))) -eq "byName") {
 		$lineRx = [regex]"(?m)^([ \t]*)<$ChildTag>([^<]*)</$ChildTag>"
 		$m = $lineRx.Match($configContent, $block.Index, $block.Length)
@@ -1153,13 +1151,13 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 	$blockEnd = $block.Index + $block.Length
 	$lastSame = $configContent.LastIndexOf($closeSame, $blockEnd - 1, $block.Length, [System.StringComparison]::Ordinal)
 	if ($lastSame -ge 0) {
-		# После последнего объекта того же вида (группы по видам сохраняются)
+
 		$insertAt = $lastSame + $closeSame.Length
 		$newContent = $configContent.Substring(0, $insertAt) + "$eol`t`t`t$entry" + $configContent.Substring($insertAt)
 	} else {
-		# Группы своего вида ещё нет: ставим её в канонический порядок видов — перед первой
-		# группой вида старше по $childObjectTypes. Дописать в конец блока нельзя: платформа
-		# переставит группу при первой же выгрузке и даст диф на ровном месте.
+
+
+
 		$ownIdx = $childObjectTypes.IndexOf($ChildTag)
 		$anchor = $null
 		if ($ownIdx -ge 0) {
@@ -1174,8 +1172,8 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 		if ($anchor) {
 			$newContent = $configContent.Substring(0, $anchor.Index) + $anchor.Groups[1].Value + $entry + $eol + $configContent.Substring($anchor.Index)
 		} else {
-			# Видов старше в файле нет — новая строка перед </ChildObjects>,
-			# отступ закрывающего тега переиспользуется
+
+
 			$closeAt = $configContent.LastIndexOf("</ChildObjects>", $blockEnd - 1, $block.Length, [System.StringComparison]::Ordinal)
 			$newContent = $configContent.Substring(0, $closeAt) + "`t$entry$eol`t`t" + $configContent.Substring($closeAt)
 		}
@@ -1187,7 +1185,7 @@ function Register-InChildObjects([string]$ParentXmlPath, [string]$ParentTag, [st
 $configXmlPath = Join-Path $OutputDir "Configuration.xml"
 $regResult = Register-InChildObjects $configXmlPath "Configuration" "XDTOPackage" $Name
 
-# --- Report ---
+
 
 $typeCount = 0
 foreach ($c in $pkgNode.Children) { if ($c.Tag -eq "objectType" -or $c.Tag -eq "valueType") { $typeCount++ } }

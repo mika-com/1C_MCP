@@ -1,6 +1,4 @@
-﻿# skd-decompile v0.97 — Decompile 1C DCS Template.xml to JSON DSL (draft)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[Alias('Path')]
@@ -8,7 +6,7 @@ param(
 
 	[string]$OutputPath
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -18,17 +16,17 @@ try {
 
 $ErrorActionPreference = "Stop"
 
-# --- Разбор пользовательского JSON ---
-# Одна строка в stderr вместо дампа исключения ConvertFrom-Json (issue #80): агент по стектрейсу
-# идёт чинить скрипт, а не свой вызов. $source — файл или параметр. $expected заполняем только
-# для полиморфного входа: у файла подсказка была бы наполнителем. -Inline печатает ещё и то,
-# что доехало: у файла такого вопроса нет — путь назван, позицию дал парсер, файл на диске.
-# Возврат через -NoEnumerate: без него одноэлементный
-# JSON-массив разворачивался бы в скаляр вторым анруллингом.
+
+
+
+
+
+
+
 function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected, [switch]$Inline) {
 	try {
-		# PS 5.1 на пустой строке отдаёт $null, а не ошибку — навык уходил дальше с $null,
-		# тогда как py-порт падал. Проверяем сами, чтобы порты вели себя одинаково.
+
+
 		if ([string]::IsNullOrWhiteSpace($text)) { throw 'input is empty' }
 		$parsed = $text | ConvertFrom-Json
 	} catch {
@@ -46,15 +44,15 @@ function ConvertFrom-JsonInput([string]$text, [string]$source, [string]$expected
 	Write-Output -NoEnumerate $parsed
 }
 
-# --- Чтение входного JSON-файла ---
-# Кодировку берём из BOM — это объявление самого файла, а не догадка. Без BOM ждём строгий UTF-8:
-# Get-Content -Encoding UTF8 на файле в cp1251 тихо меняет кириллицу на U+FFFD, JSON после этого
-# разбирается успешно, и в конфигурацию уезжает имя из «замен». Кодовую страницу не подбираем:
-# угаданное имя уйдёт в метаданные так же молча.
+
+
+
+
+
 function Read-JsonInputFile([string]$path) {
-	# Проверка здесь, а не по навыкам: часть навыков проверяла путь сама, часть — нет, и один и тот
-	# же промах давал то внятную строку, то дамп MethodInvocationException. Навыки со своей
-	# проверкой срабатывают раньше и сохраняют свой текст.
+
+
+
 	if (-not (Test-Path -LiteralPath $path)) {
 		[Console]::Error.WriteLine("[ERROR] File not found: $path")
 		exit 1
@@ -83,7 +81,7 @@ function Read-JsonInputFile([string]$path) {
 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- 0. Resolve and validate input ---
+
 
 if (-not (Test-Path $TemplatePath)) {
 	Write-Error "Template not found: $TemplatePath"
@@ -98,13 +96,13 @@ $xmlDoc.Load($TemplatePath)
 
 $root = $xmlDoc.DocumentElement
 
-# Ring 3: not a DataCompositionSchema → fail-fast
+
 if ($root.LocalName -ne 'DataCompositionSchema') {
 	[Console]::Error.WriteLine("skd-decompile: корневой элемент <$($root.LocalName)> не <DataCompositionSchema> — это не схема СКД (возможно, табличный документ — используй /mxl-decompile).")
 	exit 2
 }
 
-# --- 1. Namespace manager ---
+
 
 $NS_SCHEMA = "http://v8.1c.ru/8.1/data-composition-system/schema"
 $NS_COM    = "http://v8.1c.ru/8.1/data-composition-system/common"
@@ -128,7 +126,7 @@ $ns.AddNamespace("v8ui",   $NS_V8UI)
 $ns.AddNamespace("xs",     $NS_XS)
 $ns.AddNamespace("xsi",    $NS_XSI)
 
-# --- 1b. Ring 3 scan: bail out on unsupported constructs ---
+
 
 function Fail-Ring3 {
 	param([string]$kind, [string]$loc)
@@ -137,7 +135,7 @@ function Fail-Ring3 {
 	exit 3
 }
 
-# Picture cells in templates
+
 foreach ($el in $xmlDoc.SelectNodes("//*[local-name()='item']")) {
 	$xsi = $el.GetAttribute("type", "http://www.w3.org/2001/XMLSchema-instance")
 	if ($xsi -match 'Picture$' -and $el.NamespaceURI -eq "http://v8.1c.ru/8.1/data-composition-system/area-template") {
@@ -145,7 +143,7 @@ foreach ($el in $xmlDoc.SelectNodes("//*[local-name()='item']")) {
 	}
 }
 
-# ValueStorage parameter type
+
 foreach ($vt in $xmlDoc.SelectNodes("//*[local-name()='Type']")) {
 	$inner = $vt.InnerText
 	if ($inner -match '^v8:ValueStorage$|:ValueStorage$') {
@@ -153,24 +151,24 @@ foreach ($vt in $xmlDoc.SelectNodes("//*[local-name()='Type']")) {
 	}
 }
 
-# templateCondition (variant templates) — top-level <template> with <templateCondition>
+
 foreach ($t in $xmlDoc.SelectNodes("//*[local-name()='templateCondition']")) {
 	Fail-Ring3 -kind "templateCondition (вариативные шаблоны)" -loc "template/templateCondition"
 }
 
-# nestedSchema — DCS внутри DCS со своими dataSet/parameters/templates
+
 foreach ($ns_el in $xmlDoc.SelectNodes("//*[local-name()='nestedSchema']")) {
 	Fail-Ring3 -kind "nestedSchema (вложенные подсхемы)" -loc "nestedSchema"
 }
 
-# Пустые dataSets — отчёт без источника данных (только settingsVariant с outputParameters).
-# Такие отчёты валидны (динамическое заполнение из кода), но compile требует ≥1 dataSet,
-# и весь DSL заточен под data-driven отчёты — fail-fast.
+
+
+
 if ($xmlDoc.SelectNodes("//*[local-name()='dataSet']").Count -eq 0) {
 	Fail-Ring3 -kind "отчёт без dataSet (служебный шаблон-обёртка)" -loc "DataCompositionSchema/dataSet"
 }
 
-# --- 2. Warnings accumulator ---
+
 
 $script:warnings = @()
 $script:warningCounter = 0
@@ -189,13 +187,13 @@ function New-Sentinel {
 	return [ordered]@{ '__unsupported__' = [ordered]@{ id = $id; kind = $kind; loc = $loc } }
 }
 
-# --- 3. Helpers ---
 
-# Custom JSON serializer — компактный, 2-пробельный indent, массивы примитивов inline.
-# В отличие от ConvertTo-Json (PS5.1):
-#   - не выравнивает ключи объекта по самому длинному
-#   - не разворачивает массивы примитивов на отдельные строки
-#   - кириллица в UTF-8 (без \uXXXX-escapes)
+
+
+
+
+
+
 function Convert-StringToJsonLiteral {
 	param([string]$s)
 	if ($null -eq $s) { return 'null' }
@@ -217,8 +215,8 @@ function Convert-StringToJsonLiteral {
 	return $sb.ToString()
 }
 
-# Попробовать сериализовать значение полностью inline (одна строка).
-# Возвращает строку либо $null, если содержимое не помещается.
+
+
 function Try-InlineJson {
 	param($obj)
 	if ($null -eq $obj) { return 'null' }
@@ -276,7 +274,7 @@ function ConvertTo-CompactJson {
 		return ([System.Convert]::ToString($obj, [System.Globalization.CultureInfo]::InvariantCulture))
 	}
 
-	# Try inline для объектов и массивов с объектами — если помещается в lineLimit с учётом текущего indent.
+
 	$isContainer = ($obj -is [System.Collections.IDictionary]) -or ($obj -is [System.Management.Automation.PSCustomObject]) -or ($obj -is [array]) -or ($obj -is [System.Collections.IList])
 	if ($isContainer) {
 		$inlineAttempt = Try-InlineJson $obj
@@ -285,7 +283,7 @@ function ConvertTo-CompactJson {
 		}
 	}
 
-	# Hashtable / OrderedDictionary — объект multi-line
+
 	if ($obj -is [System.Collections.IDictionary]) {
 		$keys = @($obj.Keys)
 		if ($keys.Count -eq 0) { return '{}' }
@@ -306,14 +304,14 @@ function ConvertTo-CompactJson {
 		}
 		return "{`n" + ($parts -join ",`n") + "`n$indent}"
 	}
-	# Array / IList multi-line
+
 	if ($obj -is [array] -or $obj -is [System.Collections.IList]) {
 		$items = @($obj)
 		if ($items.Count -eq 0) { return '[]' }
 		$parts = @($items | ForEach-Object { "$childIndent$(ConvertTo-CompactJson -obj $_ -depth ($depth + 1) -indentUnit $indentUnit -lineLimit $lineLimit)" })
 		return "[`n" + ($parts -join ",`n") + "`n$indent]"
 	}
-	# Fallback
+
 	return (Convert-StringToJsonLiteral "$obj")
 }
 
@@ -325,7 +323,7 @@ function Get-Text {
 	if ($n) { return $n.InnerText } else { return $null }
 }
 
-# Extract LocalStringType (multilingual title) → string (if only ru) or hashtable
+
 function Get-MLText {
 	param($node)
 	if (-not $node) { return $null }
@@ -341,7 +339,7 @@ function Get-MLText {
 	return $dict
 }
 
-# Strip namespace prefix from xsi:type value (e.g. "dcsset:Foo" → "Foo")
+
 function Get-LocalXsiType {
 	param($node)
 	if (-not $node) { return $null }
@@ -350,19 +348,19 @@ function Get-LocalXsiType {
 	return $t
 }
 
-# Convert one <v8:Type> element + sibling qualifiers → shorthand type string
+
 function Get-OneTypeShorthand {
 	param($typeNode, $qualNumber, $qualString, $qualDate)
 	$raw = $typeNode.InnerText.Trim()
-	# Strip namespace prefix; check if it's d5p1: (config refs)
+
 	$local = $raw
 	if ($raw -match '^([^:]+):(.+)$') {
 		$prefix = $matches[1]
 		$local  = $matches[2]
-		# Resolve prefix → namespace URI
+
 		$uri = $typeNode.GetNamespaceOfPrefix($prefix)
 		if ($uri -eq $NS_CFG) {
-			return $local   # CatalogRef.X, DocumentRef.X, etc.
+			return $local
 		}
 		if ($uri -eq $NS_XS) {
 			switch ($local) {
@@ -384,7 +382,7 @@ function Get-OneTypeShorthand {
 						$sign = Get-Text $qualNumber "v8:AllowedSign"
 						$signSuf = ''
 						if ($sign -eq 'Nonnegative') { $signSuf = ',nonneg' }
-						# Always explicit (D,F) — JSON readable, no surprise from default folding
+
 						if ($f -eq 0) { return "decimal($d$signSuf)" }
 						if ($signSuf) { return "decimal($d,$f$signSuf)" }
 						return "decimal($d,$f)"
@@ -403,14 +401,14 @@ function Get-OneTypeShorthand {
 			}
 		}
 		if ($uri -eq $NS_V8) {
-			# v8:StandardPeriod, etc.
+
 			return $local
 		}
 	}
 	return $local
 }
 
-# valueType → string shorthand OR array of shorthands (composite)
+
 function Get-ValueTypeShorthand {
 	param($valueTypeNode)
 	if (-not $valueTypeNode) { return $null }
@@ -422,7 +420,7 @@ function Get-ValueTypeShorthand {
 	$qualD = $valueTypeNode.SelectSingleNode("v8:DateQualifiers", $ns)
 	$shorts = @()
 	foreach ($t in $types) { $shorts += (Get-OneTypeShorthand -typeNode $t -qualNumber $qualN -qualString $qualS -qualDate $qualD) }
-	# TypeSet (композитный тип-набор) — извлекаем local-name из значения "<prefix>:Name".
+
 	foreach ($ts in $typeSets) {
 		$txt = $ts.InnerText
 		if ($txt -match ':(.+)$') { $shorts += $matches[1] }
@@ -432,17 +430,17 @@ function Get-ValueTypeShorthand {
 	return ,$shorts
 }
 
-# <role> → @{ tokens, extras }
-#   tokens — список @-флагов (boolean dcscom children); @period — sugar для periodNumber=1+periodType=Main
-#   extras — любые dcscom:KEY со строковым значением (balanceGroupName/balanceType/parentDimension/...).
-# compile/skd-edit принимают произвольные KV — никакого whitelist'а.
+
+
+
+
 function Get-RoleInfo {
 	param($roleNode, [string]$loc)
 	if (-not $roleNode) { return $null }
 	$tokens = @()
 	$extras = [ordered]@{}
 	$hasComplex = $false
-	# Сначала проверяем @period sugar: periodNumber=1 + periodType=Main
+
 	$pnNode = $roleNode.SelectSingleNode("dcscom:periodNumber", $ns)
 	$ptNode = $roleNode.SelectSingleNode("dcscom:periodType", $ns)
 	$periodHandled = $false
@@ -453,15 +451,15 @@ function Get-RoleInfo {
 	foreach ($child in $roleNode.ChildNodes) {
 		if ($child.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
 		if ($child.NamespaceURI -ne $NS_COM) { $hasComplex = $true; continue }
-		# Skip periodNumber/periodType if уже свернули в @period
+
 		if ($periodHandled -and ($child.LocalName -eq 'periodNumber' -or $child.LocalName -eq 'periodType')) { continue }
 		$txt = $child.InnerText
 		if ($txt -eq 'true') {
 			$tokens += '@' + $child.LocalName
 		} elseif ($txt -eq 'false' -or -not $txt) {
-			# Игнорируем явный false (дефолт)
+
 		} else {
-			# Любая строка → extra (без whitelist — compile эмитит любой ключ)
+
 			$extras[$child.LocalName] = $txt
 		}
 	}
@@ -471,40 +469,40 @@ function Get-RoleInfo {
 	return [ordered]@{ tokens = $tokens; extras = $extras }
 }
 
-# Render role into shorthand string (если все extras "простые") или object form.
-# Returns hashtable @{ value = <string|object|array>; isString = $true|$false } or $null если роль пустая.
+
+
 function Render-Role {
 	param($tokens, $extras)
 	$hasExtras = $extras -and $extras.Count -gt 0
 	$hasTokens = $tokens -and $tokens.Count -gt 0
 	if (-not $hasExtras -and -not $hasTokens) { return $null }
 	if (-not $hasExtras) {
-		# Только флаги: одиночный — без @ (back-compat), множественный — "@a @b" string.
+
 		$plain = @($tokens | ForEach-Object { $_ -replace '^@','' })
 		if ($plain.Count -eq 1) { return @{ value = $plain[0]; isString = $true } }
 		$withAt = @($plain | ForEach-Object { "@$_" })
 		return @{ value = ($withAt -join ' '); isString = $true }
 	}
-	# Есть extras — проверяем, все ли значения "простые" (без пробелов и кавычек)
+
 	$allSimple = $true
 	foreach ($v in $extras.Values) {
 		if ("$v" -notmatch '^[\w\.\-]+$') { $allSimple = $false; break }
 	}
 	if ($allSimple) {
-		# Shorthand: "@flag1 @flag2 K=V K=V"
+
 		$parts = @()
 		foreach ($t in $tokens) { $parts += $t }
 		foreach ($k in $extras.Keys) { $parts += "$k=$($extras[$k])" }
 		return @{ value = ($parts -join ' '); isString = $true }
 	}
-	# Object form
+
 	$obj = [ordered]@{}
 	foreach ($t in $tokens) { $obj[($t -replace '^@','')] = $true }
 	foreach ($k in $extras.Keys) { $obj[$k] = $extras[$k] }
 	return @{ value = $obj; isString = $false }
 }
 
-# <useRestriction> → array of #tokens
+
 function Get-RestrictionTokens {
 	param($urNode)
 	if (-not $urNode) { return @() }
@@ -517,11 +515,11 @@ function Get-RestrictionTokens {
 	return $tokens
 }
 
-# <appearance> → hashtable {param: value}
+
 function Get-FontValue {
 	param($valNode)
-	# Шрифт: <dcscor:value xsi:type="v8ui:Font" ref=... faceName=... height=... bold=... .../>
-	# Сохраняем все атрибуты как объект {@type:Font, ...}, чтобы compile мог восстановить bit-perfect.
+
+
 	$f = [ordered]@{ '@type' = 'Font' }
 	foreach ($attrName in @('ref','faceName','height','bold','italic','underline','strikeout','kind','scale')) {
 		$a = $valNode.Attributes[$attrName]
@@ -539,7 +537,7 @@ function Get-AppearanceDict {
 		$p = Get-Text $it "dcscor:parameter"
 		$valNode = $it.SelectSingleNode("dcscor:value", $ns)
 		if (-not $p -or -not $valNode) { continue }
-		# Value can be xs:string, v8ui:HorizontalAlign, v8:LocalStringType, v8ui:Font, etc.
+
 		$valType = Get-LocalXsiType $valNode
 		if ($valType -eq 'LocalStringType') {
 			$rawVal = Get-MLText $valNode
@@ -548,7 +546,7 @@ function Get-AppearanceDict {
 		} else {
 			$rawVal = $valNode.InnerText
 		}
-		# <dcscor:use>false</...> → wrapper {value, use: false}
+
 		$useV = Get-Text $it "dcscor:use"
 		if ($useV -eq 'false') {
 			$dict[$p] = [ordered]@{ value = $rawVal; use = $false }
@@ -559,7 +557,7 @@ function Get-AppearanceDict {
 	return $dict
 }
 
-# Read <r:inputParameters> → JSON array. Returns $null если отсутствует или пустой.
+
 function Read-InputParameters {
 	param($parentNode)
 	$ip = $parentNode.SelectSingleNode("r:inputParameters", $ns)
@@ -608,11 +606,11 @@ function Read-InputParameters {
 				}
 				$entry['choiceParameterLinks'] = $cpl
 			} elseif ($vType -eq 'LocalStringType') {
-				# Multilang dict {ru, en, ...}
+
 				$ml = Get-MLText $val
 				if ($ml) { $entry['value'] = $ml } else { $entry['value'] = '' }
 			} else {
-				# Simple typed value
+
 				$txt = $val.InnerText
 				if ($vType -eq 'boolean') {
 					$entry['value'] = ($txt -eq 'true')
@@ -621,8 +619,8 @@ function Read-InputParameters {
 					else { $entry['value'] = [double]$txt }
 				} else {
 					$entry['value'] = $txt
-					# Сохраняем кастомный xsi:type (например, "d6p1:FoldersAndItemsUse" с локальным xmlns).
-					# Не сохраняем xs:* (string/dateTime/etc) — compile auto-detect.
+
+
 					$ta = $val.Attributes['xsi:type']
 					if ($ta -and $ta.Value -notmatch '^xs:') {
 						$prefix = ($ta.Value -split ':', 2)[0]
@@ -641,14 +639,14 @@ function Read-InputParameters {
 	return ,$result
 }
 
-# Build a field JSON entry (shorthand if possible, object form otherwise)
+
 function Build-Field {
 	param($fieldNode, [string]$loc)
-	# inputParameters теперь поддерживается в DSL — читается ниже в needsObject
+
 	$inputParameters = Read-InputParameters -parentNode $fieldNode
-	# orderExpression теперь поддерживается в DSL — читается ниже в needsObject.
-	# На одном поле может быть несколько <orderExpression> (multi-sort fallback),
-	# в этом случае сохраняем массив; единичный — как объект (back-compat).
+
+
+
 	$orderExprNodes = $fieldNode.SelectNodes("r:orderExpression", $ns)
 	$orderExpression = $null
 	$orderExpressionList = @()
@@ -679,12 +677,12 @@ function Build-Field {
 	$roleExtras = if ($roleInfo) { $roleInfo.extras } else { [ordered]@{} }
 	$roleRendered = Render-Role -tokens $roleTokens -extras $roleExtras
 	$restrictTokens = Get-RestrictionTokens $fieldNode.SelectSingleNode("r:useRestriction", $ns)
-	# <attributeUseRestriction> — те же 4 флага, но для атрибутов ссылочного поля
+
 	$attrRestrictTokens = Get-RestrictionTokens $fieldNode.SelectSingleNode("r:attributeUseRestriction", $ns)
 	$appNode = $fieldNode.SelectSingleNode("r:appearance", $ns)
 	$appearance = Get-AppearanceDict $appNode
 	$presExpr = Get-Text $fieldNode "r:presentationExpression"
-	# availableValues on dataset field
+
 	$avNodes = $fieldNode.SelectNodes("r:availableValue", $ns)
 	$availableValues = @()
 	foreach ($av in $avNodes) {
@@ -708,17 +706,17 @@ function Build-Field {
 		$availableValues += $avEntry
 	}
 
-	# Можно ли роль положить в shorthand-строку?
+
 	$roleInString = $roleRendered -and $roleRendered.isString
 	$needsObject = $title -or $appearance -or $presExpr -or ($typeShort -is [array]) -or ($roleRendered -and -not $roleInString) -or $orderExpression -or $inputParameters -or ($availableValues.Count -gt 0) -or ($attrRestrictTokens -and $attrRestrictTokens.Count -gt 0)
 
 	if (-not $needsObject) {
-		# shorthand: "Name: type @role K=V #restrict"
+
 		$s = $fieldName
 		if ($typeShort) { $s = "$fieldName`: $typeShort" }
 		if ($roleInString) {
-			# Если значение — одиночный флаг (без @ и без =) — добавляем как @flag.
-			# Если уже содержит @ или K=V — добавляем как есть.
+
+
 			$rv = $roleRendered.value
 			if ($rv -match '@' -or $rv -match '=' -or $rv -match '\s') {
 				$s += ' ' + $rv
@@ -727,7 +725,7 @@ function Build-Field {
 			}
 		}
 		if ($restrictTokens) { $s += ' ' + ($restrictTokens -join ' ') }
-		# dataPath ≠ field — fall back to object form
+
 		if (-not ($dataPath -and $dataPath -ne $fieldName)) {
 			return $s
 		}
@@ -750,7 +748,7 @@ function Build-Field {
 	return $obj
 }
 
-# Build calculatedField → shorthand string or object form
+
 function Build-CalcField {
 	param($cfNode, [string]$loc)
 	$dataPath = Get-Text $cfNode "r:dataPath"
@@ -763,12 +761,12 @@ function Build-CalcField {
 	$appNode = $cfNode.SelectSingleNode("r:appearance", $ns)
 	$appearance = Get-AppearanceDict $appNode
 
-	# multilingual title (non-ru) → object form
+
 	$titleNeedsObject = ($title -is [System.Collections.IDictionary]) -or ($typeShort -is [array])
 	$needsObject = $appearance -or $titleNeedsObject
 
 	if (-not $needsObject) {
-		# shorthand: "Name [Title]: type = expression #restrict"
+
 		$s = $dataPath
 		if ($title) { $s += " [$title]" }
 		if ($typeShort) { $s += ": $typeShort" }
@@ -786,7 +784,7 @@ function Build-CalcField {
 	return $obj
 }
 
-# Build totalField → shorthand or object form
+
 function Build-TotalField {
 	param($tfNode)
 	$dataPath = Get-Text $tfNode "r:dataPath"
@@ -794,7 +792,7 @@ function Build-TotalField {
 	$groupNodes = $tfNode.SelectNodes("r:group", $ns)
 	$hasGroups = $groupNodes -and $groupNodes.Count -gt 0
 
-	# Object form — только если есть group или expression многострочный
+
 	if ($hasGroups -or ($expression -match "[`r`n]")) {
 		$obj = [ordered]@{ dataPath = $dataPath; expression = $expression }
 		if ($hasGroups) {
@@ -805,15 +803,15 @@ function Build-TotalField {
 		return $obj
 	}
 
-	# Shorthand: "Func(dataPath)" → "name: Func" (агрегат с очевидным аргументом)
+
 	if ($expression -match '^(\w+)\((\w+)\)$' -and $matches[2] -eq $dataPath) {
 		return "$dataPath`: $($matches[1])"
 	}
-	# Любой другой однострочный expression → "name: expression" (compile берёт всё после ":" как expression)
+
 	return "$dataPath`: $expression"
 }
 
-# Detect StandardPeriod variant from <value> node
+
 function Get-StandardPeriodVariant {
 	param($valueNode)
 	if (-not $valueNode) { return $null }
@@ -822,7 +820,7 @@ function Get-StandardPeriodVariant {
 	return $null
 }
 
-# Build parameter → shorthand or object form
+
 function Build-Parameter {
 	param($pNode, [string]$loc)
 	$name = Get-Text $pNode "r:name"
@@ -831,12 +829,12 @@ function Build-Parameter {
 	$valueTypeNode = $pNode.SelectSingleNode("r:valueType", $ns)
 	$typeShort = Get-ValueTypeShorthand $valueTypeNode
 
-	# value — может быть несколько (valueListAllowed: список значений по умолчанию).
+
 	$valueNodes = $pNode.SelectNodes("r:value", $ns)
 	$valueDisplay = $null
 	$valueIsNil = $false
 	if ($valueNodes.Count -gt 1) {
-		# Multi-value (список значений по умолчанию для параметра-списка)
+
 		$valueArr = @()
 		foreach ($vn in $valueNodes) {
 			$vt = Get-LocalXsiType $vn
@@ -861,14 +859,14 @@ function Build-Parameter {
 				$ed = Get-Text $valueNode "v8:endDate"
 				$hasExplicitDates = ($sd -and $sd -ne '0001-01-01T00:00:00') -or ($ed -and $ed -ne '0001-01-01T00:00:00')
 				if ($hasExplicitDates) {
-					# Custom с явными датами → object form {variant, startDate, endDate}
+
 					$valueDisplay = [ordered]@{ variant = $variant }
 					if ($sd) { $valueDisplay['startDate'] = $sd }
 					if ($ed) { $valueDisplay['endDate'] = $ed }
 				} elseif ($variant -and $variant -ne 'Custom') {
 					$valueDisplay = $variant
 				}
-				# Custom без явных дат — valueDisplay = null, compile подставит 0001-01-01.
+
 			} elseif ($vType -eq 'DesignTimeValue') {
 				$valueDisplay = $valueNode.InnerText
 			} elseif ($vType -eq 'LocalStringType') {
@@ -887,11 +885,11 @@ function Build-Parameter {
 	$useRestriction = (Get-Text $pNode "r:useRestriction") -eq 'true'
 	$expression = Get-Text $pNode "r:expression"
 	$inputParameters = Read-InputParameters -parentNode $pNode
-	# hidden — combo: availableAsField=false + useRestriction=true (как эмитит compile @hidden)
+
 	$notAField = ($availableAsField -eq 'false')
 	$hidden = $notAField -and $useRestriction
 
-	# availableValues
+
 	$avNodes = $pNode.SelectNodes("r:availableValue", $ns)
 	$availableValues = @()
 	foreach ($av in $avNodes) {
@@ -922,7 +920,7 @@ function Build-Parameter {
 		valueIsNil = $valueIsNil
 		valueListAllowed = $valueListAllowed
 		hidden = $hidden
-		notAField = ($notAField -and -not $hidden)  # availableAsField=false без useRestriction
+		notAField = ($notAField -and -not $hidden)
 		denyIncomplete = $denyIncomplete
 		useAttr = $useAttr
 		useRestriction = $useRestriction
@@ -933,7 +931,7 @@ function Build-Parameter {
 	return $result
 }
 
-# Render parameter (after autoDates folding) → shorthand or object form
+
 function Render-Parameter {
 	param($p)
 	$name = $p.name
@@ -950,8 +948,8 @@ function Render-Parameter {
 	$typeIsArray = ($typeShort -is [array])
 	$valueIsDict = ($valueDisplay -is [System.Collections.IDictionary])
 
-	# Object form needed if: availableValues, multilingual title, composite type,
-	# explicit denyIncomplete/use without @autoDates, useRestriction without autoDates, expression set
+
+
 	$needsObject = $false
 	if ($p.availableValues -and $p.availableValues.Count -gt 0) { $needsObject = $true }
 	if ($p.inputParameters) { $needsObject = $true }
@@ -959,19 +957,19 @@ function Render-Parameter {
 	if ($typeIsArray) { $needsObject = $true }
 	if ($valueIsDict) { $needsObject = $true }
 	if (-not $p.autoDates) {
-		# @autoDates implies use=Always + denyIncomplete=true defaults — only object form if NOT autoDates
+
 		if ($p.denyIncomplete) { $needsObject = $true }
 		if ($p.useAttr) { $needsObject = $true }
 	}
-	# useRestriction=true non-hidden non-autoDates требует object form — иначе shorthand
-	# теряет этот атрибут (compile эмитит default useRestriction=false).
+
+
 	if ($p.useRestriction -and -not $p.hidden -and -not $p.autoDates) { $needsObject = $true }
 	if ($p.expression) { $needsObject = $true }
 	if ($p.notAField) { $needsObject = $true }
 
-	# valueIsNil на non-композитном типе требует object form, чтобы compile
-	# знал что вместо xs:string/xs:decimal-default нужно эмитить xsi:nil="true".
-	# Для ref-типов compile в любом случае эмитит nil, шорткод покрывает.
+
+
+
 	$refTypePattern = '^(Catalog|Document|Enum|ChartOfAccounts|ChartOfCharacteristicTypes|ChartOfCalculationTypes|BusinessProcess|Task|InformationRegister|ExchangePlan|CatalogRef|DocumentRef|EnumRef|ChartOfAccountsRef|ChartOfCharacteristicTypesRef|ChartOfCalculationTypesRef|BusinessProcessRef|TaskRef|InformationRegisterRef|ExchangePlanRef|AnyRef)'
 	$typeIsRef = $false
 	if ($typeShort -is [string] -and $typeShort -match $refTypePattern) { $typeIsRef = $true }
@@ -999,20 +997,20 @@ function Render-Parameter {
 	if ($p.valueListAllowed) { $obj['valueListAllowed'] = $true }
 	if ($p.autoDates) { $obj['autoDates'] = $true }
 	if ($p.expression) { $obj['expression'] = $p.expression }
-	# useRestriction явно эмитится только если: true И НЕ покрыт hidden/autoDates (compile auto-emit).
+
 	if ($p.useRestriction -and -not $p.hidden -and -not $p.autoDates) { $obj['useRestriction'] = $true }
 	if ($p.availableValues -and $p.availableValues.Count -gt 0) { $obj['availableValues'] = $p.availableValues }
 	if ($p.inputParameters) { $obj['inputParameters'] = $p.inputParameters }
 	return $obj
 }
 
-# --- 3b. Built-in style presets (preset-shape: 11 полей) ---
 
-# Имена 5 встроенных стилей. Совпадает с compile presets.
+
+
 $script:builtinPresetNames = @('none','data','header','subheader','total')
 
-# Преобразовать compile-style preset hashtable в наш canonical preset shape.
-# Canonical поля: font, fontSize, bold, italic, hAlign, vAlign, wrap, bgColor, textColor, borderColor, borders.
+
+
 $script:builtinPresets = @{
 	'none' = @{
 		font = $null; fontSize = $null; bold = $false; italic = $false
@@ -1046,7 +1044,7 @@ $script:builtinPresets = @{
 	}
 }
 
-# effectivePresets = built-in + любые user-переопределения, загруженные из skd-styles.json
+
 $script:effectivePresets = @{}
 foreach ($k in $script:builtinPresets.Keys) {
 	$copy = @{}
@@ -1054,24 +1052,24 @@ foreach ($k in $script:builtinPresets.Keys) {
 	$script:effectivePresets[$k] = $copy
 }
 
-# existingUserPresetsRaw — копия загруженного skd-styles.json (PSCustomObject) для merge при записи.
+
 $script:existingUserPresetsRaw = $null
 
-# Аккумулятор внешних SQL-файлов для записи рядом с outputPath: @{name = "filename.sql"; text = "...sql text..."}
+
 $script:queryFilesAccumulator = @()
 $script:queryFileNamesUsed = @{}
 
-# Если запрос ≥3 строк и есть outputPath — вынести в отдельный
-# `<outputBasename>-<datasetName>.sql` (префикс защищает от коллизий имён при batch-decompile).
-# Иначе — оставить inline.
+
+
+
 function Maybe-ExternalizeQuery {
 	param([string]$queryText, [string]$datasetName)
 	if (-not $queryText) { return $queryText }
 	if (-not $script:outputDir) { return $queryText }
-	# Считаем строки — \r\n или \n
+
 	$lineCount = ([regex]::Matches($queryText, "`n")).Count + 1
 	if ($lineCount -lt 3) { return $queryText }
-	# Уникализация имени файла: prefix = basename outputPath (без расширения)
+
 	$safeDs = ($datasetName -replace '[^\w\-]', '_')
 	if (-not $safeDs) { $safeDs = 'query' }
 	$prefix = if ($script:outputBasename) { "$($script:outputBasename)-" } else { '' }
@@ -1086,7 +1084,7 @@ function Maybe-ExternalizeQuery {
 	return "@$fileName"
 }
 
-# Записать все накопленные .sql файлы рядом с outputPath.
+
 function Save-QueryFiles {
 	if ($script:queryFilesAccumulator.Count -eq 0) { return }
 	if (-not $script:outputDir) { return }
@@ -1098,18 +1096,18 @@ function Save-QueryFiles {
 	[Console]::Error.WriteLine("Saved $($script:queryFilesAccumulator.Count) external query file(s)")
 }
 
-# customStylesAccumulator — новые customN, накопленные в текущем прогоне, для записи в skd-styles.json.
+
 $script:customStylesAccumulator = [ordered]@{}
 
-# Счётчик customN
+
 $script:customStyleCounter = 0
 
-# Normalize color value: 'd8p1:ReportHeaderBackColor' → 'style:ReportHeaderBackColor'
+
 function Normalize-Color {
 	param($valNode)
 	if (-not $valNode) { return $null }
 	$txt = $valNode.InnerText
-	# Префикс xsi:type или value — резолвим в URI и выбираем DSL-префикс.
+
 	if ($txt -match '^([^:]+):(.+)$') {
 		$pfx = $matches[1]
 		$name = $matches[2]
@@ -1123,8 +1121,8 @@ function Normalize-Color {
 	return $txt
 }
 
-# Build preset hashtable (11 полей) из <dcsat:appearance>.
-# Возвращает $null если у ячейки нет ни одного стилевого атрибута (только per-cell).
+
+
 function Extract-CellPreset {
 	param($appNode)
 	if (-not $appNode) { return $null }
@@ -1155,7 +1153,7 @@ function Extract-CellPreset {
 			'ЦветТекста'  { if ($val) { $preset.textColor = Normalize-Color $val; $hasAnyStyle = $true } }
 			'ЦветГраницы' { if ($val) { $preset.borderColor = Normalize-Color $val; $hasAnyStyle = $true } }
 			'СтильГраницы' {
-				# borders = true если есть sub-items для 4 сторон со style=Solid
+
 				$sidesFound = 0
 				foreach ($sub in $it.SelectNodes("dcscor:item", $ns)) {
 					$subName = Get-Text $sub "dcscor:parameter"
@@ -1172,7 +1170,7 @@ function Extract-CellPreset {
 	return $preset
 }
 
-# Deep-equality двух preset hashtables (11 полей).
+
 function Compare-Preset {
 	param($a, $b)
 	foreach ($key in @('font','fontSize','bold','italic','hAlign','vAlign','wrap','bgColor','textColor','borderColor','borders')) {
@@ -1181,7 +1179,7 @@ function Compare-Preset {
 	return $true
 }
 
-# Найти имя preset'а в effectivePresets по shape. Возвращает имя или $null.
+
 function Match-PresetByShape {
 	param($cellPreset)
 	if (-not $cellPreset) { return $null }
@@ -1191,10 +1189,10 @@ function Match-PresetByShape {
 	return $null
 }
 
-# Аллокация customN для нового, не-matched preset'а. Регистрирует в effectivePresets+accumulator.
+
 function Allocate-CustomStyle {
 	param($cellPreset)
-	# Поиск свободного customN
+
 	$script:customStyleCounter++
 	$name = "custom$($script:customStyleCounter)"
 	while ($script:effectivePresets.ContainsKey($name)) {
@@ -1206,7 +1204,7 @@ function Allocate-CustomStyle {
 	return $name
 }
 
-# Загрузка skd-styles.json рядом с outputPath (если есть) и наслоение на effectivePresets.
+
 function Load-UserStyles {
 	param([string]$dirPath)
 	if (-not $dirPath) { return }
@@ -1215,7 +1213,7 @@ function Load-UserStyles {
 	$raw = ConvertFrom-JsonInput (Read-JsonInputFile $stylesPath) $stylesPath
 	$script:existingUserPresetsRaw = $raw
 	foreach ($prop in $raw.PSObject.Properties) {
-		# Compile-логика: data defaults → built-in if name match → user keys
+
 		$preset = @{}
 		foreach ($k in $script:builtinPresets['data'].Keys) { $preset[$k] = $script:builtinPresets['data'][$k] }
 		if ($script:builtinPresets.ContainsKey($prop.Name)) {
@@ -1228,20 +1226,20 @@ function Load-UserStyles {
 	}
 }
 
-# Запись skd-styles.json: preserved existing user presets + новые customN.
+
 function Save-UserStyles {
 	param([string]$dirPath)
 	if (-not $dirPath) { return }
 	if ($script:customStylesAccumulator.Count -eq 0 -and -not $script:existingUserPresetsRaw) { return }
 	$stylesPath = Join-Path $dirPath 'skd-styles.json'
 	$out = [ordered]@{}
-	# Сначала existing (preserve порядок и значения)
+
 	if ($script:existingUserPresetsRaw) {
 		foreach ($prop in $script:existingUserPresetsRaw.PSObject.Properties) {
 			$out[$prop.Name] = $prop.Value
 		}
 	}
-	# Потом новые customN
+
 	foreach ($name in $script:customStylesAccumulator.Keys) {
 		if ($out.Contains($name)) { continue }
 		$out[$name] = $script:customStylesAccumulator[$name]
@@ -1253,11 +1251,11 @@ function Save-UserStyles {
 	[Console]::Error.WriteLine("Saved skd-styles.json (custom styles: $($script:customStylesAccumulator.Count))")
 }
 
-# Extract per-cell width/minHeight/merge from appearance.
+
 function Get-CellPerCellAttrs {
 	param($appNode)
-	# drilldown — суффикс X из имени Расшифровка_X (только shortcut form B).
-	# drilldownTarget — полное имя target-параметра как есть (любая форма).
+
+
 	$attrs = @{ width = $null; height = $null; mergeV = $false; mergeH = $false; drilldown = $null; drilldownTarget = $null }
 	if (-not $appNode) { return $attrs }
 	foreach ($it in $appNode.SelectNodes("dcscor:item", $ns)) {
@@ -1270,7 +1268,7 @@ function Get-CellPerCellAttrs {
 			'ОбъединятьПоВертикали'    { if ($val -and $val.InnerText -eq 'true') { $attrs.mergeV = $true } }
 			'ОбъединятьПоГоризонтали'  { if ($val -and $val.InnerText -eq 'true') { $attrs.mergeH = $true } }
 			'Расшифровка'              {
-				# value xsi:type=dcscor:Parameter pointing to <X> или Расшифровка_<X>
+
 				if ($val) {
 					$paramRef = $val.InnerText
 					$attrs.drilldownTarget = $paramRef
@@ -1282,10 +1280,10 @@ function Get-CellPerCellAttrs {
 	return $attrs
 }
 
-# Extract cell content: string text, "{ParamName}", "|", ">", or $null
+
 function Get-CellContent {
 	param($cellNode, $perCellAttrs)
-	# Check merge flags first — empty cells with these flags are "|" or ">"
+
 	if ($perCellAttrs.mergeV) { return '|' }
 	if ($perCellAttrs.mergeH) { return '>' }
 
@@ -1302,16 +1300,16 @@ function Get-CellContent {
 	if ($valType -eq 'LocalStringType') {
 		$text = Get-MLText $valNode
 		if ($text -is [System.Collections.IDictionary]) {
-			# multilang in template cell — keep as-is; emit via object form (Ring 2 candidate)
+
 			return $text
 		}
 		return $text
 	}
-	# Fallback: take inner text
+
 	return $valNode.InnerText
 }
 
-# Build template parameter entry. Returns hashtable with `name` + `expression` (+ optional `drilldown`)
+
 function Build-TemplateParameter {
 	param($pNode)
 	$pType = Get-LocalXsiType $pNode
@@ -1320,23 +1318,23 @@ function Build-TemplateParameter {
 	if ($pType -eq 'ExpressionAreaTemplateParameter') {
 		$obj['expression'] = Get-Text $pNode "dcsat:expression"
 	} elseif ($pType -eq 'DetailsAreaTemplateParameter') {
-		# Marker — handled by drilldown folding logic in Build-Template
+
 		$obj['__details__'] = $true
 		$obj['expression'] = Get-Text $pNode "dcsat:expression"
 	}
 	return $obj
 }
 
-# Build template entry from <template> node
+
 function Build-Template {
 	param($templateNode, [string]$loc)
 	$tmplObj = [ordered]@{ name = Get-Text $templateNode "r:name" }
 	$inner = $templateNode.SelectSingleNode("r:template", $ns)
 	if (-not $inner) { return $tmplObj }
 
-	# Walk rows
+
 	$rowNodes = $inner.SelectNodes("dcsat:item[@xsi:type='dcsat:TableRow']", $ns)
-	# fallback: any dcsat:item (in case xsi prefix differs)
+
 	if ($rowNodes.Count -eq 0) {
 		$allItems = $inner.SelectNodes("dcsat:item", $ns)
 		$rowNodes = @()
@@ -1346,24 +1344,24 @@ function Build-Template {
 	$rows = @()
 	$widths = $null
 	$minHeight = $null
-	$cellStyleMap = @{}        # "r,c" → имя стиля для конкретной ячейки (null для merge/no-style)
-	$cellDrilldownMap = @{}    # "r,c" → полное имя drilldown-target (для cell wrap в object-form)
+	$cellStyleMap = @{}
+	$cellDrilldownMap = @{}
 	$hasAnyStyledCell = $false
-	$drilldownByParam = @{}    # param name → field name (X from Расшифровка_X) — для form B fold
+	$drilldownByParam = @{}
 
 	$rowIdx = 0
 	foreach ($rowNode in $rowNodes) {
 		$cells = @()
 		$cellNodes = $rowNode.SelectNodes("dcsat:tableCell", $ns)
 		$colIdx = 0
-		# First-row collects widths
+
 		$rowWidths = @()
 		foreach ($cellNode in $cellNodes) {
 			$appNode = $cellNode.SelectSingleNode("dcsat:appearance", $ns)
 			$perCell = Get-CellPerCellAttrs $appNode
 			$content = Get-CellContent $cellNode $perCell
 
-			# Style detection (skip merge cells)
+
 			if ($appNode -and -not $perCell.mergeV -and -not $perCell.mergeH) {
 				$cellPreset = Extract-CellPreset $appNode
 				if ($null -ne $cellPreset) {
@@ -1376,10 +1374,10 @@ function Build-Template {
 				}
 			}
 
-			# Drilldown attachment — для shortcut form B (Расшифровка_X) кладём в drilldownByParam.
-			# Полное имя target сохраняем в cellDrilldownMap для последующего разрешения:
-			# если target = "Расшифровка_X" и X совпадает с именем параметра ячейки {X} —
-			# это shortcut и cell остаётся строкой; иначе cell wrap в {value, drilldown}.
+
+
+
+
 			if ($content -match '^\{(.+)\}$' -and $perCell.drilldown) {
 				$drilldownByParam[$matches[1]] = $perCell.drilldown
 			}
@@ -1387,9 +1385,9 @@ function Build-Template {
 				$cellDrilldownMap["$rowIdx,$colIdx"] = $perCell.drilldownTarget
 			}
 
-			# First row collects widths from any non-merge cell
+
 			if ($rowIdx -eq 0 -and $perCell.width) { $rowWidths += $perCell.width }
-			# First row collects minHeight from the first non-empty cell
+
 			if ($rowIdx -eq 0 -and $colIdx -eq 0 -and $perCell.height) { $minHeight = $perCell.height }
 
 			$cells += $content
@@ -1400,7 +1398,7 @@ function Build-Template {
 		$rowIdx++
 	}
 
-	# Template default = наиболее частый стиль ячеек.
+
 	$templateDefault = $null
 	if ($hasAnyStyledCell) {
 		$counts = @{}
@@ -1418,7 +1416,7 @@ function Build-Template {
 		}
 	}
 
-	# Если есть ячейки со стилем, отличным от template default — оборачиваем их в object form.
+
 	if ($templateDefault) {
 		$rowsOut = @()
 		for ($r = 0; $r -lt $rows.Count; $r++) {
@@ -1436,10 +1434,10 @@ function Build-Template {
 		$rows = $rowsOut
 	}
 
-	# Template parameters (and drilldown folding)
+
 	$paramNodes = $templateNode.SelectNodes("r:parameter", $ns)
 	$exprParams = [ordered]@{}
-	$detailsByName = [ordered]@{}      # name → @{ field, expression, action }
+	$detailsByName = [ordered]@{}
 	foreach ($pn in $paramNodes) {
 		$pType = Get-LocalXsiType $pn
 		$pName = Get-Text $pn "dcsat:name"
@@ -1455,9 +1453,9 @@ function Build-Template {
 		}
 	}
 
-	# Сворачиваем shortcut form B: каждый exprParam X с drilldownByParam[X]=Y проверяем —
-	# если detailsByName["Расшифровка_Y"] существует и имеет canonical shape
-	# (field=ИмяРесурса, expression="Y", action=DrillDown) → fold X.drilldown="Y" и mark detail folded.
+
+
+
 	$foldedDetailNames = @{}
 	foreach ($pname in @($drilldownByParam.Keys)) {
 		$yVal = $drilldownByParam[$pname]
@@ -1479,7 +1477,7 @@ function Build-Template {
 		}
 		$templateParams += $entry
 	}
-	# Form C: details-параметры, не свёрнутые как shortcut → отдельная запись.
+
 	foreach ($dname in $detailsByName.Keys) {
 		if ($foldedDetailNames.ContainsKey($dname)) { continue }
 		$d = $detailsByName[$dname]
@@ -1490,9 +1488,9 @@ function Build-Template {
 		$templateParams += $entry
 	}
 
-	# Cell wrapping: для ячеек, у которых drilldownTarget НЕ соответствует shortcut form B
-	# (то есть target ≠ "Расшифровка_X" с X = имя параметра ячейки), оборачиваем в {value, drilldown}.
-	# Уже обёрнутые style-ом ячейки получают drilldown как дополнительное поле.
+
+
+
 	if ($cellDrilldownMap.Count -gt 0) {
 		for ($r = 0; $r -lt $rows.Count; $r++) {
 			$newRow = @()
@@ -1500,7 +1498,7 @@ function Build-Template {
 				$cellVal = $rows[$r][$c]
 				$key = "$r,$c"
 				$target = $cellDrilldownMap[$key]
-				# Распаковка inner value если cell уже обёрнута style-ом
+
 				$innerVal = $cellVal
 				$isWrapped = $false
 				if ($cellVal -is [System.Collections.IDictionary] -or $cellVal -is [hashtable]) {
@@ -1512,7 +1510,7 @@ function Build-Template {
 				$needsWrap = $false
 				if ($target -and ($innerVal -is [string]) -and ($innerVal -match '^\{(.+)\}$')) {
 					$cellParam = $matches[1]
-					# Shortcut form B: cell param имеет drilldown "Y", target == "Расшифровка_Y".
+
 					$expectedShortcut = $null
 					if ($drilldownByParam.ContainsKey($cellParam)) {
 						$expectedShortcut = "Расшифровка_$($drilldownByParam[$cellParam])"
@@ -1534,11 +1532,11 @@ function Build-Template {
 		}
 	}
 
-	# Decide output form
+
 	if ($templateDefault) {
 		$tmplObj['style'] = $templateDefault
 	} elseif ($rows.Count -gt 0) {
-		# Все ячейки без стилевых атрибутов — это шаблон "без стиля"
+
 		$tmplObj['style'] = 'none'
 	}
 	if ($widths)    { $tmplObj['widths']    = $widths }
@@ -1549,7 +1547,7 @@ function Build-Template {
 	return $tmplObj
 }
 
-# --- 3c. Filter / settings helpers ---
+
 
 $script:filterOpMap = @{
 	'Equal'='='; 'NotEqual'='<>'; 'Greater'='>'; 'GreaterOrEqual'='>=';
@@ -1560,7 +1558,7 @@ $script:filterOpMap = @{
 	'Filled'='filled'; 'NotFilled'='notFilled'
 }
 
-# Render a filter value node to a shorthand-acceptable scalar string
+
 function Get-FilterValue {
 	param($valNode)
 	if (-not $valNode) { return '_' }
@@ -1574,9 +1572,9 @@ function Get-FilterValue {
 	return $txt
 }
 
-# Same as Get-FilterValue, но дополнительно возвращает xsi:type значения,
-# чтобы caller мог сохранить valueType (например, dcscor:Field — для field-to-field
-# comparison). Format: @{ value = ...; type = '<xsi-type-or-null>' }.
+
+
+
 function Get-FilterValueWithType {
 	param($valNode)
 	if (-not $valNode) { return @{ value = '_'; type = $null } }
@@ -1589,7 +1587,7 @@ function Get-FilterValueWithType {
 	}
 	$txt = $valNode.InnerText
 	if (-not $txt) { return @{ value = '_'; type = $rawType } }
-	# Конвертация по типу — compile различает [bool]/[int]/[double] для auto-detect xsi:type.
+
 	if ($vType -eq 'boolean') { return @{ value = ($txt -eq 'true'); type = $rawType } }
 	if ($vType -eq 'decimal') {
 		if ($txt -match '^-?\d+$') { return @{ value = [int]$txt; type = $rawType } }
@@ -1598,7 +1596,7 @@ function Get-FilterValueWithType {
 	return @{ value = $txt; type = $rawType }
 }
 
-# Convert filter item node → shorthand string or object form
+
 function Build-FilterItem {
 	param($itemNode, [string]$loc)
 	$xtype = Get-LocalXsiType $itemNode
@@ -1616,7 +1614,7 @@ function Build-FilterItem {
 			if (-not $gPres) { $gPres = $gPresNode.InnerText }
 			if ($gPres) { $gObj['presentation'] = $gPres }
 		}
-		# viewMode: сохраняем даже Normal если node присутствует (для bit-perfect)
+
 		$gVMNode = $itemNode.SelectSingleNode("dcsset:viewMode", $ns)
 		if ($gVMNode) { $gObj['viewMode'] = $gVMNode.InnerText }
 		$gUSID = Get-Text $itemNode "dcsset:userSettingID"
@@ -1637,23 +1635,23 @@ function Build-FilterItem {
 	$op = $script:filterOpMap[$ct]
 	if (-not $op) { $op = $ct }
 
-	# Чтение <right>: один, несколько (InList multi-value) или ValueListType (пустой list-placeholder)
+
 	$rightNodes = @($itemNode.SelectNodes("dcsset:right", $ns))
 	$value = $null
 	$valueIsArrayFlag = $false
-	$valueTypeAttr = $null  # явный xsi:type, если не дефолтный (например, dcscor:Field)
+	$valueTypeAttr = $null
 	if ($rightNodes.Count -eq 1) {
 		$rn = $rightNodes[0]
 		if ((Get-LocalXsiType $rn) -eq 'ValueListType') {
-			# Пустой список-placeholder для пользовательских настроек InList
+
 			$value = @()
 			$valueIsArrayFlag = $true
 		} else {
 			$vt = Get-FilterValueWithType $rn
 			$value = $vt.value
-			# Сохраняем тип только если он не дефолтный (auto-detect compile вернёт xs:*).
-			# DesignTimeValue для значений вида "Перечисление.X.Y" / "Справочник.X.Y" /
-			# "ПланСчетов.X.Y" и т.п. также auto-detect-ится — не сохраняем.
+
+
+
 			$autoDetectsDTV = ($vt.type -eq 'dcscor:DesignTimeValue') -and `
 				("$($vt.value)" -match '^(Перечисление|Справочник|ПланСчетов|Документ|ПланВидовХарактеристик|ПланВидовРасчета|БизнесПроцесс|Задача|РегистрСведений|ПланОбмена|Catalog|Enum|Document|ChartOfAccounts|ChartOfCharacteristicTypes|ChartOfCalculationTypes|BusinessProcess|Task|InformationRegister|ExchangePlan)\.')
 			if ($vt.type -and $vt.type -notmatch '^xs:' -and -not $autoDetectsDTV) {
@@ -1661,7 +1659,7 @@ function Build-FilterItem {
 			}
 		}
 	} elseif ($rightNodes.Count -gt 1) {
-		# Несколько значений → массив (InList с конкретными значениями)
+
 		$arr = @()
 		$rawTypes = @()
 		foreach ($rn in $rightNodes) {
@@ -1670,10 +1668,10 @@ function Build-FilterItem {
 		}
 		$value = $arr
 		$valueIsArrayFlag = $true
-		# Сохраняем raw xsi:type если все одинаковые — compile будет использовать
-		# как явный valueType (иначе авто-detect выберет DesignTimeValue для строк
-		# "Перечисление.*", но оригинал может хранить как xs:string).
-		# DesignTimeValue для значений-ref-литералов сам авто-detect-ится — не сохраняем.
+
+
+
+
 		$uniqTypes = @($rawTypes | Sort-Object -Unique)
 		if ($uniqTypes.Count -eq 1 -and $uniqTypes[0]) {
 			$autoDetectsDTV = ($uniqTypes[0] -eq 'dcscor:DesignTimeValue') -and `
@@ -1687,11 +1685,11 @@ function Build-FilterItem {
 
 	$use = Get-Text $itemNode "dcsset:use"
 	$userId = Get-Text $itemNode "dcsset:userSettingID"
-	# viewMode: detect presence (даже = 'Normal') чтобы compile сделал bit-perfect
+
 	$vmNode = $itemNode.SelectSingleNode("dcsset:viewMode", $ns)
 	$viewMode = if ($vmNode) { $vmNode.InnerText } else { $null }
 	$userPresNode = $itemNode.SelectSingleNode("dcsset:userSettingPresentation", $ns)
-	# presentation (multilang or string) на самом filter item
+
 	$fiPresNode = $itemNode.SelectSingleNode("dcsset:presentation", $ns)
 	$fiPres = $null
 	if ($fiPresNode) {
@@ -1704,24 +1702,24 @@ function Build-FilterItem {
 	if ($userId) { $flags += '@user' }
 	if ($viewMode -eq 'QuickAccess') { $flags += '@quickAccess' }
 	elseif ($viewMode -eq 'Inaccessible') { $flags += '@inaccessible' }
-	# Normal: явное присутствие <viewMode>Normal</viewMode> в XML сохраняется
-	# через shorthand-флаг @normal (отсутствие — без флага). Это эквивалентно
-	# object form "viewMode": "Normal" но компактнее.
+
+
+
 	elseif ($viewMode -eq 'Normal') { $flags += '@normal' }
 
-	# nullity ops have no value
+
 	$noValueOps = @('filled','notFilled')
 
-	# Переход в object form:
-	# - userSettingPresentation,
-	# - massivное value (multi-right или пустой ValueList),
-	# - явный valueType (например, dcscor:Field — field-to-field comparison),
-	# - presentation на item (multilang или просто текст)
+
+
+
+
+
 	if ($userPresNode -or $valueIsArrayFlag -or $valueTypeAttr -or $fiPres) {
 		$obj = [ordered]@{ field = $field; op = $op }
 		if ($op -notin $noValueOps -and $null -ne $value) {
 			if ($valueIsArrayFlag) {
-				# Принудительный массив (для empty ValueList тоже)
+
 				$arrAsList = New-Object System.Collections.ArrayList
 				foreach ($vv in @($value)) { [void]$arrAsList.Add($vv) }
 				$obj['value'] = $arrAsList
@@ -1738,7 +1736,7 @@ function Build-FilterItem {
 		return $obj
 	}
 
-	# shorthand
+
 	$s = $field
 	if ($op -in $noValueOps) {
 		$s += " $op"
@@ -1754,22 +1752,22 @@ function Build-FilterItem {
 	return $s
 }
 
-# Recursive helper для одного элемента selection. Возвращает либо строку (имя поля / "Auto"),
-# либо ordered hashtable ({field, title} / {folder, items: [...]} / sentinel).
+
+
 function Build-SelectionItem {
 	param($item, [string]$loc)
 	$xt = Get-LocalXsiType $item
-	# Implicit SelectedItemField: <item> без xsi:type, но с <field>
+
 	if (-not $xt) {
 		$fName = Get-Text $item "dcsset:field"
 		if ($fName) { return $fName }
-		# Пустой <field/> → wildcard (apply to all) — эквивалентно Auto
+
 		$fieldEl = $item.SelectSingleNode("dcsset:field", $ns)
 		if ($fieldEl) { return 'Auto' }
 	}
 	switch ($xt) {
 		'SelectedItemAuto' {
-			# Auto может иметь <use>false</use> — отключённый Auto-элемент в selection.
+
 			$useV = Get-Text $item "dcsset:use"
 			if ($useV -eq 'false') {
 				return [ordered]@{ auto = $true; use = $false }
@@ -1800,7 +1798,7 @@ function Build-SelectionItem {
 				$inner += (Build-SelectionItem -item $sub -loc "$loc/folder")
 			}
 			$entry = [ordered]@{ folder = $folderTitle; items = $inner }
-			# folder может также иметь свой <dcsset:field> (редко, но встречается)
+
 			$folderField = Get-Text $item "dcsset:field"
 			if ($folderField) { $entry['field'] = $folderField }
 			$plN = $item.SelectSingleNode("dcsset:placement", $ns)
@@ -1815,7 +1813,7 @@ function Build-SelectionItem {
 	}
 }
 
-# Build selection items array
+
 function Build-Selection {
 	param($selNode, [string]$loc)
 	if (-not $selNode) { return @() }
@@ -1826,7 +1824,7 @@ function Build-Selection {
 	return ,$out
 }
 
-# Build order items array
+
 function Build-Order {
 	param($ordNode, [string]$loc)
 	if (-not $ordNode) { return @() }
@@ -1857,7 +1855,7 @@ function Build-Order {
 	return ,$out
 }
 
-# Прочитать <dcscor:value xsi:type="v8ui:Line"> в объект {@type:Line, width, gap, style}.
+
 function Get-LineValue {
 	param($valNode)
 	$obj = [ordered]@{ '@type' = 'Line' }
@@ -1870,8 +1868,8 @@ function Get-LineValue {
 	return $obj
 }
 
-# Прочитать <dcscor:value> в JSON-значение: Font/Line/multilang/raw text.
-# Возвращает то значение которое идёт в "value" slot.
+
+
 function Read-AppearanceValueNode {
 	param($valNode)
 	if (-not $valNode) { return $null }
@@ -1882,11 +1880,11 @@ function Read-AppearanceValueNode {
 	return $valNode.InnerText
 }
 
-# Build appearance dict from <dcsset:appearance> or <dcscor:item> list.
-# Поддерживает Line-значения (граница) и nested SettingsParameterValue items
-# (например СтильГраницы.Сверху). DSL form B (см. docs/skd-dsl-spec.md):
-#   - top-level Line: { "@type": "Line", "width", "gap", "style", "use"?, "items"? }
-#   - nested item: { "value": <значение>, "use"?: false }
+
+
+
+
+
 function Get-SettingsAppearance {
 	param($appNode)
 	if (-not $appNode) { return $null }
@@ -1897,7 +1895,7 @@ function Get-SettingsAppearance {
 		if (-not $pName -or -not $val) { continue }
 		$rawVal = Read-AppearanceValueNode $val
 		$useV = Get-Text $it "dcscor:use"
-		# Nested dcscor:item внутри этого item — wrap form {value, use?}.
+
 		$nestedItems = [ordered]@{}
 		foreach ($sub in $it.SelectNodes("dcscor:item", $ns)) {
 			$subName = Get-Text $sub "dcscor:parameter"
@@ -1909,10 +1907,10 @@ function Get-SettingsAppearance {
 			if ($subUse -eq 'false') { $subEntry['use'] = $false }
 			$nestedItems[$subName] = $subEntry
 		}
-		# Определяем форму вывода
+
 		$valIsLine = ($rawVal -is [System.Collections.IDictionary]) -and $rawVal.Contains('@type') -and ($rawVal['@type'] -eq 'Line')
 		if ($valIsLine) {
-			# top-level Line — атрибуты inline + опц. use/items
+
 			if ($useV -eq 'false') { $rawVal['use'] = $false }
 			if ($nestedItems.Count -gt 0) { $rawVal['items'] = $nestedItems }
 			$dict[$pName] = $rawVal
@@ -1928,7 +1926,7 @@ function Get-SettingsAppearance {
 	return $dict
 }
 
-# Build conditionalAppearance array
+
 function Build-ConditionalAppearance {
 	param($caNode, [string]$loc)
 	if (-not $caNode) { return @() }
@@ -1936,7 +1934,7 @@ function Build-ConditionalAppearance {
 	$i = 0
 	foreach ($it in $caNode.SelectNodes("dcsset:item", $ns)) {
 		$entry = [ordered]@{}
-		# Silent-drop: scope (fields/groups/overall) — не воспроизводится в DSL
+
 		$scopeNode = $it.SelectSingleNode("dcsset:scope", $ns)
 		if ($scopeNode -and $scopeNode.HasChildNodes) {
 			$null = Add-Warning -kind 'SilentDrop:scope' -loc "$loc/$i/scope" -detail "conditionalAppearance item имеет scope — не воспроизводится в DSL"
@@ -1971,17 +1969,17 @@ function Build-ConditionalAppearance {
 			$usp = Get-MLText $uspN
 			if ($usp) { $entry['userSettingPresentation'] = $usp }
 		}
-		# use=false на самом condAppearance item
+
 		$useV = Get-Text $it "dcsset:use"
 		if ($useV -eq 'false') { $entry['use'] = $false }
-		# useInXxx — управляет где применяется правило оформления
-		# (group, hierarchicalGroup, overall, fieldsHeader, header, parameters,
-		#  filter, resourceFieldsHeader, overallHeader, overallResourceFieldsHeader)
+
+
+
 		$useInDontUse = @()
 		foreach ($ch in $it.ChildNodes) {
 			if ($ch.NodeType -ne 'Element' -or $ch.NamespaceURI -ne 'http://v8.1c.ru/8.1/data-composition-system/settings') { continue }
 			if ($ch.LocalName -match '^useIn(.+)$' -and $ch.InnerText -eq 'DontUse') {
-				# Преобразуем useInGroup → group, useInFieldsHeader → fieldsHeader
+
 				$shortName = ($matches[1]).Substring(0, 1).ToLower() + ($matches[1]).Substring(1)
 				$useInDontUse += $shortName
 			}
@@ -1993,9 +1991,9 @@ function Build-ConditionalAppearance {
 	return ,$out
 }
 
-# Build outputParameters dict
-# Зеркало $script:outputParamTypes из skd-compile — для known keys compile auto-detect-ит
-# тип по имени параметра, поэтому valueType в DSL не нужен (избыточный шум).
+
+
+
 $script:outputParamTypesKnown = @{
 	'Заголовок'                              = 'mltext'
 	'ВыводитьЗаголовок'                      = 'dcsset:DataCompositionTextOutputType'
@@ -2022,14 +2020,14 @@ function Build-OutputParameters {
 		$val = $it.SelectSingleNode("dcscor:value", $ns)
 		if (-not $pName -or -not $val) { continue }
 		$vType = Get-LocalXsiType $val
-		# Полный xsi:type (с префиксом) — нужен compile для bit-perfect, если ключ не в outputParamTypes.
+
 		$fullType = $null
 		$ta = $val.Attributes['xsi:type']
 		if ($ta) { $fullType = $ta.Value }
 		if ($vType -eq 'LocalStringType') { $rawVal = Get-MLText $val }
 		elseif ($vType -eq 'Font') { $rawVal = Get-FontValue $val }
 		else { $rawVal = $val.InnerText }
-		# Nested dcscor:items (sub-параметры типа ТипДиаграммы.ВидПодписей)
+
 		$nestedItems = [ordered]@{}
 		foreach ($sub in $it.SelectNodes("dcscor:item", $ns)) {
 			$subName = Get-Text $sub "dcscor:parameter"
@@ -2042,8 +2040,8 @@ function Build-OutputParameters {
 			if ($subType -eq 'LocalStringType') { $subRaw = Get-MLText $subVal }
 			elseif ($subType -eq 'Font') { $subRaw = Get-FontValue $subVal }
 			else { $subRaw = $subVal.InnerText }
-			# Резолвим prefix → URI: если URI не из стандартных корневых xmlns —
-			# сохраняем как объект {uri, name} чтобы compile эмитил xmlns локально.
+
+
 			$subTypeField = $subFull
 			if ($subFull -and $subFull -match '^([^:]+):(.+)$') {
 				$pfx = $matches[1]; $localName = $matches[2]
@@ -2066,20 +2064,20 @@ function Build-OutputParameters {
 			if ($subUse -eq 'false') { $entry['use'] = $false }
 			$nestedItems[$subName] = $entry
 		}
-		# Extras (use=false / viewMode / userSettingID / userSettingPresentation / nested items) → wrapper.
+
 		$useV = Get-Text $it "dcscor:use"
 		$vmN = $it.SelectSingleNode("dcsset:viewMode", $ns)
 		$usidV = Get-Text $it "dcsset:userSettingID"
 		$uspN = $it.SelectSingleNode("dcsset:userSettingPresentation", $ns)
-		# Если xsi:type — кастомный (dcsset:XXX, v8ui:XXX, и т.п., не xs:* и не LocalStringType/Font),
-		# нужен wrap чтобы compile сохранил тип через valueType (default — xs:string).
-		# typeIsCustom: тип не покрыт auto-detect (compile сам сделает default).
-		# Если ключ — known (есть в outputParamTypesKnown) И значение xsi:type совпадает с map —
-		# auto-detect compile вернёт тот же тип → valueType в DSL не нужен.
+
+
+
+
+
 		$typeAutoDetected = $false
 		if ($script:outputParamTypesKnown.ContainsKey($pName)) {
 			$mapType = $script:outputParamTypesKnown[$pName]
-			# mltext в map ≡ LocalStringType в XML
+
 			if ($mapType -eq 'mltext' -and $vType -eq 'LocalStringType') { $typeAutoDetected = $true }
 			elseif ($fullType -eq $mapType) { $typeAutoDetected = $true }
 		}
@@ -2103,14 +2101,14 @@ function Build-OutputParameters {
 	return $d
 }
 
-# Build dataParameters — return "auto" if every non-hidden top-level param appears
-# with userSettingID and value matches default; otherwise return explicit list.
+
+
 function Build-DataParameters {
 	param($dpNode, $topParams)
 	if (-not $dpNode) { return $null }
 	$items = $dpNode.SelectNodes("dcscor:item", $ns)
 	if ($items.Count -eq 0) { return $null }
-	# Build a quick map name → top-level rawParam
+
 	$visibleTop = @{}
 	foreach ($tp in $topParams) {
 		if (-not $tp.hidden -and -not $script:autoDatesCompanions.ContainsKey($tp.name)) {
@@ -2125,12 +2123,12 @@ function Build-DataParameters {
 		$presentNames[$pn] = $true
 		$usid = Get-Text $it "dcsset:userSettingID"
 		if (-not $usid) { $canAuto = $false }
-		# Compare value to top-level param value
+
 		$valNode = $it.SelectSingleNode("dcscor:value", $ns)
-		# use на dataParameter item — это <dcscor:use> (не dcsset)
+
 		$use = Get-Text $it "dcscor:use"
 		if ($use -eq 'false') { $canAuto = $false }
-		# viewMode / userSettingPresentation на dataParameter item — это dcsset:* (после value)
+
 		$vmN = $it.SelectSingleNode("dcsset:viewMode", $ns)
 		$uspN = $it.SelectSingleNode("dcsset:userSettingPresentation", $ns)
 		if ($vmN -or $uspN) { $canAuto = $false }
@@ -2142,8 +2140,8 @@ function Build-DataParameters {
 		$vDisplay = $null
 		$stdPeriodObj = $null
 		if ($vt -eq 'StandardPeriod') {
-			# Shape inference в compile: {variant, startDate, endDate} → SP с датами,
-			# {variant} only с SP-вариантом (ThisMonth/Custom/etc) → SP без дат.
+
+
 			$variant = Get-Text $valNode "v8:variant"
 			$sd = Get-Text $valNode "v8:startDate"
 			$ed = Get-Text $valNode "v8:endDate"
@@ -2160,7 +2158,7 @@ function Build-DataParameters {
 				}
 			}
 		} elseif ($vt -eq 'StandardBeginningDate') {
-			# Shape inference в compile: {variant, date} → SBD, либо variant начинается с BeginningOf*.
+
 			$variant = Get-Text $valNode "v8:variant"
 			$d = Get-Text $valNode "v8:date"
 			$hasExplicitDate = $d -and $d -ne '0001-01-01T00:00:00'
@@ -2178,33 +2176,33 @@ function Build-DataParameters {
 		} else {
 			if ($valNode) { $vDisplay = $valNode.InnerText }
 		}
-		# Compare to top-level default
+
 		if ($tp -and $tp.valueDisplay -ne $vDisplay) { $canAuto = $false }
-		if (-not $tp) { $canAuto = $false }   # extra param not in top-level
-		# Empty xs:string + use=false — оригинальный placeholder для disabled-параметра
-		# (используется для типа DateTime в settings; см. АнализПлановыхНачислений @1506).
-		# Сохраняем явный valueType чтобы compile эмитил <value xsi:type="xs:string"/>
-		# вместо xsi:nil.
+		if (-not $tp) { $canAuto = $false }
+
+
+
+
 		$isEmptyStringPlaceholder = ($vt -eq 'string') -and (-not $valNode.InnerText) -and ($use -eq 'false')
 		if ($isEmptyStringPlaceholder) { $canAuto = $false }
-		# Object form требуется если есть viewMode / userSettingPresentation / StandardPeriod-с-датами / xs:string-placeholder
+
 		if ($stdPeriodObj -or $vmN -or $uspN -or $isEmptyStringPlaceholder) {
 			$obj = [ordered]@{ parameter = $pn }
 			if ($stdPeriodObj) {
 				$obj['value'] = $stdPeriodObj
-				# valueType не нужен — compile определит StandardPeriod по value.variant
+
 			} elseif ($isEmptyStringPlaceholder) {
 				$obj['value'] = ''
 				$obj['valueType'] = 'xs:string'
 			} elseif ($null -ne $vDisplay -and $vDisplay -ne '') {
-				# Конвертация для типизированных значений (compile различает по типу JSON)
+
 				if ($vt -eq 'boolean') { $obj['value'] = ($vDisplay -eq 'true') }
 				elseif ($vt -eq 'decimal') {
 					if ($vDisplay -match '^-?\d+$') { $obj['value'] = [int]$vDisplay }
 					else { $obj['value'] = [double]$vDisplay }
 				}
 				else { $obj['value'] = $vDisplay }
-				# Сохраняем полный xsi:type для bit-perfect эмиссии
+
 				$ta = $valNode.Attributes['xsi:type']
 				if ($ta) { $obj['valueType'] = $ta.Value }
 			}
@@ -2217,21 +2215,21 @@ function Build-DataParameters {
 			}
 			$entries += $obj
 		} else {
-			# Build shorthand entry
+
 			$s = $pn
 			if ($null -ne $vDisplay -and $vDisplay -ne '') { $s += " = $vDisplay" }
 			if ($flags) { $s += ' ' + ($flags -join ' ') }
 			$entries += $s
 		}
 	}
-	# Check that all visible top-level params are present
+
 	foreach ($vn in $visibleTop.Keys) { if (-not $presentNames.ContainsKey($vn)) { $canAuto = $false } }
 	if ($canAuto) { return 'auto' }
 	return ,$entries
 }
 
-# Read groupItems → array. Простые поля → string. С нестандартным groupType/periodAdditionType
-# → object form {field, groupType?, periodAdditionType?} (compile принимает оба варианта).
+
+
 function Get-GroupFields {
 	param($parentNode, [string]$loc)
 	$gFields = @()
@@ -2245,8 +2243,8 @@ function Get-GroupFields {
 			$gf = Get-Text $gItem "dcsset:field"
 			$pat = Get-Text $gItem "dcsset:periodAdditionType"
 			$gt = Get-Text $gItem "dcsset:groupType"
-			# periodAdditionBegin/End: non-default = либо dcscor:Field (path), либо
-			# date ≠ 0001-01-01T00:00:00. Сохраняем строкой — compile auto-detect тип.
+
+
 			$pabN = $gItem.SelectSingleNode("dcsset:periodAdditionBegin", $ns)
 			$paeN = $gItem.SelectSingleNode("dcsset:periodAdditionEnd", $ns)
 			$pab = $null; $pae = $null
@@ -2278,27 +2276,27 @@ function Get-GroupFields {
 	return ,$gFields
 }
 
-# Read a {groupItems, order, selection} sub-block (for table column/row, chart point/series).
-# Skips Auto-only order/selection (they are platform defaults).
+
+
 function Build-TableAxisBlock {
 	param($node, [string]$loc, [bool]$includeName = $false)
 	$entry = [ordered]@{}
-	# name доступен на любой оси (column/row/point/series): убираем флаг includeName
+
 	$nm = Get-Text $node "dcsset:name"
 	if ($nm) { $entry['name'] = $nm }
 	$gf = Get-GroupFields -parentNode $node -loc $loc
 	if ($gf.Count -gt 0) { $entry['groupFields'] = $gf }
-	# filter block on column/row/point/series
+
 	$fNode = $node.SelectSingleNode("dcsset:filter", $ns)
 	if ($fNode -and $fNode.SelectNodes("dcsset:item", $ns).Count -gt 0) {
 		$fa = @()
 		foreach ($fc in $fNode.SelectNodes("dcsset:item", $ns)) { $fa += (Build-FilterItem -itemNode $fc -loc "$loc/filter") }
 		$entry['filter'] = $fa
 	}
-	# order/selection — всегда явные (принцип «декомпилятор всегда явный»): [Auto] сохраняем как есть,
-	# отсутствие/пустоту эмитим как [] — иначе compile впаяет дефолтный Auto (round-trip рвётся на
-	# осях без выбора, напр. ветки use=false). [] на входе compile → эмитит ничего = «нет выбора».
-	# NB: прямое присваивание @() (не через if-выражение — там пустой массив схлопнется в $null).
+
+
+
+
 	$ordNode = $node.SelectSingleNode("dcsset:order", $ns)
 	if ($ordNode) {
 		$ordItems = Build-Order -ordNode $ordNode -loc "$loc/order"
@@ -2309,21 +2307,21 @@ function Build-TableAxisBlock {
 		$selItems = Build-Selection -selNode $selNode -loc "$loc/selection"
 		if ($selItems.Count -gt 0) { $entry['selection'] = $selItems } else { $entry['selection'] = @() }
 	} else { $entry['selection'] = @() }
-	# conditionalAppearance block
+
 	$caN = $node.SelectSingleNode("dcsset:conditionalAppearance", $ns)
 	if ($caN) {
 		$ca = Build-ConditionalAppearance -caNode $caN -loc "$loc/ca"
 		if ($ca.Count -gt 0) { $entry['conditionalAppearance'] = $ca }
 	}
-	# outputParameters block
+
 	$opNode = $node.SelectSingleNode("dcsset:outputParameters", $ns)
 	$op = Build-OutputParameters -opNode $opNode
 	if ($op -and $op.Count -gt 0) { $entry['outputParameters'] = $op }
-	# nested children (StructureItemGroup внутри table row/column или chart axis)
+
 	$children = Build-Structure -node $node -loc "$loc/children"
 	if ($children.Count -gt 0) { $entry['children'] = $children }
-	# user-settings on the axis itself
-	# viewMode: сохраняем даже Normal если node присутствует
+
+
 	$avmNode = $node.SelectSingleNode("dcsset:viewMode", $ns)
 	if ($avmNode) { $entry['viewMode'] = $avmNode.InnerText }
 	$ausid = Get-Text $node "dcsset:userSettingID"
@@ -2333,14 +2331,14 @@ function Build-TableAxisBlock {
 		$ausPres = Get-MLText $ausPresNode
 		if ($ausPres) { $entry['userSettingPresentation'] = $ausPres }
 	}
-	# itemsViewMode на axis (column/row/point/series)
+
 	$aivmNode = $node.SelectSingleNode("dcsset:itemsViewMode", $ns)
 	if ($aivmNode) { $entry['itemsViewMode'] = $aivmNode.InnerText }
 	return $entry
 }
 
-# Build structure recursively. Returns array of structure items (object form).
-# Caller can later try to fold linear chain into string shorthand.
+
+
 function Build-Structure {
 	param($node, [string]$loc)
 	if (-not $node) { return @() }
@@ -2362,8 +2360,8 @@ function Build-Structure {
 				$rows += (Build-TableAxisBlock -node $rn -loc "$loc/$idx/row" -includeName $true)
 			}
 			if ($rows.Count -gt 0) { $entry['rows'] = $rows }
-			# top-level selection / outputParameters / conditionalAppearance на самой
-			# таблице (отдельно от row/column)
+
+
 			$tSelN = $it.SelectSingleNode("dcsset:selection", $ns)
 			if ($tSelN) {
 				$tSelI = Build-Selection -selNode $tSelN -loc "$loc/$idx/selection"
@@ -2377,10 +2375,10 @@ function Build-Structure {
 				$tCa = Build-ConditionalAppearance -caNode $tCaN -loc "$loc/$idx/ca"
 				if ($tCa.Count -gt 0) { $entry['conditionalAppearance'] = $tCa }
 			}
-			# use=false на самой таблице — отключённая ветка
+
 			$tUse = Get-Text $it "dcsset:use"
 			if ($tUse -eq 'false') { $entry['use'] = $false }
-			# viewMode / userSettingID / userSettingPresentation / itemsViewMode / rowsViewMode / columnsViewMode на самой таблице
+
 			foreach ($ch in $it.ChildNodes) {
 				if ($ch.NodeType -ne 'Element' -or $ch.NamespaceURI -ne 'http://v8.1c.ru/8.1/data-composition-system/settings') { continue }
 				if ($ch.LocalName -eq 'viewMode' -and -not $entry.Contains('viewMode')) { $entry['viewMode'] = $ch.InnerText }
@@ -2434,8 +2432,8 @@ function Build-Structure {
 			$entry = [ordered]@{ type = 'chart' }
 			$nm = Get-Text $it "dcsset:name"
 			if ($nm) { $entry['name'] = $nm }
-			# point/series — может быть несколько (multi-series диаграмма).
-			# Single → сохраняем как object (backward-compat); >1 → массив.
+
+
 			$pnList = $it.SelectNodes("dcsset:point", $ns)
 			if ($pnList.Count -eq 1) {
 				$entry['points'] = Build-TableAxisBlock -node $pnList[0] -loc "$loc/$idx/point"
@@ -2454,9 +2452,9 @@ function Build-Structure {
 				foreach ($s in $snList) { $sArr += (Build-TableAxisBlock -node $s -loc "$loc/$idx/series[$si]"); $si++ }
 				$entry['series'] = $sArr
 			}
-			# Selection (chart values) — сохраняем даже [Auto] для bit-perfect presence
-			# chart-level selection — всегда явно ([] при отсутствии/пустоте, иначе compile впаяет Auto).
-			# NB: прямое присваивание @() (не через if-выражение — пустой массив там схлопнется в $null).
+
+
+
 			$selN = $it.SelectSingleNode("dcsset:selection", $ns)
 			if ($selN) {
 				$selI = Build-Selection -selNode $selN -loc "$loc/$idx/selection"
@@ -2465,10 +2463,10 @@ function Build-Structure {
 			$opN = $it.SelectSingleNode("dcsset:outputParameters", $ns)
 			$op = Build-OutputParameters -opNode $opN
 			if ($op -and $op.Count -gt 0) { $entry['outputParameters'] = $op }
-			# use=false на самой диаграмме — отключённая ветка
+
 			$chUse = Get-Text $it "dcsset:use"
 			if ($chUse -eq 'false') { $entry['use'] = $false }
-			# viewMode / userSettingID / userSettingPresentation / itemsViewMode / pointsViewMode / seriesViewMode на chart
+
 			foreach ($ch in $it.ChildNodes) {
 				if ($ch.NodeType -ne 'Element' -or $ch.NamespaceURI -ne 'http://v8.1c.ru/8.1/data-composition-system/settings') { continue }
 				if ($ch.LocalName -eq 'viewMode' -and -not $entry.Contains('viewMode')) { $entry['viewMode'] = $ch.InnerText }
@@ -2485,28 +2483,28 @@ function Build-Structure {
 			$idx++
 			continue
 		}
-		# <dcsset:item> без xsi:type → StructureItemGroup (default form, встречается
-		# во вложенных children внутри table row / structure group)
+
+
 		if ($xt -and $xt -ne 'StructureItemGroup') {
 			$items += (New-Sentinel -kind "StructureItem:$xt" -loc $loc -detail 'Тип структуры пока не покрыт')
 			$idx++
 			continue
 		}
 		$entry = [ordered]@{}
-		# use=false на самой группе — отключённая ветка структуры
+
 		$gUse = Get-Text $it "dcsset:use"
 		if ($gUse -eq 'false') { $entry['use'] = $false }
-		# Optional name
+
 		$nm = Get-Text $it "dcsset:name"
 		if ($nm) { $entry['name'] = $nm }
-		# groupItems → groupFields (через общий Get-GroupFields с object form поддержкой)
+
 		$gFields = Get-GroupFields -parentNode $it -loc $loc
 		if ($gFields.Count -gt 0) { $entry['groupFields'] = $gFields }
 
-		# Local selection/order — всегда явные: [Auto] как есть, отсутствие/пустоту как [] (иначе compile
-		# впаяет дефолтный Auto → round-trip рвётся на группах без выбора, напр. ветки use=false).
-		# [] не Auto-only → Try-StructureShorthand не свернёт такую группу в shorthand (и не добавит Auto).
-		# NB: прямое присваивание @() (не через if-выражение — пустой массив там схлопнется в $null).
+
+
+
+
 		$selNode = $it.SelectSingleNode("dcsset:selection", $ns)
 		if ($selNode) {
 			$selItems = Build-Selection -selNode $selNode -loc "$loc/selection"
@@ -2518,38 +2516,38 @@ function Build-Structure {
 			if ($ordItems.Count -gt 0) { $entry['order'] = $ordItems } else { $entry['order'] = @() }
 		} else { $entry['order'] = @() }
 		if ($ordNode) {
-			# Block-level viewMode/userSettingID на <dcsset:order>
+
 			foreach ($ch in $ordNode.ChildNodes) {
 				if ($ch.NodeType -ne 'Element' -or $ch.NamespaceURI -ne 'http://v8.1c.ru/8.1/data-composition-system/settings') { continue }
 				if ($ch.LocalName -eq 'viewMode') { $entry['orderViewMode'] = $ch.InnerText }
 				elseif ($ch.LocalName -eq 'userSettingID') { $entry['orderUserSettingID'] = 'auto' }
 			}
 		}
-		# Local filter
+
 		$filterNode = $it.SelectSingleNode("dcsset:filter", $ns)
 		if ($filterNode -and $filterNode.SelectNodes("dcsset:item", $ns).Count -gt 0) {
 			$f = @()
 			foreach ($fc in $filterNode.SelectNodes("dcsset:item", $ns)) { $f += (Build-FilterItem -itemNode $fc -loc "$loc/filter") }
 			$entry['filter'] = $f
 		}
-		# Local conditionalAppearance
+
 		$caNode = $it.SelectSingleNode("dcsset:conditionalAppearance", $ns)
 		if ($caNode) {
 			$ca = Build-ConditionalAppearance -caNode $caNode -loc "$loc/ca"
 			if ($ca.Count -gt 0) { $entry['conditionalAppearance'] = $ca }
 		}
-		# Local outputParameters
+
 		$opNode = $it.SelectSingleNode("dcsset:outputParameters", $ns)
 		$op = Build-OutputParameters -opNode $opNode
 		if ($op -and $op.Count -gt 0) { $entry['outputParameters'] = $op }
 
-		# Children — recursive
+
 		$children = Build-Structure -node $it -loc "$loc/children"
 		if ($children.Count -gt 0) { $entry['children'] = $children }
 
-		# viewMode / itemsViewMode / userSettingID / userSettingPresentation
-		# на самой группе. Читаем direct-child <dcsset:*> (избегаем item-level
-		# vars из selection/filter/order).
+
+
+
 		$gvm = $null; $givm = $null; $gusid = $null; $guspNode = $null
 		foreach ($ch in $it.ChildNodes) {
 			if ($ch.NodeType -ne 'Element' -or $ch.NamespaceURI -ne 'http://v8.1c.ru/8.1/data-composition-system/settings') { continue }
@@ -2558,8 +2556,8 @@ function Build-Structure {
 			elseif ($ch.LocalName -eq 'userSettingID' -and $null -eq $gusid) { $gusid = $ch.InnerText }
 			elseif ($ch.LocalName -eq 'userSettingPresentation' -and $null -eq $guspNode) { $guspNode = $ch }
 		}
-		# Preserve explicit values (even Normal) so compile bit-perfect roundtrip works:
-		# platform emits viewMode on some StructureItemGroup shapes but not others.
+
+
 		if ($null -ne $gvm) { $entry['viewMode'] = $gvm }
 		if ($null -ne $givm) { $entry['itemsViewMode'] = $givm }
 		if ($gusid) { $entry['userSettingID'] = 'auto' }
@@ -2574,11 +2572,11 @@ function Build-Structure {
 	return ,$items
 }
 
-# True when selection/order is just the single auto element ("Auto") that the
-# compiler adds by default to every shorthand group — folding such a group back
-# to shorthand is bit-perfect (Parse-StructureShorthand re-adds it on compile).
-# Disabled auto ({auto,use}), mixed lists ("Поле","Auto") and explicit fields
-# are objects / non-singleton lists and won't match → those keep object form.
+
+
+
+
+
 function Is-AutoOnly($val) {
 	if ($null -eq $val) { return $false }
 	$arr = @($val)
@@ -2586,17 +2584,17 @@ function Is-AutoOnly($val) {
 	return ($arr[0] -is [string]) -and ($arr[0] -eq 'Auto')
 }
 
-# Try to fold a structure tree into string shorthand "A > B > details".
-# Conditions: linear chain (each level has exactly one child), each level is
-# a plain group with single groupField and no local filter; selection/order are
-# allowed only when they are the default single "Auto" element (see Is-AutoOnly).
+
+
+
+
 function Try-StructureShorthand {
 	param($items)
 	if ($items.Count -ne 1) { return $null }
 	$parts = @()
 	$cur = $items[0]
 	while ($null -ne $cur) {
-		# Disallow extras
+
 		if ($cur.Contains('type') -and $cur['type'] -ne 'group') { return $null }
 		if ($cur.Contains('name')) { return $null }
 		if ($cur.Contains('selection') -and -not (Is-AutoOnly $cur['selection'])) { return $null }
@@ -2611,12 +2609,12 @@ function Try-StructureShorthand {
 		if ($cur.Contains('outputParameters')) { return $null }
 		$gfs = $cur['groupFields']
 		if ($null -eq $gfs -or $gfs.Count -eq 0) {
-			# details level (terminal)
+
 			$parts += 'details'
 			break
 		}
 		if ($gfs.Count -ne 1) { return $null }
-		# Только простые имена-строки сворачиваем в shorthand
+
 		if ($gfs[0] -isnot [string]) { return $null }
 		$parts += $gfs[0]
 		$children = $cur['children']
@@ -2627,9 +2625,9 @@ function Try-StructureShorthand {
 	return ($parts -join ' > ')
 }
 
-# --- 4. dataSources ---
 
-# Резолв outputPath и загрузка user-стилей до обработки шаблонов
+
+
 $script:outputDir = $null
 $script:outputBasename = $null
 if ($OutputPath) {
@@ -2648,13 +2646,13 @@ foreach ($dsn in $dsourceNodes) {
 	$tp = Get-Text $dsn "r:dataSourceType"
 	$dataSources += [ordered]@{ name = $nm; type = $tp }
 }
-# Default: single ИсточникДанных1/Local → omit from output
+
 $emitDataSources = $true
 if ($dataSources.Count -eq 1 -and $dataSources[0].name -eq 'ИсточникДанных1' -and $dataSources[0].type -eq 'Local') {
 	$emitDataSources = $false
 }
 
-# --- 5. dataSets ---
+
 
 function Build-DataSet {
 	param($dsNode, [string]$loc)
@@ -2673,8 +2671,8 @@ function Build-DataSet {
 		'DataSetUnion' {
 			$nested = @()
 			$ni = 0
-			# Inner Union datasets are wrapped as <item xsi:type="..."> in real 1C output.
-			# Accept <dataSet> too for backward compatibility with older builds.
+
+
 			$innerNodes = @($dsNode.SelectNodes("r:item", $ns)) + @($dsNode.SelectNodes("r:dataSet", $ns))
 			foreach ($nNode in $innerNodes) {
 				$nested += (Build-DataSet -dsNode $nNode -loc "$loc/items[$ni]")
@@ -2687,7 +2685,7 @@ function Build-DataSet {
 		}
 	}
 
-	# Fields (Query, Object, and Union itself can all have fields)
+
 	$fieldNodes = $dsNode.SelectNodes("r:field", $ns)
 	if ($fieldNodes.Count -gt 0) {
 		$fields = @()
@@ -2697,7 +2695,7 @@ function Build-DataSet {
 			if ($fxsi -eq 'DataSetFieldField') {
 				$fields += (Build-Field -fieldNode $fn -loc "$loc/field[$fi]")
 			} elseif ($fxsi -eq 'DataSetFieldFolder') {
-				# Поле-папка для UI-группировки (только dataPath+title, без типа/роли)
+
 				$folderObj = [ordered]@{
 					field = (Get-Text $fn "r:dataPath")
 					folder = $true
@@ -2714,7 +2712,7 @@ function Build-DataSet {
 		$ds['fields'] = $fields
 	}
 
-	# dataSource attachment — omit if matches default (Union has no dataSource)
+
 	if ($xsiType -ne 'DataSetUnion') {
 		$dsSrc = Get-Text $dsNode "r:dataSource"
 		if ($emitDataSources -and $dsSrc) { $ds['dataSource'] = $dsSrc }
@@ -2731,7 +2729,7 @@ foreach ($dsNode in $dsNodes) {
 	$dsi++
 }
 
-# --- 5a-bis. dataSetLinks ---
+
 
 $dataSetLinks = @()
 $dslNodes = $root.SelectNodes("r:dataSetLink", $ns)
@@ -2752,7 +2750,7 @@ foreach ($dslNode in $dslNodes) {
 	$dataSetLinks += $link
 }
 
-# --- 5b. calculatedFields ---
+
 
 $calculatedFields = @()
 $cfNodes = $root.SelectNodes("r:calculatedField", $ns)
@@ -2762,13 +2760,13 @@ foreach ($cf in $cfNodes) {
 	$ci++
 }
 
-# --- 5c. totalFields ---
+
 
 $totalFields = @()
 $tfNodes = $root.SelectNodes("r:totalField", $ns)
 foreach ($tf in $tfNodes) { $totalFields += (Build-TotalField -tfNode $tf) }
 
-# --- 5d. parameters with autoDates folding ---
+
 
 $script:autoDatesCompanions = @{}
 
@@ -2780,9 +2778,9 @@ foreach ($p in $pNodes) {
 	$pi++
 }
 
-# Detect autoDates: for each StandardPeriod parameter P, look for two siblings with
-# expression "&P.ДатаНачала" and "&P.ДатаОкончания". If both found, mark P with @autoDates
-# and remove the companions.
+
+
+
 $paramByName = @{}
 foreach ($p in $paramsRaw) { $paramByName[$p.name] = $p }
 
@@ -2800,13 +2798,13 @@ foreach ($p in $paramsRaw) {
 		if ($q.expression -eq $startExpr) { $startMatch = $q.name }
 		elseif ($q.expression -eq $endExpr) { $endMatch = $q.name }
 	}
-	# Fold ТОЛЬКО если companion-имена точно "НачалоПериода"/"КонецПериода" БЕЗ суффикса.
-	# Иначе compile (который генерирует именно эти имена + type=date + DateFractions=Date)
-	# не сможет вернуть bit-perfect для отчётов с шаблоном "Период<X>" → "НачалоПериода<X>"/
-	# "КонецПериода<X>" + DateFractions=DateTime. Оставляем как явные параметры.
-	# Также НЕ сворачиваем если companions имеют availableAsField=false — compile
-	# auto-gen не передаёт этот атрибут (ERP-стиль без него; БСП-стиль с ним —
-	# вариативность не выразима через @autoDates флаг, пусть companions останутся явными).
+
+
+
+
+
+
+
 	$beginP = if ($startMatch) { $paramByName[$startMatch] } else { $null }
 	$endP   = if ($endMatch)   { $paramByName[$endMatch]   } else { $null }
 	$hasNotAField = ($beginP -and $beginP.notAField) -or ($endP -and $endP.notAField)
@@ -2825,7 +2823,7 @@ foreach ($p in $paramsRaw) {
 	$parameters += (Render-Parameter -p $p)
 }
 
-# --- 6. Build top-level JSON object ---
+
 
 $out = [ordered]@{}
 if ($emitDataSources) { $out['dataSources'] = $dataSources }
@@ -2835,7 +2833,7 @@ if ($calculatedFields.Count -gt 0) { $out['calculatedFields'] = $calculatedField
 if ($totalFields.Count -gt 0)      { $out['totalFields'] = $totalFields }
 if ($parameters.Count -gt 0)       { $out['parameters'] = $parameters }
 
-# --- 5e. templates ---
+
 
 $templates = @()
 $tNodes = $root.SelectNodes("r:template", $ns)
@@ -2846,8 +2844,8 @@ foreach ($tn in $tNodes) {
 }
 if ($templates.Count -gt 0) { $out['templates'] = $templates }
 
-# --- 5e2. fieldTemplates ---
-# Привязка <fieldTemplate><field/><template/></fieldTemplate> поля к именованному area-template.
+
+
 
 $fieldTemplates = @()
 foreach ($ftn in $root.SelectNodes("r:fieldTemplate", $ns)) {
@@ -2857,10 +2855,10 @@ foreach ($ftn in $root.SelectNodes("r:fieldTemplate", $ns)) {
 }
 if ($fieldTemplates.Count -gt 0) { $out['fieldTemplates'] = $fieldTemplates }
 
-# --- 5f. groupTemplates ---
+
 
 $groupTemplates = @()
-# <groupHeaderTemplate> → templateType = "GroupHeader"
+
 foreach ($ght in $root.SelectNodes("r:groupHeaderTemplate", $ns)) {
 	$entry = [ordered]@{}
 	$gn = Get-Text $ght "r:groupName"
@@ -2871,7 +2869,7 @@ foreach ($ght in $root.SelectNodes("r:groupHeaderTemplate", $ns)) {
 	$entry['template'] = Get-Text $ght "r:template"
 	$groupTemplates += $entry
 }
-# <groupTemplate> → templateType from inner <templateType>
+
 foreach ($gt in $root.SelectNodes("r:groupTemplate", $ns)) {
 	$entry = [ordered]@{}
 	$gn = Get-Text $gt "r:groupName"
@@ -2884,7 +2882,7 @@ foreach ($gt in $root.SelectNodes("r:groupTemplate", $ns)) {
 }
 if ($groupTemplates.Count -gt 0) { $out['groupTemplates'] = $groupTemplates }
 
-# --- 5g. settingsVariants ---
+
 
 $settingsVariants = @()
 $svNodes = $root.SelectNodes("r:settingsVariant", $ns)
@@ -2897,7 +2895,7 @@ foreach ($sv in $svNodes) {
 	$settingsNode = $sv.SelectSingleNode("dcsset:settings", $ns)
 	$settings = [ordered]@{}
 
-	# Helper: read block-level <dcsset:viewMode> (direct child, not item-level)
+
 	function Get-BlockVM($node) {
 		if (-not $node) { return $null }
 		foreach ($child in $node.ChildNodes) {
@@ -2908,7 +2906,7 @@ foreach ($sv in $svNodes) {
 		return $null
 	}
 
-	# Block-level userSettingID (direct child of selection/filter/order/conditionalAppearance).
+
 	function Get-BlockUSID($node) {
 		if (-not $node) { return $null }
 		foreach ($child in $node.ChildNodes) {
@@ -2919,7 +2917,7 @@ foreach ($sv in $svNodes) {
 		return $null
 	}
 
-	# userFields — пользовательские вычисляемые поля (Expression / Case)
+
 	$ufNode = $settingsNode.SelectSingleNode("dcsset:userFields", $ns)
 	if ($ufNode) {
 		$ufList = @()
@@ -2988,20 +2986,20 @@ foreach ($sv in $svNodes) {
 		if ($ufList.Count -gt 0) { $settings['userFields'] = $ufList }
 	}
 
-	# selection (top-level)
+
 	$selTop = $settingsNode.SelectSingleNode("dcsset:selection", $ns)
 	$selItems = Build-Selection -selNode $selTop -loc "variant[$vi]/selection"
-	# selection и structure варианта — всегда явные: без ключа compile достроит вариант сам (поля наборов,
-	# детальные записи), и пустой в XML вариант после круга начнёт выводить данные. [] = «нет».
-	# NB: прямое присваивание @() (не через if-выражение — там пустой массив схлопнется в $null).
+
+
+
 	if ($selItems.Count -gt 0) { $settings['selection'] = $selItems } else { $settings['selection'] = @() }
-	# Block-level viewMode/userSettingID: preserve exact presence (even Normal) for bit-perfect
+
 	$svm = Get-BlockVM $selTop
 	if ($null -ne $svm) { $settings['selectionViewMode'] = $svm }
 	$susid = Get-BlockUSID $selTop
 	if ($susid) { $settings['selectionUserSettingID'] = 'auto' }
 
-	# filter
+
 	$fTop = $settingsNode.SelectSingleNode("dcsset:filter", $ns)
 	if ($fTop -and $fTop.SelectNodes("dcsset:item", $ns).Count -gt 0) {
 		$fa = @()
@@ -3013,7 +3011,7 @@ foreach ($sv in $svNodes) {
 	$fusid = Get-BlockUSID $fTop
 	if ($fusid) { $settings['filterUserSettingID'] = 'auto' }
 
-	# order
+
 	$ordTop = $settingsNode.SelectSingleNode("dcsset:order", $ns)
 	$ordItems = Build-Order -ordNode $ordTop -loc "variant[$vi]/order"
 	if ($ordItems.Count -gt 0) { $settings['order'] = $ordItems }
@@ -3022,7 +3020,7 @@ foreach ($sv in $svNodes) {
 	$ousid = Get-BlockUSID $ordTop
 	if ($ousid) { $settings['orderUserSettingID'] = 'auto' }
 
-	# conditionalAppearance
+
 	$caTop = $settingsNode.SelectSingleNode("dcsset:conditionalAppearance", $ns)
 	if ($caTop) {
 		$ca = Build-ConditionalAppearance -caNode $caTop -loc "variant[$vi]/ca"
@@ -3033,17 +3031,17 @@ foreach ($sv in $svNodes) {
 	$causid = Get-BlockUSID $caTop
 	if ($causid) { $settings['conditionalAppearanceUserSettingID'] = 'auto' }
 
-	# outputParameters
+
 	$opTop = $settingsNode.SelectSingleNode("dcsset:outputParameters", $ns)
 	$op = Build-OutputParameters -opNode $opTop
 	if ($op -and $op.Count -gt 0) { $settings['outputParameters'] = $op }
 
-	# dataParameters
+
 	$dpTop = $settingsNode.SelectSingleNode("dcsset:dataParameters", $ns)
 	$dp = Build-DataParameters -dpNode $dpTop -topParams $paramsRaw
 	if ($null -ne $dp) { $settings['dataParameters'] = $dp }
 
-	# structure — top-level <dcsset:item> children of <dcsset:settings>
+
 	$structItems = Build-Structure -node $settingsNode -loc "variant[$vi]/structure"
 	if ($structItems.Count -gt 0) {
 		$short = Try-StructureShorthand $structItems
@@ -3051,11 +3049,11 @@ foreach ($sv in $svNodes) {
 		else        { $settings['structure'] = $structItems }
 	} else { $settings['structure'] = @() }
 
-	# <dcsset:itemsViewMode> on settings — preserve presence (even Normal)
+
 	$sivmNode = $settingsNode.SelectSingleNode("dcsset:itemsViewMode", $ns)
 	if ($sivmNode) { $settings['itemsViewMode'] = $sivmNode.InnerText }
 
-	# <dcsset:additionalProperties> — key→value свойства варианта (URL, имя, GUID и т.п.)
+
 	$apNode = $settingsNode.SelectSingleNode("dcsset:additionalProperties", $ns)
 	if ($apNode) {
 		$apDict = [ordered]@{}
@@ -3075,7 +3073,7 @@ foreach ($sv in $svNodes) {
 }
 if ($settingsVariants.Count -gt 0) { $out['settingsVariants'] = $settingsVariants }
 
-# --- 7. Serialize ---
+
 
 $json = ConvertTo-CompactJson -obj $out
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# subsystem-validate v1.6 — Validate 1C subsystem XML structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Validates subsystem XML file structure, properties, content items, child objects."""
 import sys, os, argparse, re
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -98,8 +98,8 @@ def find_duplicates(items):
     return dupes
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -114,8 +114,8 @@ def root_version(xml_path):
     return None
 
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -129,8 +129,8 @@ def _sg_is_external_root(xml_path):
     return False
 
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 def find_dump_anchor(start_dir):
     d = start_dir
     for _ in range(15):
@@ -165,7 +165,7 @@ def main():
     max_errors = args.MaxErrors
     out_file = args.OutFile
 
-    # --- Resolve path ---
+
     if not os.path.isabs(subsystem_path):
         subsystem_path = os.path.join(os.getcwd(), subsystem_path)
 
@@ -181,7 +181,7 @@ def main():
             print(f'[ERROR] No {dir_name}.xml found in directory: {subsystem_path}')
             sys.exit(1)
 
-    # File not found -- check Dir/Name/Name.xml -> Dir/Name.xml
+
     if not os.path.exists(subsystem_path):
         fn = os.path.splitext(os.path.basename(subsystem_path))[0]
         pd = os.path.dirname(subsystem_path)
@@ -197,7 +197,7 @@ def main():
     resolved_path = os.path.abspath(subsystem_path)
     r = Reporter(max_errors, detailed)
 
-    # --- 1. XML well-formedness + root structure ---
+
     xml_doc = None
     try:
         xml_parser = etree.XMLParser(remove_blank_text=False)
@@ -224,7 +224,7 @@ def main():
             else:
                 r.error('1. Root structure: invalid or missing uuid')
 
-    # --- Properties checks ---
+
     props = None
     if not r.stopped:
         props_list = sub.findall('md:Properties', NS)
@@ -235,7 +235,7 @@ def main():
 
     sub_name = ''
     if not r.stopped:
-        # --- 2. Required properties ---
+
         required_props = [
             'Name', 'Synonym', 'Comment', 'IncludeHelpInContents',
             'IncludeInCommandInterface', 'UseOneCommand', 'Explanation',
@@ -252,13 +252,13 @@ def main():
         else:
             r.error(f'2. Properties: missing: {", ".join(missing)}')
 
-        # --- 3. Name ---
+
         name_el = props.find('md:Name', NS)
         sub_name = (name_el.text or '').strip() if name_el is not None else ''
 
         r.out('')
         r.out(f'=== Validation: Subsystem.{sub_name} ===')
-        # Re-insert header at position 0
+
         header_line = f'=== Validation: Subsystem.{sub_name} ==='
         r.lines.insert(0, '')
         r.lines.insert(0, header_line)
@@ -270,7 +270,7 @@ def main():
         else:
             r.error(f'3. Name: "{sub_name}" - invalid identifier')
 
-        # --- 4. Synonym ---
+
         syn_el = props.find('md:Synonym', NS)
         if syn_el is not None and len(syn_el) > 0:
             items = syn_el.findall('v8:item', NS)
@@ -287,7 +287,7 @@ def main():
         else:
             r.warn('4. Synonym: empty or missing')
 
-        # --- 5. Boolean properties ---
+
         bool_props = ['IncludeHelpInContents', 'IncludeInCommandInterface', 'UseOneCommand']
         bool_ok = True
         bool_vals = {}
@@ -302,7 +302,7 @@ def main():
         if bool_ok:
             r.ok('5. Boolean properties: valid')
 
-        # --- 6. Content items format ---
+
         content_el = props.find('md:Content', NS)
         content_items = []
         if content_el is not None and len(content_el) > 0:
@@ -327,7 +327,7 @@ def main():
         else:
             r.ok('6. Content: empty (no items)')
 
-        # --- 7. Content duplicates ---
+
         if len(content_items) > 0:
             dupes = find_duplicates(content_items)
             if dupes:
@@ -335,7 +335,7 @@ def main():
             else:
                 r.ok('7. Content: no duplicates')
 
-        # --- 8. ChildObjects entries non-empty ---
+
         child_objs = sub.find('md:ChildObjects', NS)
         child_names = []
         if child_objs is not None and len(child_objs) > 0:
@@ -357,7 +357,7 @@ def main():
         else:
             r.ok('8. ChildObjects: empty (leaf subsystem)')
 
-        # --- 9. ChildObjects duplicates ---
+
         if len(child_names) > 0:
             dupes = find_duplicates(child_names)
             if dupes:
@@ -365,7 +365,7 @@ def main():
             else:
                 r.ok('9. ChildObjects: no duplicates')
 
-        # --- 10. ChildObjects files exist ---
+
         if len(child_names) > 0:
             parent_dir = os.path.dirname(resolved_path)
             base_name = os.path.splitext(os.path.basename(resolved_path))[0]
@@ -380,7 +380,7 @@ def main():
             else:
                 r.warn(f'10. ChildObjects files: missing: {", ".join(missing_files)}')
 
-        # --- 11. CommandInterface.xml ---
+
         parent_dir2 = os.path.dirname(resolved_path)
         base_name2 = os.path.splitext(os.path.basename(resolved_path))[0]
         ci_path = os.path.join(parent_dir2, base_name2, 'Ext', 'CommandInterface.xml')
@@ -393,7 +393,7 @@ def main():
         else:
             r.ok('11. CommandInterface: not present')
 
-        # --- 12. Picture format ---
+
         pic_el = props.find('md:Picture', NS)
         if pic_el is not None and len(pic_el) > 0:
             pic_ref = pic_el.find('xr:Ref', NS)
@@ -408,7 +408,7 @@ def main():
         else:
             r.ok('12. Picture: empty (not set)')
 
-        # --- 13. UseOneCommand constraint ---
+
         use_one = bool_vals.get('UseOneCommand', '')
         if use_one == 'true':
             if len(content_items) == 1:
@@ -418,12 +418,12 @@ def main():
         else:
             r.ok('13. UseOneCommand: false (no constraint)')
 
-        # --- 14. Format version: тела Ext/*.xml — как у дескриптора; сверка с выгрузкой ---
-        # Дескриптор подсистемы и её штампованные тела (CommandInterface.xml, Help.xml) платформа загружает
-        # только в одной версии формата: «Версия формата загружаемого файла … отличается от версии формата
-        # ранее загруженных файлов». Вложенные подсистемы — отдельные объекты. С остальной выгрузкой
-        # подсистема может расходиться — платформа такое грузит, это лишь неоднородность выгрузки (типично
-        # после мержа веток, выгруженных разными платформами).
+
+
+
+
+
+
         if version:
             sub_ext_dir = os.path.join(parent_dir2, base_name2, 'Ext')
             ver_bodies_ok = 0
@@ -449,7 +449,7 @@ def main():
             elif ver_errors == 0 and (ver_bodies_ok > 0 or dump_ver):
                 r.ok(f'14. Format version: {version}, matches the stamped parts and the dump')
 
-    # --- Finalize ---
+
     checks = r.ok_count + r.errors + r.warnings
     if r.errors == 0 and r.warnings == 0 and not detailed:
         result = f'=== Validation OK: Subsystem.{sub_name} ({checks} checks) ==='

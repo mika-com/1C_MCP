@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# role-validate v1.7 — Validate 1C role Rights.xml structure
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 """Validates role Rights.xml: root element, global flags, objects, rights, RLS, templates."""
 import sys, os, argparse, re
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -14,7 +14,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -34,7 +34,7 @@ GUID_PATTERN = re.compile(
 
 RIGHTS_NS = 'http://v8.1c.ru/8.2/roles'
 
-# --- Known rights per object type ---
+
 KNOWN_RIGHTS = {
     'Configuration': [
         'Administration', 'DataAdministration', 'UpdateDataBaseConfiguration',
@@ -160,9 +160,9 @@ KNOWN_RIGHTS = {
     ],
 }
 
-# Виды вложенности (предпоследний сегмент пути) → допустимые права. Списки сняты с корпуса
-# типовых конфигураций и с выгрузки роли, где права проставлены по всему дереву редактора:
-# догадкам тут не место — закрытый список превращает промах в ложный отказ.
+
+
+
 NESTED_KIND_RIGHTS = {
     'Attribute': ['View', 'Edit'],
     'StandardAttribute': ['View', 'Edit'],
@@ -189,8 +189,8 @@ NESTED_KIND_RIGHTS = {
     ],
 }
 
-# Виды, существующие только у одного типа-родителя: без этой привязки
-# `Catalog.Товары.Field.Цена` прошёл бы как валидный вложенный объект.
+
+
 KIND_OWNERS = {
     'Table': 'ExternalDataSource',
     'Cube': 'ExternalDataSource',
@@ -203,16 +203,16 @@ KIND_OWNERS = {
     'IntegrationServiceChannel': 'IntegrationService',
 }
 
-# Подсказка формата для каждого вида сервиса: {0} подставляется как `Тип.Имя` из роли.
+
 SERVICE_LEAF_HINTS = {
     'WebService': '{0}.Operation.<Операция>',
     'HTTPService': '{0}.URLTemplate.<Шаблон>.Method.<Метод>',
     'IntegrationService': '{0}.IntegrationServiceChannel.<Канал>',
 }
 
-# Один и тот же вид под разными родителями имеет разный набор: измерение регистра —
-# View + Edit, измерение куба внешнего источника — только View. Объединять нельзя,
-# объединение молча разрешило бы Edit там, где платформа его не даёт.
+
+
+
 NESTED_KIND_RIGHTS_BY_TYPE = {
     'ExternalDataSource': {
         'Dimension': ['View'],
@@ -220,8 +220,8 @@ NESTED_KIND_RIGHTS_BY_TYPE = {
     },
 }
 
-# Типы без прав в ролях (в дереве редактора ролей их нет). Таблица НЕ управляет поведением —
-# отказ даёт отсутствие типа в KNOWN_RIGHTS; здесь только причина для сообщения.
+
+
 NO_RIGHTS_TYPES = [
     'Enum', 'CommonModule', 'DefinedType', 'CommonPicture', 'CommonTemplate', 'Language',
     'FunctionalOption', 'FunctionalOptionsParameter', 'EventSubscription', 'ScheduledJob',
@@ -298,8 +298,8 @@ def get_child_el(parent, local_name, ns):
     return None
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate).
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -314,8 +314,8 @@ def root_version(xml_path):
     return None
 
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -329,8 +329,8 @@ def _sg_is_external_root(xml_path):
     return False
 
 
-# Якорь выгрузки: корень автономной EPF/ERF либо Configuration.xml, ближайший вверх. Копия общего
-# эталона (семья find_dump_anchor, авторитет — meta-validate).
+
+
 def find_dump_anchor(start_dir):
     d = start_dir
     for _ in range(15):
@@ -348,8 +348,8 @@ def find_dump_anchor(start_dir):
     return None
 
 
-# Владелец тела X/Ext/<файл>.xml — дескриптор X.xml рядом с каталогом X. Копия общего эталона
-# (семья ext_body_owner, авторитет — form-validate).
+
+
 def ext_body_owner(body_path):
     ext_dir = os.path.dirname(body_path)
     if os.path.basename(ext_dir) != "Ext":
@@ -381,10 +381,10 @@ def main():
     if not os.path.isabs(rights_path):
         rights_path = os.path.join(os.getcwd(), rights_path)
 
-    # A: Directory → Ext/Rights.xml
+
     if os.path.isdir(rights_path):
         rights_path = os.path.join(rights_path, 'Ext', 'Rights.xml')
-    # B1: Missing Ext/
+
     if not os.path.exists(rights_path):
         fn = os.path.basename(rights_path)
         if fn == 'Rights.xml':
@@ -394,14 +394,14 @@ def main():
 
     resolved_path = os.path.abspath(rights_path)
 
-    # Auto-detect metadata: Roles/Name/Ext/Rights.xml → Roles/Name.xml
+
     ext_dir = os.path.dirname(resolved_path)
     role_dir = os.path.dirname(ext_dir)
     roles_dir = os.path.dirname(role_dir)
     role_dir_name = os.path.basename(role_dir)
     metadata_path = os.path.join(roles_dir, f'{role_dir_name}.xml')
 
-    # --- Output helpers ---
+
     lines = []
     errors = 0
     warnings = 0
@@ -426,7 +426,7 @@ def main():
         if errors >= args.MaxErrors:
             stopped = True
 
-    # --- 3. Validate Rights.xml ---
+
 
     def write_output(text):
         if out_file:
@@ -446,7 +446,7 @@ def main():
         write_output(result)
         sys.exit(1)
 
-    # 3a. Parse XML
+
     xml_doc = None
     try:
         xml_parser = etree.XMLParser(remove_blank_text=False)
@@ -462,7 +462,7 @@ def main():
     root_local = etree.QName(root.tag).localname
     root_ns = etree.QName(root.tag).namespace or ''
 
-    # 3b. Check root element
+
     if root_local != 'Rights':
         report_error(f"Root element is '{root_local}', expected 'Rights'")
     elif root_ns != RIGHTS_NS:
@@ -470,7 +470,7 @@ def main():
     else:
         report_ok('Root element: <Rights> with correct namespace')
 
-    # 3c. Global flags
+
     flag_names = ['setForNewObjects', 'setForAttributesByDefault', 'independentRightsOfChildObjects']
     flags_found = 0
     for fn in flag_names:
@@ -485,7 +485,7 @@ def main():
     if flags_found == 3:
         report_ok('3 global flags present')
 
-    # 3d. Objects
+
     objects = root.findall(f'{{{RIGHTS_NS}}}object')
     obj_count = len(objects)
     right_count = 0
@@ -507,8 +507,8 @@ def main():
         object_type = get_object_type(obj_name)
         is_nested = is_nested_object(obj_name)
 
-        # Тип проверяется ВСЕГДА, включая вложенные пути: раньше `Enum.Х.Attribute.Y`
-        # не проверялся вообще — ветка «unknown» стояла под `not is_nested`.
+
+
         nested_kind = get_nested_kind(obj_name) if is_nested else None
         type_known = object_type in KNOWN_RIGHTS
         if not type_known:
@@ -518,15 +518,15 @@ def main():
         elif is_nested and get_nested_rights(object_type, nested_kind) is None:
             report_error(f"{obj_name}: неизвестный вид вложенности '{nested_kind}'")
         elif not is_nested and object_type in SERVICE_LEAF_HINTS:
-            # Право на сервис целиком платформа игнорирует: проверяется лист (метод шаблона
-            # URL, операция, канал). Роль формально валидна и молча не работает — 403 на всех
-            # маршрутах, причина по симптому не читается. В Конфигураторе галки на корне
-            # сервиса нет вовсе, так что это недостижимое состояние, а не стилистика.
+
+
+
+
             hint = SERVICE_LEAF_HINTS[object_type].format(obj_name)
             report_error(f"{obj_name}: право на сервис целиком не действует — "
                          f"назначайте права на вложенные объекты: {hint}")
 
-        # Check rights
+
         for child in obj:
             if not isinstance(child.tag, str):
                 continue
@@ -552,7 +552,7 @@ def main():
                 elif rc_local == 'restrictionByCondition':
                     has_rls = True
                     rls_count += 1
-                    # Check condition not empty
+
                     cond_node = get_child_el(rc, 'condition', RIGHTS_NS)
                     if cond_node is None or not (cond_node.text or ''):
                         report_warn(f"{obj_name}: RLS condition for '{r_name}' is empty")
@@ -567,7 +567,7 @@ def main():
 
             right_count += 1
 
-            # Validate right name. Тип уже отвергнут выше — второй раз про него не пишем.
+
             if not type_known:
                 pass
             elif is_nested:
@@ -585,7 +585,7 @@ def main():
     if rls_count > 0:
         report_ok(f'{rls_count} RLS restrictions')
 
-    # 3e. Templates
+
     templates = root.findall(f'{{{RIGHTS_NS}}}restrictionTemplate')
     if len(templates) > 0:
         tpl_names = []
@@ -613,7 +613,7 @@ def main():
                 report_warn(f"Template '{t_name}': empty <condition>")
         report_ok(f'{len(templates)} templates: {", ".join(tpl_names)}')
 
-    # --- 4. Validate metadata (optional) ---
+
     inferred_role_name = ''
     if os.path.isfile(metadata_path):
         lines.append('')
@@ -622,7 +622,7 @@ def main():
             meta_parser = etree.XMLParser(remove_blank_text=False)
             meta_xml = etree.parse(metadata_path, meta_parser)
             meta_root = meta_xml.getroot()
-            # Find <Role> element anywhere
+
             role_node = None
             for el in meta_root.iter():
                 if isinstance(el.tag, str) and etree.QName(el.tag).localname == 'Role':
@@ -638,7 +638,7 @@ def main():
                 else:
                     report_error(f"Metadata: invalid UUID format '{uuid_val}'")
 
-                # Find Name
+
                 name_node = None
                 for el in role_node.iter():
                     if isinstance(el.tag, str) and etree.QName(el.tag).localname == 'Name':
@@ -651,7 +651,7 @@ def main():
                 else:
                     report_error('Metadata: <Name> is empty or missing')
 
-                # Find Synonym
+
                 syn_node = None
                 for el in role_node.iter():
                     if isinstance(el.tag, str) and etree.QName(el.tag).localname == 'Synonym':
@@ -665,11 +665,11 @@ def main():
         except etree.XMLSyntaxError as e:
             report_error(f'Metadata XML parse error: {e}')
 
-    # --- 4b. Format version: Rights.xml — как у дескриптора роли; сверка с выгрузкой ---
-    # Права и дескриптор роли платформа загружает только в одной версии формата: «Версия формата
-    # загружаемого файла … отличается от версии формата ранее загруженных файлов». С остальной выгрузкой
-    # роль может расходиться — платформа такое грузит, это лишь неоднородность выгрузки (типично после
-    # мержа веток, выгруженных разными платформами).
+
+
+
+
+
     rights_ver = root.get('version', '')
     if rights_ver:
         owner_path = ext_body_owner(resolved_path)
@@ -686,8 +686,8 @@ def main():
         elif owner_ver or dump_ver:
             report_ok(f'Format version: {rights_ver}, matches the descriptor and the dump')
 
-    # --- 5. Check registration in Configuration.xml ---
-    config_dir = os.path.dirname(roles_dir)            # config root
+
+    config_dir = os.path.dirname(roles_dir)
     config_xml_path = os.path.join(config_dir, 'Configuration.xml')
 
     if not inferred_role_name:
@@ -714,9 +714,9 @@ def main():
         except etree.XMLSyntaxError as e:
             report_warn(f'Configuration.xml: parse error \u2014 {e}')
 
-    # --- 6. Summary ---
 
-    # Insert header at position 0
+
+
     lines.insert(0, f'=== Validation: Role.{inferred_role_name} ===')
 
     checks = ok_count + errors + warnings

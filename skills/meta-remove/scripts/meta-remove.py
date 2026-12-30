@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# meta-remove v1.13 — Remove metadata object from 1C configuration dump
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -10,8 +10,8 @@ import sys
 import shutil
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -19,7 +19,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -33,12 +33,12 @@ def ci_parse_args(parser, argv=None):
 
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -104,7 +104,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -208,7 +208,7 @@ def assert_edit_allowed(target_path, require):
     except Exception:
         return
 
-# --- Type -> plural directory mapping ---
+
 
 TYPE_PLURAL_MAP = {
     "Catalog": "Catalogs",
@@ -253,7 +253,7 @@ TYPE_PLURAL_MAP = {
     "ExternalDataSource": "ExternalDataSources",
 }
 
-# Type -> reference type names (used in XML <v8:Type> elements)
+
 TYPE_REF_NAMES = {
     "Catalog": ["CatalogRef", "CatalogObject"],
     "Document": ["DocumentRef", "DocumentObject"],
@@ -266,7 +266,7 @@ TYPE_REF_NAMES = {
     "Task": ["TaskRef", "TaskObject"],
 }
 
-# Type -> Russian manager name (used in BSL code)
+
 TYPE_RU_MANAGER = {
     "Catalog": "\u0421\u043f\u0440\u0430\u0432\u043e\u0447\u043d\u0438\u043a\u0438",
     "Document": "\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b",
@@ -300,9 +300,9 @@ def remove_node_with_indent(node):
     parent = node.getparent()
     if parent is None:
         return
-    # В DOM (PS) whitespace — отдельные узлы: удаляются предшествующий и сам элемент, а
-    # whitespace ПОСЛЕ элемента остаётся. В lxml он лежит в node.tail и ушёл бы вместе с
-    # узлом, поэтому его надо передать предшественнику.
+
+
+
     prev = node.getprevious()
     if prev is not None:
         prev.tail = node.tail
@@ -340,15 +340,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -388,9 +388,9 @@ def main():
         print(f"[ERROR] Configuration.xml not found in: {config_dir}")
         sys.exit(1)
 
-    # --- Parse object spec ---
-    # Таблица внешнего источника — единственный объект с четырёхчастным именем: она лежит не в
-    # каталоге вида, а внутри источника, и числится в ChildObjects файла источника, не конфигурации.
+
+
+
     eds_source = ""
     m_eds = re.match(r'^ExternalDataSource\.([^.]+)\.Table\.(.+)$', args.Object)
     if m_eds:
@@ -413,7 +413,7 @@ def main():
             sys.exit(1)
         type_plural = TYPE_PLURAL_MAP[obj_type]
 
-    # Реестр, где объект числится: обычно ChildObjects конфигурации, а для таблицы — файл источника.
+
     if eds_source:
         registry_xml = os.path.join(config_dir, "ExternalDataSources", f"{eds_source}.xml")
         registry_root = "ExternalDataSource"
@@ -436,19 +436,19 @@ def main():
     actions = 0
     errors = 0
 
-    # --- 1. Find object files ---
+
     type_dir = os.path.join(config_dir, type_plural)
     obj_xml = os.path.join(type_dir, f"{obj_name}.xml")
     obj_dir = os.path.join(type_dir, obj_name)
 
-    # Support guard — removal requires the object be снят-с-поддержки (f1=2).
+
     assert_edit_allowed(obj_xml, "removed")
 
     has_xml = os.path.isfile(obj_xml)
     has_dir = os.path.isdir(obj_dir)
 
     if not has_xml and not has_dir:
-        # Check if registered in Configuration.xml before proceeding
+
         cfg_check_tree = etree.parse(registry_xml, etree.XMLParser(remove_blank_text=False))
         cfg_check_root = cfg_check_tree.getroot()
         child_objects = cfg_check_root.find(f"{{{MD_NS}}}{registry_root}/{{{MD_NS}}}ChildObjects")
@@ -470,24 +470,24 @@ def main():
             file_count = sum(len(files) for _, _, files in os.walk(obj_dir))
             print(f"[FOUND] {type_plural}/{obj_name}/ ({file_count} files)")
 
-    # --- 2. Reference check ---
+
     print()
     print("--- Reference check ---")
 
     search_patterns = []
 
-    # 1) XML type references
+
     if obj_type in TYPE_REF_NAMES:
         for ref_name in TYPE_REF_NAMES[obj_type]:
             search_patterns.append(f"{ref_name}.{obj_name}")
 
-    # 2) BSL code references
+
     ru_mgr = TYPE_RU_MANAGER.get(obj_type)
     if ru_mgr:
         search_patterns.append(f"{ru_mgr}.{obj_name}")
     search_patterns.append(f"{type_plural}.{obj_name}")
 
-    # 2а) Внешний источник данных: ссылки на сам источник и на его таблицы
+
     if obj_type == "ExternalDataSource":
         search_patterns.append(f"ExternalDataSource.{obj_name}.")
         search_patterns.append(f"\u0412\u043d\u0435\u0448\u043d\u0438\u0435\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438\u0414\u0430\u043d\u043d\u044b\u0445.{obj_name}")
@@ -497,35 +497,35 @@ def main():
         search_patterns.append(f"ExternalDataSourceTableRef.{eds_source}.{obj_name}")
         search_patterns.append(f"\u0412\u043d\u0435\u0448\u043d\u0438\u0435\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438\u0414\u0430\u043d\u043d\u044b\u0445.{eds_source}.\u0422\u0430\u0431\u043b\u0438\u0446\u044b.{obj_name}")
 
-    # 3) CommonModule: method calls
+
     if obj_type == "CommonModule":
         search_patterns.append(f"{obj_name}.")
 
-    # 4) ScheduledJob/EventSubscription handler references
+
     if obj_type == "CommonModule":
         search_patterns.append(f"<Handler>{obj_name}.")
         search_patterns.append(f"<MethodName>{obj_name}.")
 
-    # Exclude object's own files
+
     exclude_dirs = []
     if has_dir:
         exclude_dirs.append(obj_dir)
     exclude_file = obj_xml if has_xml else ""
 
-    # Ссылки на формы удаляемого объекта: слоты вида <DefaultListForm>, <ChoiceForm>,
-    # <SettingsStorage>, элемент начальной страницы. Их, в отличие от типов и вызовов в .bsl,
-    # можно починить однозначно — пустой слот легален, — поэтому -Force их чистит.
+
+
+
     form_slot_re = re.compile(
         r"<([A-Za-z0-9_.]+)>(" + re.escape(f"{obj_type}.{obj_name}") + r"\.Form\.[^<]+|"
         + re.escape(f"CommonForm.{obj_name}") + r")</")
     form_slot_files = {}
 
-    # Search all XML and BSL files
+
     references = []
     search_extensions = (".xml", ".bsl")
 
-    # Один проход вместо двух: раньше конфигурация обходилась дважды и каждый файл читался
-    # по два раза. Зеркало EnumerateFiles-прохода в PS.
+
+
     type_name_ref = f"{obj_type}.{obj_name}"
     for root_path, dirs, files in os.walk(config_dir):
         for fname in files:
@@ -534,7 +534,7 @@ def main():
                 continue
             full_path = os.path.join(root_path, fname)
 
-            # Skip own files
+
             if exclude_file and os.path.normcase(full_path) == os.path.normcase(exclude_file):
                 continue
             skip = False
@@ -545,13 +545,13 @@ def main():
             if skip:
                 continue
 
-            # Get relative path
+
             rel_path = os.path.relpath(full_path, config_dir)
             rel_path_fwd = rel_path.replace("\\", "/")
 
-            # Auto-cleaned: ChildObjects в Configuration.xml и состав подсистем. Сам
-            # Configuration.xml при этом НЕ слепая зона — его form-слоты (DefaultReportForm
-            # и соседи) не чистятся автоматически и раньше терялись молча.
+
+
+
             is_auto_cleaned = (rel_path_fwd in ("Configuration.xml", "ConfigDumpInfo.xml")
                                or rel_path_fwd.startswith("Subsystems"))
 
@@ -572,10 +572,10 @@ def main():
             if is_auto_cleaned:
                 continue
 
-            # Общие паттерны ищем в тексте БЕЗ form-слотов: «Catalog.Товары» есть внутри
-            # «Catalog.Товары.Form.X», и файл со слотом попадал бы в список дважды. Вырезаем
-            # слоты, а не пропускаем файл целиком — иначе настоящая ссылка рядом со слотом
-            # осталась бы незамеченной, а её, в отличие от слота, автоматически не починить.
+
+
+
+
             content_no_slots = form_slot_re.sub("", content) if full_path in form_slot_files else content
 
             matched = False
@@ -612,7 +612,7 @@ def main():
     else:
         print("[OK]    No references found")
 
-    # --- 3. Remove from registry ChildObjects (Configuration.xml или файл внешнего источника) ---
+
     print()
     print(f"--- {registry_label} ---")
 
@@ -634,8 +634,8 @@ def main():
                 if localname(child) == obj_type and (child.text or "").strip() == obj_name:
                     found = True
                     if not args.DryRun:
-                        # Общий помощник — зеркало DOM-поведения PS. Прежняя ветка теряла
-                        # отступ следующего элемента, если удалялся ПЕРВЫЙ ребёнок.
+
+
                         remove_node_with_indent(child)
                     print(f"[OK]    Removed <{obj_type}>{obj_name}</{obj_type}> from ChildObjects")
                     actions += 1
@@ -643,12 +643,12 @@ def main():
             if not found:
                 print(f"[WARN]  <{obj_type}>{obj_name}</{obj_type}> not found in ChildObjects")
 
-        # Save Configuration.xml
+
         if actions > 0 and not args.DryRun:
             save_xml_bom(tree, registry_xml)
             print(f"[OK]    {registry_label} saved")
 
-    # --- 4. Remove from subsystem Content ---
+
     print()
     print("--- Subsystems ---")
 
@@ -713,7 +713,7 @@ def main():
             if modified and not args.DryRun:
                 save_xml_bom(ss_tree, xml_file)
 
-            # Recurse into child subsystems
+
             base_name = os.path.splitext(fname)[0]
             child_dir = os.path.join(dir_path, base_name, "Subsystems")
             if os.path.isdir(child_dir):
@@ -726,10 +726,10 @@ def main():
     else:
         print("[OK]    No Subsystems directory")
 
-    # --- 4b. Clear form slots pointing at this object's forms ---
 
-    # Только слоты форм: пустой слот легален (164 508 пустых на корпус), поэтому замена
-    # однозначна. Ссылки на типы и вызовы в .bsl не трогаем — чем их заменить, неизвестно.
+
+
+
     if form_slot_files:
         print()
         print("--- Form slots ---")
@@ -750,7 +750,7 @@ def main():
                 val = (el.text or "").strip()
                 if not val:
                     continue
-                # Сравнение регистронезависимое — как у платформы (в PS -eq регистр не различает).
+
                 if val.lower() != common_form_ref.lower() and not val.lower().startswith(slot_prefix.lower()):
                     continue
 
@@ -760,12 +760,12 @@ def main():
                     touched.append(f"{localname(parent)}/{ln}")
                     remove_node_with_indent(parent)
                 elif is_form_file:
-                    # Внутри Ext/Form.xml пустых <ChoiceForm/> и <SettingsStorage/> нет ни
-                    # одного — каноничное «не задано» там это отсутствие тега.
+
+
                     touched.append(ln)
                     remove_node_with_indent(el)
                 else:
-                    # text=None, а не "": Конфигуратор пустых пар не пишет.
+
                     touched.append(ln)
                     el.text = None
             if not touched:
@@ -773,7 +773,7 @@ def main():
             save_xml_bom(slot_tree, slot_path)
             print(f"[OK]    Cleared in {form_slot_files[slot_path]}: {', '.join(sorted(set(touched)))}")
 
-    # --- 5. Delete object files ---
+
     print()
     print("--- Files ---")
 
@@ -799,7 +799,7 @@ def main():
     else:
         print("[SKIP]  File deletion skipped (-KeepFiles)")
 
-    # --- Summary ---
+
     print()
     total_actions = actions + subsystems_cleaned
     if args.DryRun:

@@ -1,7 +1,3 @@
-// event-log.mjs — чтение Журнала регистрации 1С (SQLite 1Cv8.lgd и текстовый формат 1Cv8.lgf + *.lgp)
-// без запуска 1С. Автоматически находит путь к базе из .v8-project.json, извлекает ошибки,
-// комментарии и привязывает стек-трейс BSL ({Модуль(Строка)}) к реальным файлам .bsl в рабочей папке.
-
 import { existsSync, readFileSync, readdirSync, statSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve, relative, sep, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -48,13 +44,13 @@ const EVENT_NAMES_RU = {
   SCALL: 'Клиент-серверный вызов ТЖ (SCALL)',
 };
 
-// Секунд от 0001-01-01 00:00:00 до 1970-01-01 00:00:00 (григорианский календарь 1С)
+
 const SEC_0001_TO_1970 = 62135596800;
 
 export function format1CDate(val) {
   if (val === null || val === undefined || val === '') return '';
   const s = String(val).trim();
-  // Формат текстового .lgp: YYYYMMDDHHMMSS
+
   const m14 = s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
   if (m14) return `${m14[1]}-${m14[2]}-${m14[3]} ${m14[4]}:${m14[5]}:${m14[6]}`;
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.replace('T', ' ').replace(/\.\d+Z?$/, '');
@@ -64,16 +60,16 @@ export function format1CDate(val) {
 
   let unixMs;
   if (n > 1e13) {
-    // Тики 1С в 1Cv8.lgd: 100 микросекунд (1e-4 сек) от 0001-01-01 00:00:00
+
     unixMs = Math.round(n / 10) - SEC_0001_TO_1970 * 1000;
   } else if (n > 5e10 && n < 1e12) {
-    // Секунды от 0001-01-01 00:00:00
+
     unixMs = (n - SEC_0001_TO_1970) * 1000;
   } else if (n > 1e12) {
-    // Unix миллисекунды
+
     unixMs = n;
   } else {
-    // Unix секунды
+
     unixMs = n * 1000;
   }
   const d = new Date(unixMs);
@@ -81,7 +77,7 @@ export function format1CDate(val) {
   return d.toISOString().replace('T', ' ').slice(0, 19);
 }
 
-// Поиск пути к каталогу 1Cv8Log или файлу 1Cv8.lgd по аргументам и .v8-project.json
+
 export function resolveLogLocation(root, { log_path, database } = {}) {
   const candidates = [];
 
@@ -90,7 +86,7 @@ export function resolveLogLocation(root, { log_path, database } = {}) {
     candidates.push({ path: p, label: log_path });
   }
 
-  // Читаем .v8-project.json, если есть
+
   const v8ProjPath = join(root, '.v8-project.json');
   let serverDbNotice = null;
   let notFoundDbNotice = null;
@@ -131,10 +127,10 @@ export function resolveLogLocation(root, { log_path, database } = {}) {
             'Для чтения её журнала укажите log_path (путь к каталогу 1Cv8Log кластера 1С или выгруженному файлу 1Cv8.lgd) либо добавьте "eventLogPath" в запись базы в .v8-project.json.';
         }
       }
-    } catch { /* некорректный .v8-project.json */ }
+    } catch {   }
   }
 
-  // Если передан database, проверим также локальные папки с таким именем (например src/<database>/1Cv8Log или base/<database>/1Cv8Log)
+
   if (database) {
     for (const sub of [
       join('src', database, '1Cv8Log'),
@@ -146,7 +142,7 @@ export function resolveLogLocation(root, { log_path, database } = {}) {
     }
   }
 
-  // Стандартные локальные пути сборки в проекте (только если не запрашивалась конкретная серверная/несуществующая база)
+
   if (!database || (!notFoundDbNotice && !serverDbNotice)) {
     for (const sub of ['1Cv8Log', 'build/ib/1Cv8Log', 'ib/1Cv8Log', 'base/1Cv8Log', 'tmp/ib/1Cv8Log']) {
       candidates.push({ path: join(root, sub), label: sub });
@@ -190,10 +186,10 @@ function collectTechLogFiles(baseDir) {
               const subFull = join(full, sub);
               if (sub.toLowerCase().endsWith('.log') && isTechLogFile(subFull)) found.push(subFull);
             }
-          } catch { /* */ }
+          } catch {   }
         }
       }
-    } catch { /* */ }
+    } catch {   }
   }
   return [...new Set(found)].sort();
 }
@@ -211,7 +207,7 @@ function inspectLogTarget(targetPath) {
   }
 
   if (st.isDirectory()) {
-    // 1. Прямо внутри папки лежит 1Cv8.lgd или 1Cv8Log/1Cv8.lgd
+
     for (const dir of [targetPath, join(targetPath, '1Cv8Log')]) {
       if (!existsSync(dir)) continue;
       const lgd = join(dir, '1Cv8.lgd');
@@ -222,25 +218,25 @@ function inspectLogTarget(targetPath) {
           .sort()
           .map((f) => join(dir, f));
         if (lgps.length) return { kind: 'lgp', files: lgps, lgf: join(dir, '1Cv8.lgf'), dir };
-      } catch { /* */ }
+      } catch {   }
     }
-    // 2. Файлы технологического журнала (*.log)
+
     const tjFiles = collectTechLogFiles(targetPath);
     if (tjFiles.length) return { kind: 'tj', files: tjFiles, dir: targetPath };
   }
   return null;
 }
 
-// Выполняет SQL-запрос к SQLite-файлу 1Cv8.lgd через встроенный node:sqlite (или sqlite3 CLI)
+
 async function querySqliteLgd(lgdFile, sql, params = []) {
-  // Копируем во временную папку, если есть -wal/-shm или чтобы не блокировать монопольный доступ 1С
+
   const tmp = mkdtempSync(join(tmpdir(), '1c-lgd-'));
   const copyPath = join(tmp, '1Cv8.lgd');
   try {
     copyFileSync(lgdFile, copyPath);
     for (const suf of ['-wal', '-shm', '-journal']) {
       if (existsSync(lgdFile + suf)) {
-        try { copyFileSync(lgdFile + suf, copyPath + suf); } catch { /* */ }
+        try { copyFileSync(lgdFile + suf, copyPath + suf); } catch {   }
       }
     }
     try {
@@ -253,17 +249,17 @@ async function querySqliteLgd(lgdFile, sql, params = []) {
         db.close();
       }
     } catch (err) {
-      // Fallback на системную утилиту sqlite3, если node:sqlite недоступен
+
       const out = execFileSync('sqlite3', ['-json', copyPath, sql], { encoding: 'utf8', timeout: 10000 });
       return out.trim() ? JSON.parse(out) : [];
     }
   } finally {
-    try { rmSync(tmp, { recursive: true, force: true }); } catch { /* */ }
+    try { rmSync(tmp, { recursive: true, force: true }); } catch {   }
   }
 }
 
 async function readSqliteEvents(lgdFile, { errorsOnly, limit, search, eventFilter, sinceMinutes }) {
-  // Узнаем список таблиц и колонок в 1Cv8.lgd (схема может слегка отличаться между версиями 8.3)
+
   const tables = await querySqliteLgd(lgdFile, "SELECT name FROM sqlite_master WHERE type='table'");
   const tableSet = new Set(tables.map((t) => t.name.toLowerCase()));
   if (!tableSet.has('eventlog')) {
@@ -318,13 +314,13 @@ async function readSqliteEvents(lgdFile, { errorsOnly, limit, search, eventFilte
   return filterAndNormalizeEvents(rows, { errorsOnly, limit, search, eventFilter, sinceMinutes });
 }
 
-// Чтение текстового журнала регистрации (1Cv8.lgf + *.lgp)
+
 function parseLgfDictionaries(lgfFile) {
   const dicts = { 1: new Map(), 2: new Map(), 3: new Map(), 4: new Map(), 5: new Map() };
   if (!lgfFile || !existsSync(lgfFile)) return dicts;
   let text = '';
   try { text = readFileSync(lgfFile, 'utf8').replace(/^\uFEFF/, ''); } catch { return dicts; }
-  // Записи справочника в 1Cv8.lgf имеют вид: {Тип, "UUID_или_Имя", "Имя", Код} или {Тип, "Имя", Код}
+
   const rx = /\{\s*(\d+)\s*,\s*"([^"]*)"(?:\s*,\s*"([^"]*)")?\s*,\s*(\d+)\s*\}/g;
   for (const m of text.matchAll(rx)) {
     const type = Number(m[1]);
@@ -338,11 +334,11 @@ function parseLgfDictionaries(lgfFile) {
 function readLgpEvents(files, lgfFile, { errorsOnly, limit, search, eventFilter, sinceMinutes }) {
   const dicts = parseLgfDictionaries(lgfFile);
   const rows = [];
-  // Читаем файлы с конца (от самых свежих)
+
   for (const file of [...files].reverse()) {
     let text = '';
     try { text = readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); } catch { continue; }
-    // Находим блоки записей, начинающиеся с {ГГГГММДДЧЧММСС,
+
     const recStarts = [...text.matchAll(/\{(\d{14}),([A-Z]),/g)];
     for (let i = recStarts.length - 1; i >= 0; i--) {
       const startIdx = recStarts[i].index;
@@ -358,7 +354,7 @@ function readLgpEvents(files, lgfFile, { errorsOnly, limit, search, eventFilter,
 }
 
 function parseSingleLgpRecord(block, dicts, rowId) {
-  // Формат: {20261024223015,N,{0,0},UserCode,ComputerCode,AppCode,Connection,EventCode,Severity,"Comment",...}
+
   const m = block.match(/^\{\s*(\d{14})\s*,\s*([A-Z])\s*,\s*\{[^}]*\}\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([IWEN])\s*,\s*"((?:""|[^"])*)"/s);
   if (!m) return null;
   const [, dateStr, txStatus, userCode, , appCode, session, eventCode, sevChar, rawComment] = m;
@@ -440,7 +436,7 @@ function readTechLogEvents(files, { errorsOnly, limit, search, eventFilter, sinc
       try {
         const mtime = statSync(file).mtime.toISOString();
         datePrefix = `${mtime.slice(0, 10)} ${mtime.slice(11, 13)}:`;
-      } catch { /* */ }
+      } catch {   }
     }
 
     const starts = [...text.matchAll(/^(\d{2}):(\d{2})\.(\d+)-(\d+),([A-Za-z0-9_]+),(\d+),/gm)];
@@ -534,10 +530,10 @@ function filterAndNormalizeEvents(rows, { errorsOnly, limit, search, eventFilter
   return out;
 }
 
-// Извлекает из текста ошибки 1С или технологического журнала ссылки на модули вида:
-//   - {ОбщийМодуль.Имя.Модуль(123)} или {Документ.Заказ.МодульОбъекта(45)}
-//   - ОбщийМодуль.Имя.Модуль : 123 : ИмяМетода(...) (формат Context технологического журнала ТЖ)
-// и находит соответствующие файлы .bsl и процедуры в индексе проекта
+
+
+
+
 export function resolveStackLocations(comment, idx, { withCode = true } = {}) {
   if (!comment || !idx || !Array.isArray(idx.modules) || !idx.modules.length) return [];
   const rxBraces = /\{([^{}\r\n]+?)\((\d+)\)\}/g;
@@ -573,7 +569,7 @@ export function resolveStackLocations(comment, idx, { withCode = true } = {}) {
           const ln = from + i + 1;
           return `${ln === lineNum ? '>>' : '  '} ${ln}: ${l}`;
         }).join('\n');
-      } catch { /* */ }
+      } catch {   }
     }
     results.push({
       raw: `${rawMod}(${lineNum})`,
@@ -590,11 +586,11 @@ export function resolveStackLocations(comment, idx, { withCode = true } = {}) {
 }
 
 function matchModuleInIndex(rawMod, idx) {
-  // Примеры rawMod в 1С:
-  // "ОбщийМодуль.ПродажиСервер.Модуль" → в индексе id: "ОбщийМодуль.ПродажиСервер"
-  // "Документ.ЗаказКлиента.МодульОбъекта" → в индексе id: "Документ.ЗаказКлиента.МодульОбъекта"
-  // "Документ.ЗаказКлиента.Форма.ФормаДокумента.Форма" → в индексе id: "Документ.ЗаказКлиента.Форма.ФормаДокумента"
-  // "МоёРасширение ОбщийМодуль.ПродажиСервер.Модуль" → префикс расширения перед именем модуля
+
+
+
+
+
   let cleaned = rawMod.trim();
   let extPrefix = null;
   if (cleaned.includes(' ')) {
@@ -621,7 +617,7 @@ export async function readEventLog(idx, args = {}) {
   if (loc.error) return loc.error;
 
   const isTj = loc.kind === 'tj';
-  // Для ТЖ при явно заданном фильтре события (например SDBL, TLOCK, CALL) не отсекаем не-ошибки по умолчанию
+
   const errorsOnly = args.errors_only !== undefined ? Boolean(args.errors_only) : !(isTj && args.event);
   const limit = Math.min(100, Math.max(1, Number(args.limit) || 20));
   const withCode = args.with_code !== false;

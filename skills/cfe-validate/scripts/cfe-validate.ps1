@@ -1,6 +1,4 @@
-﻿# cfe-validate v1.19 — Validate 1C configuration extension structure (CFE)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory, Position=0)]
 	[Alias('Path')]
@@ -12,11 +10,11 @@ param(
 
 	[string]$OutFile,
 
-	# Конфигурация-источник. Без неё проверки, требующие сравнения с основной конфигурацией,
-	# пропускаются (о чём сказано в отчёте), остальные работают как раньше.
+
+
 	[string]$ConfigPath
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -27,7 +25,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Resolve path ---
+
 if (-not [System.IO.Path]::IsPathRooted($ExtensionPath)) {
 	$ExtensionPath = Join-Path (Get-Location).Path $ExtensionPath
 }
@@ -50,7 +48,7 @@ if (-not (Test-Path $ExtensionPath)) {
 $resolvedPath = (Resolve-Path $ExtensionPath).Path
 $configDir = Split-Path $resolvedPath -Parent
 
-# --- Output infrastructure ---
+
 $script:errors = 0
 $script:warnings = 0
 $script:okCount = 0
@@ -101,21 +99,21 @@ $finalize = {
 	}
 }
 
-# --- Format version ---
-# Проверенный диапазон версий формата выгрузки: 2.17 (8.3.24) … 2.21 (8.5). Полная лестница —
-# docs/1c-configuration-spec.md, «Лестница версий». Версию задаёт платформа ВЫГРУЗКИ, а не режим
-# совместимости конфигурации. Версии ниже 2.17 (платформы 8.3.23 и старше) существуют, но навыки
-# на них не проверялись — это предупреждение о непокрытии, а не о некорректности файла.
+
+
+
+
+
 $formatVerifiedMin = "2.17"
 $formatVerifiedMax = "2.21"
-# Версия формата как число: "2.20" → 220. Строковое сравнение неверно ("2.9" > "2.17").
+
 function Get-FormatRank([string]$ver) {
 	if ($ver -match '^(\d+)\.(\d+)$') { return [int]$Matches[1] * 100 + [int]$Matches[2] }
 	return 0
 }
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Копия общего эталона (семья
-# root_version, авторитет — meta-validate). Корневого: в Form.xml расширения ниже стоит <BaseForm version=…>.
+
+
 function Get-RootVersion([string]$xmlPath) {
 	if (-not (Test-Path -LiteralPath $xmlPath -PathType Leaf)) { return $null }
 	$buf = New-Object byte[] 4096
@@ -129,9 +127,9 @@ function Get-RootVersion([string]$xmlPath) {
 	return $null
 }
 
-# --- Reference tables ---
-# Модули заимствованных объектов: тип → виды модулей. Имя свойства в <xr:PropertyState>
-# совпадает с базовым именем файла модуля. Копия таблицы есть в cfe-borrow (навыки автономны).
+
+
+
 $moduleKindsByType = @{
 	"CommonModule"=@("Module"); "HTTPService"=@("Module"); "WebService"=@("Module")
 	"Catalog"=@("ObjectModule","ManagerModule"); "Document"=@("ObjectModule","ManagerModule")
@@ -154,7 +152,7 @@ $moduleKindsByType = @{
 $guidPattern ='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 $identPattern = '^[A-Za-z\u0410-\u042F\u0401\u0430-\u044F\u0451_][A-Za-z0-9\u0410-\u042F\u0401\u0430-\u044F\u0451_]*$'
 
-# 7 fixed ClassIds for Configuration
+
 $validClassIds = @(
 	"9cd510cd-abfc-11d4-9434-004095e12fc7",
 	"9fcd25a0-4822-11d4-9414-008048da11f9",
@@ -165,7 +163,7 @@ $validClassIds = @(
 	"fb282519-d103-4dd3-bc12-cb271d631dfc"
 )
 
-# 46 types in canonical order
+
 $childObjectTypes = @(
 	"Language","Subsystem","StyleItem","Style",
 	"CommonPicture","SessionParameter","Role","CommonTemplate",
@@ -181,7 +179,7 @@ $childObjectTypes = @(
 	"BusinessProcess","Task","ExternalDataSource","IntegrationService"
 )
 
-# Type -> directory mapping
+
 $childTypeDirMap = @{
 	"Language"="Languages"; "Subsystem"="Subsystems"; "StyleItem"="StyleItems"; "Style"="Styles"; "Bot"="Bots"; "PaletteColor"="PaletteColors"
 	"CommonPicture"="CommonPictures"; "SessionParameter"="SessionParameters"; "Role"="Roles"
@@ -205,10 +203,10 @@ $childTypeDirMap = @{
 	"ExternalDataSource"="ExternalDataSources"; "IntegrationService"="IntegrationServices"
 }
 
-# Наборы GeneratedType по типу объекта (эталон — таблица §2.5 спецификации конфигурации).
-# Неполный набор в заимствованной оболочке платформа отвергает при загрузке: «отсутствует один
-# или более типов объекта <Тип>». Типы, у которых GeneratedType нет вовсе (общие модули,
-# подписки, регламентные задания и т.п.), в карте отсутствуют — для них проверка не выполняется.
+
+
+
+
 $generatedTypeCategories = @{
 	"Catalog"                    = @("Object","Ref","Selection","List","Manager")
 	"Document"                   = @("Object","Ref","Selection","List","Manager")
@@ -236,8 +234,8 @@ $generatedTypeCategories = @{
 	"DefinedType"                = @("DefinedType")
 }
 
-# Стандартные реквизиты объектов: в ChildObjects их нет, но пути Объект.<Стандартный> законны.
-# Имена зависят от варианта встроенного языка, поэтому держим оба написания.
+
+
 $script:standardObjectFields = @(
 	"Code","Description","Ref","Parent","Owner","DeletionMark","Predefined","IsFolder","LineNumber",
 	"Number","Date","Posted","PredefinedDataName","RegisterRecords","DataVersion","RowsCount",
@@ -246,7 +244,7 @@ $script:standardObjectFields = @(
 	"Движения","ВерсияДанных","КоличествоСтрок"
 )
 
-# Valid enum values for extension properties
+
 $validEnumValues = @{
 	"ConfigurationExtensionCompatibilityMode" = @("DontUse","Version8_1","Version8_2_13","Version8_2_16","Version8_3_1","Version8_3_2","Version8_3_3","Version8_3_4","Version8_3_5","Version8_3_6","Version8_3_7","Version8_3_8","Version8_3_9","Version8_3_10","Version8_3_11","Version8_3_12","Version8_3_13","Version8_3_14","Version8_3_15","Version8_3_16","Version8_3_17","Version8_3_18","Version8_3_19","Version8_3_20","Version8_3_21","Version8_3_22","Version8_3_23","Version8_3_24","Version8_3_25","Version8_3_26","Version8_3_27","Version8_3_28","Version8_5_1")
 	"DefaultRunMode" = @("ManagedApplication","OrdinaryApplication","Auto")
@@ -254,7 +252,7 @@ $validEnumValues = @{
 	"InterfaceCompatibilityMode" = @("Version8_2","Version8_2EnableTaxi","Taxi","TaxiEnableVersion8_2","TaxiEnableVersion8_5","Version8_5EnableTaxi","Version8_5")
 }
 
-# --- 1. Parse XML ---
+
 Out-Line ""
 
 $xmlDoc = $null
@@ -270,7 +268,7 @@ try {
 	exit 1
 }
 
-# --- Register namespaces ---
+
 $ns = New-Object System.Xml.XmlNamespaceManager($xmlDoc.NameTable)
 $ns.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
 $ns.AddNamespace("v8", "http://v8.1c.ru/8.1/data/core")
@@ -281,7 +279,7 @@ $ns.AddNamespace("app", "http://v8.1c.ru/8.2/managed-application/core")
 
 $root = $xmlDoc.DocumentElement
 
-# --- Check 1: Root structure ---
+
 $check1Ok = $true
 $expectedNs = "http://v8.1c.ru/8.3/MDClasses"
 
@@ -308,7 +306,7 @@ if (-not $version) {
 	Report-Warn "1. Format version '$version' is above the tested range $formatVerifiedMin-$formatVerifiedMax — skills were not verified on it"
 }
 
-# Must have Configuration child
+
 $cfgNode = $null
 foreach ($child in $root.ChildNodes) {
 	if ($child.NodeType -eq 'Element' -and $child.LocalName -eq "Configuration" -and $child.NamespaceURI -eq $expectedNs) {
@@ -322,7 +320,7 @@ if (-not $cfgNode) {
 	exit 1
 }
 
-# UUID
+
 $cfgUuid = $cfgNode.GetAttribute("uuid")
 if (-not $cfgUuid) {
 	Report-Error "1. Missing uuid on <Configuration>"
@@ -332,7 +330,7 @@ if (-not $cfgUuid) {
 	$check1Ok = $false
 }
 
-# Get name early for header
+
 $propsNode = $cfgNode.SelectSingleNode("md:Properties", $ns)
 $nameNode = if ($propsNode) { $propsNode.SelectSingleNode("md:Name", $ns) } else { $null }
 $objName = if ($nameNode -and $nameNode.InnerText) { $nameNode.InnerText } else { "(unknown)" }
@@ -345,7 +343,7 @@ if ($check1Ok) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 2: InternalInfo ---
+
 $internalInfo = $cfgNode.SelectSingleNode("md:InternalInfo", $ns)
 $check2Ok = $true
 
@@ -401,20 +399,20 @@ if (-not $internalInfo) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 3: Extension-specific properties ---
+
 if (-not $propsNode) {
 	Report-Error "3. Properties block missing"
 } else {
 	$check3Ok = $true
 
-	# ObjectBelonging = Adopted
+
 	$obNode = $propsNode.SelectSingleNode("md:ObjectBelonging", $ns)
 	if (-not $obNode -or $obNode.InnerText -ne "Adopted") {
 		Report-Error "3. ObjectBelonging must be 'Adopted', got '$($obNode.InnerText)'"
 		$check3Ok = $false
 	}
 
-	# Name
+
 	if (-not $nameNode -or -not $nameNode.InnerText) {
 		Report-Error "3. Name is missing or empty"
 		$check3Ok = $false
@@ -426,7 +424,7 @@ if (-not $propsNode) {
 		}
 	}
 
-	# ConfigurationExtensionPurpose
+
 	$purposeNode = $propsNode.SelectSingleNode("md:ConfigurationExtensionPurpose", $ns)
 	$validPurposes = @("Patch","Customization","AddOn")
 	if (-not $purposeNode -or -not $purposeNode.InnerText) {
@@ -437,19 +435,19 @@ if (-not $propsNode) {
 		$check3Ok = $false
 	}
 
-	# NamePrefix
+
 	$prefixNode = $propsNode.SelectSingleNode("md:NamePrefix", $ns)
 	if (-not $prefixNode -or -not $prefixNode.InnerText) {
 		Report-Warn "3. NamePrefix is empty"
 	}
 
-	# KeepMappingToExtendedConfigurationObjectsByIDs
+
 	$keepMapNode = $propsNode.SelectSingleNode("md:KeepMappingToExtendedConfigurationObjectsByIDs", $ns)
 	if (-not $keepMapNode) {
 		Report-Warn "3. KeepMappingToExtendedConfigurationObjectsByIDs is missing"
 	}
 
-	# DefaultLanguage
+
 	$defLangNode = $propsNode.SelectSingleNode("md:DefaultLanguage", $ns)
 	$defLang = if ($defLangNode -and $defLangNode.InnerText) { $defLangNode.InnerText } else { "" }
 
@@ -462,7 +460,7 @@ if (-not $propsNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 4: Enum property values ---
+
 if ($propsNode) {
 	$enumChecked = 0
 	$check4Ok = $true
@@ -489,7 +487,7 @@ if ($propsNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 5: ChildObjects — valid types, no duplicates, order ---
+
 $childObjNode = $cfgNode.SelectSingleNode("md:ChildObjects", $ns)
 
 if (-not $childObjNode) {
@@ -546,7 +544,7 @@ if (-not $childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 6: DefaultLanguage references existing Language in ChildObjects ---
+
 if ($defLang -and $childObjNode) {
 	$langName = $defLang
 	if ($langName.StartsWith("Language.")) {
@@ -575,7 +573,7 @@ if ($defLang -and $childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 7: Language files exist ---
+
 if ($childObjNode) {
 	$langNames = @()
 	foreach ($child in $childObjNode.ChildNodes) {
@@ -606,7 +604,7 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 8: Object directories exist ---
+
 if ($childObjNode) {
 	$dirsToCheck = @{}
 	foreach ($child in $childObjNode.ChildNodes) {
@@ -641,12 +639,12 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 9: Borrowed objects validation + Check 10: Sub-items ---
+
 $script:enumValuesIndex = @{}
 $script:borrowedTSIndex = @{}
 $script:formList = @()
 
-# Helper: check if sub-item has explicit borrowed metadata
+
 function Test-BorrowedSubItem {
 	param($subItem, $nsm)
 	$subProps = $subItem.SelectSingleNode("md:Properties", $nsm)
@@ -657,7 +655,7 @@ function Test-BorrowedSubItem {
 	return [bool]($subExt -and $subExt.InnerText)
 }
 
-# Helper: validate a borrowed Attribute/EnumValue sub-item
+
 function Validate-BorrowedSubItem {
 	param([string]$checkNum, [string]$context, [string]$subType, $subItem, $nsm)
 	$subProps = $subItem.SelectSingleNode("md:Properties", $nsm)
@@ -706,7 +704,7 @@ if ($childObjNode) {
 
 		if (-not (Test-Path $objFile)) { continue }
 
-		# Parse object XML
+
 		$objDoc = $null
 		try {
 			$objDoc = New-Object System.Xml.XmlDocument
@@ -721,7 +719,7 @@ if ($childObjNode) {
 		$objNs.AddNamespace("md", "http://v8.1c.ru/8.3/MDClasses")
 		$objNs.AddNamespace("xr", "http://v8.1c.ru/8.3/xcf/readable")
 
-		# Find the object element (Catalog, Document, etc.)
+
 		$objRoot = $objDoc.DocumentElement
 		$objEl = $null
 		foreach ($c in $objRoot.ChildNodes) {
@@ -732,7 +730,7 @@ if ($childObjNode) {
 		$objProps = $objEl.SelectSingleNode("md:Properties", $objNs)
 		if (-not $objProps) { continue }
 
-		# --- Check 9: ObjectBelonging + ExtendedConfigurationObject ---
+
 		$obNode = $objProps.SelectSingleNode("md:ObjectBelonging", $objNs)
 		if ($obNode -and $obNode.InnerText -eq "Adopted") {
 			$borrowedCount++
@@ -748,8 +746,8 @@ if ($childObjNode) {
 				$borrowedOk++
 			}
 
-			# Полнота набора GeneratedType: платформа отвергает оболочку с неполным набором
-			# («отсутствует один или более типов объекта ChartOfCharacteristicTypes»)
+
+
 			$expectedCats = $generatedTypeCategories[$typeName]
 			if ($expectedCats) {
 				$objInfo = $objEl.SelectSingleNode("md:InternalInfo", $objNs)
@@ -768,7 +766,7 @@ if ($childObjNode) {
 			}
 		}
 
-		# --- Check 10: Sub-items (Attribute, TabularSection, EnumValue, Form) ---
+
 		$objChildObjects = $objEl.SelectSingleNode("md:ChildObjects", $objNs)
 		if ($objChildObjects) {
 			$ctx = "${typeName}.${childName}"
@@ -789,11 +787,11 @@ if ($childObjNode) {
 					if (-not (Validate-BorrowedSubItem "10" $ctx "TabularSection" $subItem $objNs)) {
 						$check10Ok = $false
 					} else {
-						# Check InternalInfo GeneratedTypes
+
 						$tsInfo = $subItem.SelectSingleNode("md:InternalInfo", $objNs)
 						$tsName = $subItem.SelectSingleNode("md:Properties/md:Name", $objNs)
 						$tsLabel = if ($tsName) { $tsName.InnerText } else { "?" }
-						# Индекс заимствованных ТЧ — по нему Check 12 сверяет <AdditionalColumns table="Объект.X">
+
 						if ($tsName) {
 							$tsKey = "${typeName}.${childName}"
 							if (-not $script:borrowedTSIndex.ContainsKey($tsKey)) { $script:borrowedTSIndex[$tsKey] = @{} }
@@ -815,7 +813,7 @@ if ($childObjNode) {
 								$check10Ok = $false
 							}
 						}
-						# Recurse into TS ChildObjects/Attribute
+
 						$tsChildObjs = $subItem.SelectSingleNode("md:ChildObjects", $objNs)
 						if ($tsChildObjs) {
 							foreach ($tsAttr in $tsChildObjs.ChildNodes) {
@@ -880,7 +878,7 @@ if ($childObjNode) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 11: Borrowed form structure ---
+
 $script:borrowedFormsWithTree = @()
 $check11Ok = $true
 $formCount = 0
@@ -893,7 +891,7 @@ foreach ($fi in $script:formList) {
 	$moduleBslFile = Join-Path (Join-Path (Join-Path $formBase "Ext") "Form") "Module.bsl"
 	$ctx = "$($fi.TypeName).$($fi.ObjName).Form.$($fi.FormName)"
 
-	# Validate form metadata XML
+
 	if (Test-Path $formMetaFile) {
 		try {
 			$fmDoc = New-Object System.Xml.XmlDocument
@@ -930,23 +928,23 @@ foreach ($fi in $script:formList) {
 		}
 	}
 
-	# Form.xml must exist
+
 	if (-not (Test-Path $formXmlFile)) {
 		Report-Error "11. ${ctx}: Ext/Form.xml missing"
 		$check11Ok = $false
 		continue
 	}
 
-	# Module.bsl should exist
+
 	if (-not (Test-Path $moduleBslFile)) {
 		Report-Warn "11. ${ctx}: Ext/Form/Module.bsl missing"
 	}
 
-	# Read Form.xml as raw text for BaseForm checks
+
 	$formRawText = [System.IO.File]::ReadAllText($formXmlFile, [System.Text.Encoding]::UTF8)
 
 	if ($formRawText -match '<BaseForm') {
-		# Check BaseForm has version
+
 		if ($formRawText -notmatch '<BaseForm[^>]+version=') {
 			Report-Warn "11. ${ctx}: <BaseForm> missing version attribute"
 		}
@@ -966,7 +964,7 @@ if ($formCount -eq 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 12: Form dependency references ---
+
 $platformStyleItems = @{
 	"TableHeaderBackColor"=$true; "AccentColor"=$true; "NormalTextFont"=$true
 	"FormBackColor"=$true; "ToolTipBackColor"=$true; "BorderColor"=$true
@@ -985,7 +983,7 @@ foreach ($bf in $script:borrowedFormsWithTree) {
 	$ctx = $bf.Context
 	$missingItems = @()
 
-	# CommonPicture references
+
 	$cpRefs = @{}
 	foreach ($m in [regex]::Matches($raw, '<xr:Ref>CommonPicture\.(\w+)</xr:Ref>')) {
 		$cpRefs[$m.Groups[1].Value] = $true
@@ -998,7 +996,7 @@ foreach ($bf in $script:borrowedFormsWithTree) {
 		}
 	}
 
-	# StyleItem references
+
 	$siRefs = @{}
 	foreach ($m in [regex]::Matches($raw, 'style:([A-Za-z\u0410-\u044F\u0401\u0451_][A-Za-z0-9\u0410-\u044F\u0401\u0451_]*)')) {
 		$siRefs[$m.Groups[1].Value] = $true
@@ -1012,7 +1010,7 @@ foreach ($bf in $script:borrowedFormsWithTree) {
 		}
 	}
 
-	# Enum DesignTimeRef references
+
 	$enumRefs = @{}
 	foreach ($m in [regex]::Matches($raw, 'xr:DesignTimeRef">Enum\.(\w+)\.EnumValue\.(\w+)')) {
 		$eKey = "$($m.Groups[1].Value).$($m.Groups[2].Value)"
@@ -1028,16 +1026,16 @@ foreach ($bf in $script:borrowedFormsWithTree) {
 		}
 	}
 
-		# Корень путей формы — имя её основного реквизита: «Объект» только у формы объекта, у формы
-	# списка «Список», у формы записи регистра «Запись». С зашитым «Объект» обе проверки ниже на
-	# таких формах молча не срабатывали. Ищем сначала в <Attributes> самой формы, потом в <BaseForm>.
+
+
+
 	$rootName = ""
 	$rootMatch = [regex]::Match($raw, '(?s)<Attribute name="([^"]+)"[^>]*>(?:(?!</Attribute>).)*?<MainAttribute>true</MainAttribute>')
 	if ($rootMatch.Success) { $rootName = $rootMatch.Groups[1].Value }
 
-	# <AdditionalColumns table="Объект.X"> — доп. колонки табличной части, объявленные в самой форме.
-	# Колонки есть, а самой ТЧ в расширении нет → платформа отвергает загрузку: «Неверный путь к
-	# данным» плюс «Колонки не могут быть добавлены к реквизиту».
+
+
+
 	$acTables = @{}
 	if ($rootName) {
 		$rootPat = [regex]::Escape($rootName)
@@ -1045,9 +1043,9 @@ foreach ($bf in $script:borrowedFormsWithTree) {
 			$acTables[$m.Groups[1].Value] = $true
 		}
 	}
-	# Соседние проверки этого блока эвристичны (имя стиля добывается регуляркой), поэтому там
-	# предупреждение. Здесь сигнал точный — имя ТЧ берётся из атрибута, — а последствие жёсткое,
-	# поэтому ошибка.
+
+
+
 	if ($acTables.Count -gt 0) {
 		$ownerKey = ($ctx -split '\.Form\.')[0]
 		$ownerTS = $script:borrowedTSIndex[$ownerKey]
@@ -1074,7 +1072,7 @@ if ($script:borrowedFormsWithTree.Count -eq 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 13: TypeLink with human-readable paths ---
+
 $check13Ok = $true
 $typeLinkCount = 0
 
@@ -1095,8 +1093,8 @@ if ($script:borrowedFormsWithTree.Count -eq 0) {
 	Report-OK "13. TypeLink: clean"
 }
 
-# Каталог конфигурации-источника из -ConfigPath (каталог или путь к Configuration.xml). Общий для
-# проверок 14 и 18; есть ли там Configuration.xml, каждая проверка решает и сообщает сама.
+
+
 function Get-SourceConfigRoot {
 	$root = $ConfigPath
 	if (-not [System.IO.Path]::IsPathRooted($root)) { $root = Join-Path (Get-Location).Path $root }
@@ -1104,11 +1102,11 @@ function Get-SourceConfigRoot {
 	return $root
 }
 
-# --- Check 14: пути Объект.* заимствованных форм против конфигурации-источника ---
-# Требует -ConfigPath: отличить живой путь от висячего можно только по исходному объекту.
-# «Объект.Партнер» валиден и без заимствования реквизита (наследуется от базы), а «Объект.Товары.Артикул»
-# не разрешится нигде, если Артикул — не реквизит объекта и не колонка из <Columns> самой формы.
-# Такой путь платформа отвергает на загрузке: «Неверный путь к данным».
+
+
+
+
+
 if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 	if (-not $ConfigPath) {
 		Out-Line "[INFO]  14. Пути Объект.* против конфигурации-источника не проверялись: не задан -ConfigPath"
@@ -1125,15 +1123,15 @@ if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 			foreach ($bf in $script:borrowedFormsWithTree) {
 				$raw = $bf.RawText
 				$ctx = $bf.Context
-				# Корень путей — имя основного реквизита формы (см. проверку 12). Нет его ни в
-				# <Attributes> формы, ни в <BaseForm> — путей с корнем не бывает, проверять нечего.
+
+
 				$rootMatch14 = [regex]::Match($raw, '(?s)<Attribute name="([^"]+)"[^>]*>(?:(?!</Attribute>).)*?<MainAttribute>true</MainAttribute>')
 				if (-not $rootMatch14.Success) { continue }
 				$rootName = $rootMatch14.Groups[1].Value
-				# У динамического списка набор полей — результат его запроса, а не состав объекта:
-				# туда входят и стандартные поля списка (Ref, Date, DefaultPicture), и псевдонимы
-				# запроса. Сверять такие пути с ChildObjects объекта нельзя — будут ложные ошибки
-				# (корпусная проверка: 3383 таких сегмента на 1094 формах списка УТ).
+
+
+
+
 				if ($rootMatch14.Value -match '>cfg:DynamicList<') { continue }
 				$ownerKey = ($ctx -split '\.Form\.')[0]
 				$ownerParts = $ownerKey -split '\.', 2
@@ -1147,9 +1145,9 @@ if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 					continue
 				}
 
-				# Имена, доступные первым сегментом пути: реквизиты и ТЧ объекта-источника.
-				# Плюс для каждой ТЧ — её колонки: второй сегмент проверяем по ним (именно там
-				# и жил дефект — Объект.Товары.Артикул при живой ТЧ Товары).
+
+
+
 				$srcNames = @{}
 				$srcTSColumns = @{}
 				$srcDoc = New-Object System.Xml.XmlDocument
@@ -1163,8 +1161,8 @@ if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 				if ($srcChildObjects) {
 					foreach ($sub in $srcChildObjects.ChildNodes) {
 						if ($sub.NodeType -ne 'Element') { continue }
-						# У регистра дочерние объекты — Dimension/Resource, а не Attribute: без них замена
-						# корня превратила бы тихий пропуск в ложные ошибки на форме записи.
+
+
 						if ($sub.LocalName -notin @('Attribute','Dimension','Resource','TabularSection')) { continue }
 						$nameNode = $sub.SelectSingleNode("*[local-name()='Properties']/*[local-name()='Name']")
 						if (-not $nameNode) { continue }
@@ -1178,7 +1176,7 @@ if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 						$srcTSColumns[$subName] = $cols
 					}
 				}
-				# Плюс колонки, объявленные в самой форме через <Columns>/<AdditionalColumns table="Объект.X">
+
 				$rootPat14 = [regex]::Escape($rootName)
 				foreach ($acm in [regex]::Matches($raw, "(?s)<AdditionalColumns table=`"${rootPat14}\.(\w+)`">(.*?)</AdditionalColumns>")) {
 					$tbl = $acm.Groups[1].Value
@@ -1198,12 +1196,12 @@ if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 						$badPaths["${rootName}.${seg0}"] = "у ${ownerKey} нет такого реквизита или табличной части"
 						continue
 					}
-					# Второй сегмент проверяем только для табличных частей: у ссылочного реквизита
-					# он ведёт в чужой объект, и это уже другая проверка.
+
+
 					if ($segments.Count -lt 2 -or -not $srcTSColumns.ContainsKey($seg0)) { continue }
 					$seg1 = $segments[1]
 					if ($script:standardObjectFields -contains $seg1) { continue }
-					# Итог колонки — псевдополе платформы: Total<Колонка> при живой колонке законен
+
 					if ($seg1 -like "Total*" -and $srcTSColumns[$seg0].ContainsKey($seg1.Substring(5))) { continue }
 					if (-not $srcTSColumns[$seg0].ContainsKey($seg1)) {
 						$badPaths["${rootName}.${seg0}.${seg1}"] = "у табличной части ${seg0} нет колонки ${seg1}, и <Columns> формы её не объявляет"
@@ -1222,10 +1220,10 @@ if (-not $script:stopped -and $script:borrowedFormsWithTree.Count -gt 0) {
 	}
 }
 
-# --- Check 15: основные роли расширения не дают прав на заимствованные объекты ---
-# Платформа: «Назначение прав доступа на заимствованные объекты основными ролями в
-# расширениях недопустимо». Роль вне <DefaultRoles> так делать вправе — проверяем только
-# основные. Ловится статически, а по симптому (отказ загрузки) причина не читается.
+
+
+
+
 $defaultRoleNodes = @($cfgNode.SelectNodes("md:Properties/md:DefaultRoles/xr:Item", $ns))
 if ($defaultRoleNodes.Count -gt 0) {
 	$adoptedCache = @{}
@@ -1270,7 +1268,7 @@ if ($defaultRoleNodes.Count -gt 0) {
 		foreach ($nameNode in $rDoc.SelectNodes("/r:Rights/r:object/r:name", $rNs)) {
 			$fullName = $nameNode.InnerText
 			$segs = $fullName.Split(".")
-			# Configuration.* — права самого расширения, не объект; заимствования там нет.
+
 			if ($segs.Count -lt 2 -or $segs[0] -eq "Configuration") { continue }
 			$check15Count++
 			if (Test-ObjectAdopted $segs[0] $segs[1]) {
@@ -1287,11 +1285,11 @@ if ($defaultRoleNodes.Count -gt 0) {
 
 if ($script:stopped) { & $finalize; exit 1 }
 
-# --- Check 16: модуль заимствованного объекта и пометка расширенного свойства ---
-# Свойство <xr:PropertyState> появилось в формате 2.19 (8.3.26); ниже платформа его молча
-# выбрасывает, поэтому там проверять нечего. С 2.19 состояние обязано соответствовать факту:
-# есть файл модуля — есть пометка, и наоборот. Перекос платформа принимает (проверено на стенде),
-# но выгрузка Конфигуратора так не выглядит — отсюда предупреждение, а не ошибка.
+
+
+
+
+
 if ($versionRank -ge 219 -and $childObjNode) {
 	$stateIssues = @()
 	$stateChecked = 0
@@ -1329,14 +1327,14 @@ if ($versionRank -ge 219 -and $childObjNode) {
 	}
 }
 
-# --- Check 17: версия формата согласована внутри объектов расширения; сверка с Configuration.xml ---
-# Дескриптор объекта и его штампованные тела X/Ext/*.xml, дескриптор формы/макета и его тело (и
-# Configuration.xml с его Ext/*.xml) платформа загружает только в одной версии формата: «Версия формата
-# загружаемого файла … отличается от версии формата ранее загруженных файлов». Объект целиком в другой
-# версии, чем расширение, загружается — это лишь неоднородность выгрузки (типично после мержа веток,
-# выгруженных разными платформами), поэтому такое расхождение только предупреждение.
+
+
+
+
+
+
 if ($version) {
-	# Каждый элемент — пара: дескриптор и его версия, известная заранее (у Configuration.xml — своя).
+
 	$verDescriptors = @($resolvedPath)
 	if ($childObjNode) {
 		foreach ($child in $childObjNode.ChildNodes) {
@@ -1367,7 +1365,7 @@ if ($version) {
 		$descVer = if ($isRoot) { $version } else { Get-RootVersion $desc }
 		if (-not $descVer) { continue }
 		if (-not $isRoot -and $descVer -ne $version) { $verOff += "$(& $verRel $desc) $descVer" }
-		# Тела Configuration.xml лежат в <корень>/Ext, тела объекта X.xml — в X/Ext.
+
 		$extDir = if ($isRoot) { Join-Path $configDir "Ext" } else { Join-Path (Join-Path (Split-Path $desc) ([System.IO.Path]::GetFileNameWithoutExtension($desc))) "Ext" }
 		if (-not (Test-Path $extDir -PathType Container)) { continue }
 		$bodyNames = @(Get-ChildItem $extDir -Filter "*.xml" -File | ForEach-Object { $_.Name })
@@ -1376,8 +1374,8 @@ if ($version) {
 			$body = Join-Path $extDir $bn
 			$bodyVer = Get-RootVersion $body
 			if (-not $bodyVer) { continue }
-			# У заимствованной формы второй штамп — <BaseForm version=…> внутри тела; платформа сверяет
-			# с дескриптором и его.
+
+
 			if ($bn -ceq "Form.xml") {
 				$bodyText = [System.IO.File]::ReadAllText($body, [System.Text.Encoding]::UTF8)
 				$bfm = [regex]::Match($bodyText, '<BaseForm\s[^>]*?version="([^"]*)"')
@@ -1402,15 +1400,15 @@ if ($version) {
 	}
 }
 
-# --- Check 18: заимствованные объекты и основной язык против конфигурации-источника ---
-# ОбъектРасширяемойКонфигурации контролируется у самого объекта и у каждого заимствованного
-# подобъекта (реквизит, ТЧ, колонка ТЧ, форма — замер 8.3.24), ОсновнойЯзык — у расширения.
-# Расхождение платформа принимает при загрузке, а применять расширение отказывается, и по
-# сообщению не видно, откуда взялся чужой UUID. Нулевой UUID (cfe-init без -ConfigPath) не
-# совпадёт ни с чем — его видно и без источника.
 
-# UUID, по которому подобъект связан с основной конфигурацией: в расширении —
-# ExtendedConfigurationObject (у собственных подобъектов его нет), в источнике — атрибут uuid.
+
+
+
+
+
+
+
+
 function Get-MdIdValue {
 	param($el, [bool]$fromExtension)
 	if ($fromExtension) {
@@ -1421,12 +1419,12 @@ function Get-MdIdValue {
 	return $el.GetAttribute("uuid")
 }
 
-# Подобъекты, у которых в ChildObjects владельца только имя, а описание — в отдельном файле
-# <каталог владельца>/<Имя владельца>/<Каталог>/<Имя>.xml.
+
+
 $nestedFileDirs = @{ "Form"="Forms"; "Template"="Templates"; "Subsystem"="Subsystems"; "Recalculation"="Recalculations" }
 
-# Объект или подобъект из отдельного файла: сам файл и всё, что под ним. $false — файла нет или он
-# не читается.
+
+
 function Add-MdIdFile {
 	param($idx, [string]$objFile, [string]$key, [bool]$fromExtension)
 	if (-not (Test-Path -LiteralPath $objFile)) { return $false }
@@ -1446,9 +1444,9 @@ function Add-MdIdFile {
 	return $true
 }
 
-# Подобъекты с собственными свойствами (реквизиты, ТЧ и их колонки, значения перечисления, команды
-# и т.п.) лежат в ChildObjects целиком — обходим их рекурсивно. Формы, макеты, вложенные подсистемы
-# и перерасчёты там — только имя: их UUID в отдельном файле под каталогом владельца.
+
+
+
 function Add-MdIdEntries {
 	param($idx, $el, [string]$prefix, [bool]$fromExtension, [string]$ownDir)
 	$co = $el.SelectSingleNode("*[local-name()='ChildObjects']")
@@ -1469,11 +1467,11 @@ function Add-MdIdEntries {
 	}
 }
 
-# Индекс «путь подобъекта → UUID связи» по файлу объекта; $null — файла нет или он не читается.
+
 function Get-MdIdIndex {
 	param([string]$typeDir, [string]$typeName, [string]$objName, [bool]$fromExtension)
-	# Ключи — Ordinal: имя заимствованного подобъекта платформа сверяет С УЧЁТОМ регистра (контролируемое
-	# свойство «Имя», замер 8.3.24), хотя в коде 1С имена регистронезависимы. [ordered]@{} так не умеет.
+
+
 	$idx = New-Object System.Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal)
 	if (-not (Add-MdIdFile $idx (Join-Path $typeDir "$objName.xml") "$typeName.$objName" $fromExtension)) { return $null }
 	return $idx
@@ -1487,7 +1485,7 @@ if (-not $script:stopped -and $childObjNode) {
 		$srcRoot = Get-SourceConfigRoot
 		$srcCfgFile = Join-Path $srcRoot "Configuration.xml"
 		if (-not (Test-Path $srcCfgFile)) {
-			# Проверка 14 об этом уже сказала — второй раз не повторяем.
+
 			if (-not $script:srcRootWarned) {
 				Report-Warn "18. -ConfigPath '$ConfigPath': Configuration.xml не найден — сверка с конфигурацией-источником пропущена"
 			}
@@ -1576,9 +1574,9 @@ if (-not $script:stopped -and $childObjNode) {
 	}
 }
 
-# Built-in language keywords in both spellings. The platform accepts either one in any module
-# (pairs taken from the platform string tables), so a module written in English is ordinary
-# source, not a broken one: we must read both and emit the spelling we read.
+
+
+
 function Get-BslKeywords {
 	return @{
 		ru = @{
@@ -1586,14 +1584,14 @@ function Get-BslKeywords {
 			Func="Функция"; EndFunc="КонецФункции"; Val="Знач"
 			Region="Область"; EndRegion="КонецОбласти"
 			If="Если"; Then="Тогда"; ElsIf="ИначеЕсли"; Else="Иначе"; EndIf="КонецЕсли"
-			# Platform spells the negation "Не"; we emit "НЕ" as this skill always has —
-			# the language is case-insensitive, and the lower case would churn every snapshot.
+
+
 			And="И"; Or="Или"; Not="НЕ"
 			Insert="Вставка"; EndInsert="КонецВставки"; Delete="Удаление"; EndDelete="КонецУдаления"
 			Before="Перед"; After="После"; Around="Вместо"; Control="ИзменениеИКонтроль"
 			Proceed="ПродолжитьВызов"; Return="Возврат"
-			# Not a keyword: name of the local the generated Instead-stub declares. Lives here so
-			# that the language of emitted text is decided in exactly one place.
+
+
 			ResultVar="Результат"
 			Directives=@("НаКлиенте", "НаСервере", "НаСервереБезКонтекста", "НаКлиентеНаСервереБезКонтекста", "НаКлиентеНаСервере")
 		}
@@ -1612,7 +1610,7 @@ function Get-BslKeywords {
 	}
 }
 
-# --- Breadcrumb: controlled methods (&ИзменениеИКонтроль) drift is not checked here ---
+
 $extRootDir = Split-Path $resolvedPath -Parent
 $ctrlKw = Get-BslKeywords
 $ctrlRe = '(?im)^\s*&(?:' + $ctrlKw.ru.Control + '|' + $ctrlKw.en.Control + ')\('
@@ -1625,7 +1623,7 @@ if ($ctrlCount -gt 0) {
 	Out-Line "[INFO]  Контролируемых методов (&ИзменениеИКонтроль): $ctrlCount — их актуальность здесь не проверяется. Сверьте: /cfe-patch-method -Check -ExtensionPath <ext> -ConfigPath <cf>"
 }
 
-# --- Final output ---
+
 & $finalize
 
 if ($script:errors -gt 0) {

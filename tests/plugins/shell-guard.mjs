@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Тесты плагина shell-guard: COM любой версии, интерактивный 1cv8, загрузка вне db-*, отключение в конфиге.
-//   node tests/plugins/shell-guard.mjs
+
+
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';

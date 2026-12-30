@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Версия 1C-Agent в MCP: instructions, serverInfo, index_status и отметка плагина bsl-autocheck.
-//   node tests/mcp/version.mjs
+
+
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +27,7 @@ function session(script, cwd, env) {
   const lines = [];
   let err = '';
   p.stderr.on('data', (d) => { err += d; });
-  createInterface({ input: p.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch { /* не JSON */ } });
+  createInterface({ input: p.stdout }).on('line', (l) => { try { lines.push(JSON.parse(l)); } catch {   } });
   const send = (m) => p.stdin.write(JSON.stringify(m) + '\n');
   const wait = async (id, ms = 15000) => {
     const t = Date.now() + ms;
@@ -44,7 +44,7 @@ function session(script, cwd, env) {
 const root = mkdtempSync(join(tmpdir(), '1c-ver-'));
 writeFileSync(join(root, 'Configuration.xml'), '<MetaDataObject version="2.17"/>\n');
 const state = join(root, 'autocheck.json');
-const baseEnv = { ...process.env, BSL_AUTOCHECK_STATE: state, SEMANTIC_SEARCH: '0' };
+const baseEnv = { ...process.env, BSL_AUTOCHECK_STATE: state };
 
 console.log('1c-search:');
 {

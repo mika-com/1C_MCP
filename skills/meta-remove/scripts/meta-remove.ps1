@@ -1,6 +1,4 @@
-﻿# meta-remove v1.13 — Remove metadata object from 1C configuration dump
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
-[CmdletBinding(PositionalBinding=$false)]
+﻿[CmdletBinding(PositionalBinding=$false)]
 param(
 	[Parameter(Mandatory)]
 	[string]$ConfigDir,
@@ -14,7 +12,7 @@ param(
 
 	[switch]$Force
 )
-# 1C-Agent: stdout UTF-8 (Windows PowerShell по умолчанию пишет в OEM/cp866)
+
 try {
 	$utf8 = New-Object System.Text.UTF8Encoding $false
 	[Console]::InputEncoding = $utf8
@@ -25,7 +23,7 @@ try {
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# --- Type → plural directory mapping ---
+
 
 $typePluralMap = @{
 	"Catalog"                    = "Catalogs"
@@ -70,7 +68,7 @@ $typePluralMap = @{
 	"ExternalDataSource"         = "ExternalDataSources"
 }
 
-# --- Resolve paths ---
+
 
 if (-not [System.IO.Path]::IsPathRooted($ConfigDir)) {
 	$ConfigDir = Join-Path (Get-Location).Path $ConfigDir
@@ -81,8 +79,8 @@ if (-not (Test-Path $ConfigDir -PathType Container)) {
 	exit 1
 }
 
-# Длинная форма пути: Resolve-Path/параметр могут нести короткое имя 8.3 (NSHIRO~1), а
-# перечисление файлов отдаёт длинное (nshirokov) — сравнение путей молча не совпадало.
+
+
 $ConfigDir = (Get-Item -LiteralPath $ConfigDir -Force).FullName
 
 $configXml = Join-Path $ConfigDir "Configuration.xml"
@@ -91,11 +89,11 @@ if (-not (Test-Path $configXml)) {
 	exit 1
 }
 
-# --- Support guard (Ext/ParentConfigurations.bin) ---
-# See docs/1c-support-state-spec.md. Blocks edits of vendor objects "на замке" /
-# read-only configs unless allowed. Trigger = bin present; reaction from
-# .v8-project.json editingAllowedCheck (deny|warn|off, default deny). Never
-# throws — guard errors degrade to allow.
+
+
+
+
+
 function Get-RootUuid([string]$xmlPath) {
 	if (-not (Test-Path $xmlPath)) { return $null }
 	try {
@@ -152,7 +150,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	try {
 		$rp = $targetPath
 		try { $rp = (Resolve-Path $targetPath -ErrorAction Stop).Path } catch {}
-		# Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
 		if (Test-ExternalObjectRoot $rp) { return }
 		$elemUuid = Get-RootUuid $rp
 		$cfgDir = $null; $binPath = $null
@@ -169,7 +167,7 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 			if ($parent -eq $d) { break }
 			$d = $parent
 		}
-		# New object (no element file): fall back to config root uuid.
+
 		if (-not $elemUuid -and $cfgDir) { $elemUuid = Get-RootUuid (Join-Path $cfgDir "Configuration.xml") }
 		if (-not $binPath -or -not (Test-Path $binPath)) { return }
 		$bytes = [System.IO.File]::ReadAllBytes($binPath)
@@ -201,8 +199,8 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 		if (-not $blocked) { return }
 		$mode = Get-EditMode $cfgDir
 		if ($mode -eq 'off') { return }
-		# Use Console.Error (not Write-Error) — under ErrorActionPreference=Stop the
-		# latter throws and would be swallowed by this function's own catch.
+
+
 		if ($mode -eq 'warn') { [Console]::Error.WriteLine("[support-guard] ПРЕДУПРЕЖДЕНИЕ: $reason. Цель: $rp"); return }
 		$head = "[support-guard] Редактирование отклонено: это объект типовой конфигурации на поддержке поставщика, прямое редактирование молча сломает будущие обновления."
 		$cfe = "Рекомендуемый путь: внести доработку в расширение (навыки cfe-borrow / cfe-patch-method) — состояние поддержки менять не нужно, обновления вендора сохраняются."
@@ -222,10 +220,10 @@ function Assert-EditAllowed([string]$targetPath, [string]$require) {
 	} catch { return }
 }
 
-# --- Parse object spec ---
 
-# Таблица внешнего источника — единственный объект с четырёхчастным именем: она лежит не в
-# каталоге вида, а внутри источника, и числится в ChildObjects файла источника, не конфигурации.
+
+
+
 $edsSource = ""
 if ($Object -match '^ExternalDataSource\.([^.]+)\.Table\.(.+)$') {
 	$edsSource = $Matches[1]
@@ -251,7 +249,7 @@ if ($edsSource) {
 	$typePlural = $typePluralMap[$objType]
 }
 
-# Реестр, где объект числится: обычно ChildObjects конфигурации, а для таблицы — файл источника.
+
 if ($edsSource) {
 	$registryXml = Join-Path (Join-Path $ConfigDir "ExternalDataSources") "$edsSource.xml"
 	$registryRoot = "ExternalDataSource"
@@ -277,7 +275,7 @@ if ($DryRun) {
 $actions = 0
 $errors = 0
 
-# Копия из form-remove: одна задача — одна реализация, расходиться им нельзя.
+
 function Remove-NodeWithIndent {
 	param([System.Xml.XmlNode]$node)
 	$parent = $node.ParentNode
@@ -287,8 +285,8 @@ function Remove-NodeWithIndent {
 		$parent.RemoveChild($prev) | Out-Null
 	}
 	$parent.RemoveChild($node) | Out-Null
-	# Опустевший контейнер: остаётся отступ-whitespace, и XmlWriter пишет пару
-	# <ChildObjects>\n\t\t</ChildObjects>. Платформа пишет только <ChildObjects/>.
+
+
 	if ($parent.SelectNodes("*").Count -eq 0) { $parent.IsEmpty = $true }
 }
 
@@ -301,7 +299,7 @@ function Save-XmlPreservingStyle {
 	$settings.Indent = $false
 	$settings.NewLineHandling = [System.Xml.NewLineHandling]::None
 
-	# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 	$memStream = New-Object System.IO.MemoryStream
 	$writer = [System.Xml.XmlWriter]::Create($memStream, $settings)
 	$doc.Save($writer)
@@ -311,31 +309,31 @@ function Save-XmlPreservingStyle {
 	$memStream.Close()
 	if ($xmlText.Length -gt 0 -and $xmlText[0] -eq [char]0xFEFF) { $xmlText = $xmlText.Substring(1) }
 	$xmlText = $xmlText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-	# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-	# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-	# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 	$xmlText = [regex]::Replace($xmlText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-	# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-	# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 	$targetEol = if ((Test-Path -LiteralPath $path) -and ([System.IO.File]::ReadAllText($path) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 	$xmlText = ($xmlText -replace "`r`n", "`n") -replace "`n", $targetEol
 	[System.IO.File]::WriteAllText($path, $xmlText, $encBom)
 }
 
-# --- 1. Find object files ---
+
 
 $typeDir = Join-Path $ConfigDir $typePlural
 $objXml = Join-Path $typeDir "$objName.xml"
 $objDir = Join-Path $typeDir $objName
 
-# Support guard — removal requires the object be снят-с-поддержки (f1=2).
+
 Assert-EditAllowed $objXml 'removed'
 
 $hasXml = Test-Path $objXml
 $hasDir = Test-Path $objDir -PathType Container
 
 if (-not $hasXml -and -not $hasDir) {
-	# Check if registered in Configuration.xml before proceeding
+
 	$cfgCheckDoc = New-Object System.Xml.XmlDocument
 	$cfgCheckDoc.PreserveWhitespace = $true
 	$cfgCheckDoc.Load($registryXml)
@@ -365,14 +363,14 @@ if (-not $hasXml -and -not $hasDir) {
 	}
 }
 
-# --- 2. Reference check ---
+
 
 Write-Host ""
 Write-Host "--- Reference check ---"
 
-# Build search patterns based on object type
 
-# Type → reference type name (used in XML <v8:Type> elements)
+
+
 $typeRefNames = @{
 	"Catalog"                    = @("CatalogRef","CatalogObject")
 	"Document"                   = @("DocumentRef","DocumentObject")
@@ -385,7 +383,7 @@ $typeRefNames = @{
 	"Task"                       = @("TaskRef","TaskObject")
 }
 
-# Type → Russian manager name (used in BSL code: Справочники.Товары)
+
 $typeRuManager = @{
 	"Catalog"                    = "Справочники"
 	"Document"                   = "Документы"
@@ -409,22 +407,22 @@ $typeRuManager = @{
 
 $searchPatterns = @()
 
-# 1) XML type references: CatalogRef.Name, CatalogObject.Name
+
 if ($typeRefNames.ContainsKey($objType)) {
 	foreach ($refName in $typeRefNames[$objType]) {
 		$searchPatterns += "$refName.$objName"
 	}
 }
 
-# 2) BSL code references: Справочники.Name, Catalogs.Name
+
 $ruMgr = $typeRuManager[$objType]
 if ($ruMgr) {
 	$searchPatterns += "$ruMgr.$objName"
 }
-# English manager = plural directory name
+
 $searchPatterns += "$typePlural.$objName"
 
-# 2а) Внешний источник данных: ссылки на сам источник и на его таблицы
+
 if ($objType -eq "ExternalDataSource") {
 	$searchPatterns += "ExternalDataSource.$objName."
 	$searchPatterns += "ВнешниеИсточникиДанных.$objName"
@@ -436,41 +434,41 @@ if ($edsSource) {
 	$searchPatterns += "ВнешниеИсточникиДанных.$edsSource.Таблицы.$objName"
 }
 
-# 3) CommonModule: method calls in BSL (ModuleName.)
+
 if ($objType -eq "CommonModule") {
 	$searchPatterns += "$objName."
 }
 
-# 4) ScheduledJob/EventSubscription handler references
+
 if ($objType -eq "CommonModule") {
 	$searchPatterns += "<Handler>$objName."
 	$searchPatterns += "<MethodName>$objName."
 }
 
-# Exclude object's own files from search
+
 $excludeDirs = @()
 if ($hasDir) { $excludeDirs += $objDir }
 $excludeFile = ""
 if ($hasXml) { $excludeFile = $objXml }
 
-# Ссылки на формы удаляемого объекта: слоты вида <DefaultListForm>, <ChoiceForm>,
-# <SettingsStorage>, элемент начальной страницы. Их, в отличие от типов и вызовов в .bsl,
-# можно починить однозначно — пустой слот легален, — поэтому -Force их чистит.
+
+
+
 $formSlotRe = [regex]("<([A-Za-z0-9_.]+)>(" + [regex]::Escape("${objType}.${objName}") + "\.Form\.[^<]+|" + [regex]::Escape("CommonForm.${objName}") + ")</")
 $formSlotFiles = @{}
 
-# Search all XML and BSL files
+
 $references = @()
 $searchExtensions = @(".xml", ".bsl")
 
-# EnumerateFiles одним проходом, а не Get-ChildItem -Recurse дважды: на ERP (73 904 XML)
-# обход обёртками занимает 180 с против 47 с, а проходов было два.
+
+
 $typeNameRef = "${objType}.${objName}"
 foreach ($filePath in [System.IO.Directory]::EnumerateFiles($ConfigDir, "*.*", [System.IO.SearchOption]::AllDirectories)) {
 	$ext = [System.IO.Path]::GetExtension($filePath).ToLowerInvariant()
 	if ($searchExtensions -notcontains $ext) { continue }
 
-	# Skip own files
+
 	if ($excludeFile -and $filePath -eq $excludeFile) { continue }
 	if ($excludeDirs.Count -gt 0) {
 		$skip = $false
@@ -481,9 +479,9 @@ foreach ($filePath in [System.IO.Directory]::EnumerateFiles($ConfigDir, "*.*", [
 	}
 
 	$relPath = $filePath.Substring($ConfigDir.Length + 1)
-	# Auto-cleaned: ChildObjects в Configuration.xml и состав подсистем. Сам Configuration.xml
-	# при этом НЕ слепая зона — его form-слоты (DefaultReportForm и соседи) не чистятся
-	# автоматически и раньше терялись молча.
+
+
+
 	$isConfigXml = ($relPath -eq "Configuration.xml")
 	$isAutoCleaned = $isConfigXml -or ($relPath -eq "ConfigDumpInfo.xml") -or $relPath.StartsWith("Subsystems")
 
@@ -501,10 +499,10 @@ foreach ($filePath in [System.IO.Directory]::EnumerateFiles($ConfigDir, "*.*", [
 
 	if ($isAutoCleaned) { continue }
 
-	# Общие паттерны ищем в тексте БЕЗ form-слотов: «Catalog.Товары» есть внутри
-	# «Catalog.Товары.Form.X», и файл со слотом попадал бы в список дважды. Вырезаем слоты,
-	# а не пропускаем файл целиком — иначе настоящая ссылка рядом со слотом осталась бы
-	# незамеченной, а её, в отличие от слота, автоматически не починить.
+
+
+
+
 	$contentNoSlots = if ($formSlotFiles.ContainsKey($filePath)) { $formSlotRe.Replace($content, "") } else { $content }
 
 	$matched = $false
@@ -512,7 +510,7 @@ foreach ($filePath in [System.IO.Directory]::EnumerateFiles($ConfigDir, "*.*", [
 		if ($contentNoSlots.Contains($pat)) {
 			$references += @{ File = $relPath; Pattern = $pat }
 			$matched = $true
-			break  # one match per file is enough
+			break
 		}
 	}
 	if ($ext -eq ".xml" -and -not $matched -and $contentNoSlots.Contains($typeNameRef)) {
@@ -550,7 +548,7 @@ if ($references.Count -gt 0) {
 	Write-Host "[OK]    No references found"
 }
 
-# --- 3. Remove from registry ChildObjects (Configuration.xml или файл внешнего источника) ---
+
 
 Write-Host ""
 Write-Host "--- $registryLabel ---"
@@ -576,7 +574,7 @@ if (-not $cfgNode) {
 			if ($child.LocalName -eq $objType -and $child.InnerText.Trim() -eq $objName) {
 				$found = $true
 				if (-not $DryRun) {
-					# Remove preceding whitespace if present
+
 					$prev = $child.PreviousSibling
 					if ($prev -and $prev.NodeType -eq 'Whitespace') {
 						$childObjects.RemoveChild($prev) | Out-Null
@@ -593,10 +591,10 @@ if (-not $cfgNode) {
 		}
 	}
 
-	# Save Configuration.xml
+
 	if ($actions -gt 0 -and -not $DryRun) {
 		$enc = New-Object System.Text.UTF8Encoding $true
-		# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 		$settings = New-Object System.Xml.XmlWriterSettings
 		$settings.Encoding = $enc
 		$settings.Indent = $false
@@ -610,12 +608,12 @@ if (-not $cfgNode) {
 		$memStream.Close()
 		if ($xmlText.Length -gt 0 -and $xmlText[0] -eq [char]0xFEFF) { $xmlText = $xmlText.Substring(1) }
 		$xmlText = $xmlText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-		# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-		# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-		# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 		$xmlText = [regex]::Replace($xmlText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-		# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-		# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 		$targetEol = if ((Test-Path -LiteralPath $registryXml) -and ([System.IO.File]::ReadAllText($registryXml) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 		$xmlText = ($xmlText -replace "`r`n", "`n") -replace "`n", $targetEol
 		[System.IO.File]::WriteAllText($registryXml, $xmlText, $enc)
@@ -623,7 +621,7 @@ if (-not $cfgNode) {
 	}
 }
 
-# --- 4. Remove from subsystem Content ---
+
 
 Write-Host ""
 Write-Host "--- Subsystems ---"
@@ -657,14 +655,14 @@ function Remove-FromSubsystems {
 		$ssNameNode = $propsNode.SelectSingleNode("md:Name", $ssNs)
 		$ssName = if ($ssNameNode) { $ssNameNode.InnerText } else { $xmlFile.BaseName }
 
-		# Content items are <v8:Value>Type.Name</v8:Value>
+
 		$targetRef = "${objType}.${objName}"
 		$modified = $false
 
 		foreach ($item in @($contentNode.ChildNodes)) {
 			if ($item.NodeType -ne 'Element') { continue }
 			$val = $item.InnerText.Trim()
-			# Content format: "Subsystem.X" or "Catalog.X" etc.
+
 			if ($val -eq $targetRef) {
 				$script:subsystemsFound++
 				if (-not $DryRun) {
@@ -682,7 +680,7 @@ function Remove-FromSubsystems {
 
 		if ($modified -and -not $DryRun) {
 			$enc = New-Object System.Text.UTF8Encoding $true
-			# Через MemoryStream, а не прямо в файл: нужен шаг пост-обработки строки.
+
 			$settings = New-Object System.Xml.XmlWriterSettings
 			$settings.Encoding = $enc
 			$settings.Indent = $false
@@ -696,18 +694,18 @@ function Remove-FromSubsystems {
 			$memStream.Close()
 			if ($xmlText.Length -gt 0 -and $xmlText[0] -eq [char]0xFEFF) { $xmlText = $xmlText.Substring(1) }
 			$xmlText = $xmlText.Replace('encoding="utf-8"', 'encoding="UTF-8"')
-			# Пустой элемент: XmlWriter отдаёт `<a />`, Конфигуратор пишет `<a/>`. Внутри
-			# CDATA/комментария ` />` может быть содержимым (там `>` не экранируется),
-			# поэтому они идут первыми ветками альтернации и возвращаются как есть.
+
+
+
 			$xmlText = [regex]::Replace($xmlText, '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|(?<=\S) />', { param($m) if ($m.Value -eq ' />') { '/>' } else { $m.Value } })
-			# Целевой перевод строки: стиль файла-назначения — правка наследует его (#44/#46/#47),
-			# новый файл получает канон выгрузки CRLF. Зеркало _detect_xml_style в py-порту.
+
+
 			$targetEol = if ((Test-Path -LiteralPath $xmlFile.FullName) -and ([System.IO.File]::ReadAllText($xmlFile.FullName) -notmatch "`r`n")) { "`n" } else { "`r`n" }
 			$xmlText = ($xmlText -replace "`r`n", "`n") -replace "`n", $targetEol
 			[System.IO.File]::WriteAllText($xmlFile.FullName, $xmlText, $enc)
 		}
 
-		# Recurse into child subsystems
+
 		$childDir = Join-Path $dir ($xmlFile.BaseName)
 		$childSubsystems = Join-Path $childDir "Subsystems"
 		if (Test-Path $childSubsystems -PathType Container) {
@@ -725,10 +723,10 @@ if (Test-Path $subsystemsDir -PathType Container) {
 	Write-Host "[OK]    No Subsystems directory"
 }
 
-# --- 4b. Clear form slots pointing at this object's forms ---
 
-# Только слоты форм: пустой слот легален (164 508 пустых на корпус), поэтому замена
-# однозначна. Ссылки на типы и вызовы в .bsl не трогаем — чем их заменить, неизвестно.
+
+
+
 if ($formSlotFiles.Count -gt 0) {
 	Write-Host ""
 	Write-Host "--- Form slots ---"
@@ -747,7 +745,7 @@ if ($formSlotFiles.Count -gt 0) {
 			if ($node.SelectNodes("*").Count -gt 0) { continue }
 			$val = $node.InnerText.Trim()
 			if (-not $val) { continue }
-			# Сравнение регистронезависимое — как у платформы (в py-порту .lower()).
+
 			if ($val -ne "CommonForm.$objName" -and -not $val.StartsWith("${objType}.${objName}.Form.")) { continue }
 
 			$parent = $node.ParentNode
@@ -755,12 +753,12 @@ if ($formSlotFiles.Count -gt 0) {
 				$touched += "$($parent.LocalName)/$($node.LocalName)"
 				Remove-NodeWithIndent $parent
 			} elseif ($isFormFile) {
-				# Внутри Ext/Form.xml пустых <ChoiceForm/> и <SettingsStorage/> нет ни одного —
-				# каноничное «не задано» там это отсутствие тега.
+
+
 				$touched += $node.LocalName
 				Remove-NodeWithIndent $node
 			} else {
-				# IsEmpty, а не InnerText="": Конфигуратор пустых пар не пишет.
+
 				$touched += $node.LocalName
 				$node.IsEmpty = $true
 			}
@@ -771,7 +769,7 @@ if ($formSlotFiles.Count -gt 0) {
 	}
 }
 
-# --- 5. Delete object files ---
+
 
 Write-Host ""
 Write-Host "--- Files ---"
@@ -802,7 +800,7 @@ if (-not $KeepFiles) {
 	Write-Host "[SKIP]  File deletion skipped (-KeepFiles)"
 }
 
-# --- Summary ---
+
 
 Write-Host ""
 $totalActions = $actions + $subsystemsCleaned

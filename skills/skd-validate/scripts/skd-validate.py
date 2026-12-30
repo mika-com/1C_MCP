@@ -1,5 +1,3 @@
-# skd-validate v1.7 — Validate 1C DCS structure (Python port)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import os
 import sys
@@ -9,8 +7,8 @@ from lxml import etree
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -18,7 +16,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -31,7 +29,7 @@ def ci_parse_args(parser, argv=None):
     return parser.parse_args(argv)
 
 
-# ── arg parsing ──────────────────────────────────────────────
+
 
 parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument("-TemplatePath", "-Path", required=True)
@@ -45,19 +43,19 @@ detailed = args.Detailed
 max_errors = args.MaxErrors
 out_file = args.OutFile
 
-# ── resolve path ─────────────────────────────────────────────
 
-# A: Directory → Ext/Template.xml
+
+
 if os.path.isdir(template_path):
     template_path = os.path.join(template_path, 'Ext', 'Template.xml')
-# B1: Missing Ext/ (e.g. Templates/СКД/Template.xml → Templates/СКД/Ext/Template.xml)
+
 if not os.path.exists(template_path):
     fn = os.path.basename(template_path)
     if fn == 'Template.xml':
         c = os.path.join(os.path.dirname(template_path), 'Ext', fn)
         if os.path.exists(c):
             template_path = c
-# B2: Descriptor (.xml → dir/Ext/Template.xml)
+
 if not os.path.exists(template_path) and template_path.endswith('.xml'):
     stem = os.path.splitext(os.path.basename(template_path))[0]
     parent = os.path.dirname(template_path)
@@ -72,14 +70,14 @@ if not os.path.exists(template_path):
 resolved_path = os.path.abspath(template_path)
 file_name = os.path.basename(resolved_path)
 
-# ── output infrastructure ────────────────────────────────────
+
 
 errors = 0
 warnings = 0
 ok_count = 0
 stopped = False
-# Проверка, которая не выполнялась, — в итоговую строку: без этого «Validation OK» читается как
-# «проверено всё» (модель так и докладывала пользователю при нарушенном порядке)
+
+
 xsd_note = None
 output_lines = []
 
@@ -129,7 +127,7 @@ def finalize():
 out_line(f"=== Validation: {file_name} ===")
 out_line("")
 
-# ── 1. Parse XML ─────────────────────────────────────────────
+
 
 NS = {
     "s": "http://v8.1c.ru/8.1/data-composition-system/schema",
@@ -190,10 +188,10 @@ def inner_text(node):
         return ""
     return node.text or ""
 
-# ── 3. Root element checks ───────────────────────────────────
 
-# Строчную (dataCompositionSchema — имя из XSD, так пишет сериализатор XDTO) платформа загружает,
-# но конфигуратор всегда пишет DataCompositionSchema — это предупреждение, не ошибка.
+
+
+
 if local_name(root) == "DataCompositionSchema":
     report_ok("Root element: DataCompositionSchema")
 elif local_name(root).lower() == "datacompositionschema":
@@ -212,9 +210,9 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 4. Collect inventories ───────────────────────────────────
 
-# DataSources
+
+
 data_source_nodes = find_all(root, "s:dataSource")
 data_source_names = {}
 for dsn in data_source_nodes:
@@ -222,10 +220,10 @@ for dsn in data_source_nodes:
     if name is not None:
         data_source_names[inner_text(name)] = True
 
-# DataSets (recursive for unions)
+
 data_set_nodes = find_all(root, "s:dataSet")
 data_set_names = {}
-all_field_paths = {}  # dataPath -> dataSet name
+all_field_paths = {}
 
 
 def collect_data_set_fields(ds_node, ds_name):
@@ -237,7 +235,7 @@ def collect_data_set_fields(ds_node, ds_name):
             path = inner_text(dp)
             local_paths[path] = True
             all_field_paths[path] = ds_name
-    # Union items
+
     items = find_all(ds_node, "s:item")
     for item in items:
         item_name = find(item, "s:name")
@@ -254,7 +252,7 @@ for ds in data_set_nodes:
         data_set_names[ds_name] = True
         data_set_field_map[ds_name] = collect_data_set_fields(ds, ds_name)
 
-# CalculatedFields
+
 calc_field_nodes = find_all(root, "s:calculatedField")
 calc_field_paths = {}
 for cf in calc_field_nodes:
@@ -262,10 +260,10 @@ for cf in calc_field_nodes:
     if dp is not None:
         calc_field_paths[inner_text(dp)] = True
 
-# TotalFields
+
 total_field_nodes = find_all(root, "s:totalField")
 
-# Parameters
+
 param_nodes = find_all(root, "s:parameter")
 param_names = {}
 for p in param_nodes:
@@ -273,7 +271,7 @@ for p in param_nodes:
     if name_node is not None:
         param_names[inner_text(name_node)] = True
 
-# Templates
+
 template_nodes = find_all(root, "s:template")
 template_names = {}
 for t in template_nodes:
@@ -281,20 +279,20 @@ for t in template_nodes:
     if name_node is not None:
         template_names[inner_text(name_node)] = True
 
-# GroupTemplates
+
 group_template_nodes = find_all(root, "s:groupTemplate")
 
-# SettingsVariants
+
 variant_nodes = find_all(root, "s:settingsVariant")
 
-# Known fields = dataset fields + calculated fields
+
 known_fields = {}
 for key in all_field_paths:
     known_fields[key] = True
 for key in calc_field_paths:
     known_fields[key] = True
 
-# ── 5. DataSource checks ─────────────────────────────────────
+
 
 if len(data_source_nodes) == 0:
     report_warn("No dataSource elements found (settings-only DCS?)")
@@ -323,7 +321,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 6. DataSet checks ────────────────────────────────────────
+
 
 valid_ds_types = ("DataSetQuery", "DataSetObject", "DataSetUnion")
 
@@ -352,7 +350,7 @@ else:
         elif xsi_type not in valid_ds_types:
             report_warn(f"DataSet '{ds_name}' has unusual xsi:type: {xsi_type}")
 
-        # Check dataSource reference
+
         if xsi_type != "DataSetUnion":
             src_node = find(ds, "s:dataSource")
             if src_node is not None and inner_text(src_node):
@@ -360,13 +358,13 @@ else:
                     report_error(f"DataSet '{ds_name}' references unknown dataSource: {inner_text(src_node)}")
                     ds_ok = False
 
-        # Check query not empty for Query type
+
         if xsi_type == "DataSetQuery":
             query_node = find(ds, "s:query")
             if query_node is None or not text_of(query_node):
                 report_warn(f"DataSet '{ds_name}' (Query) has empty query")
 
-        # Check objectName for Object type
+
         if xsi_type == "DataSetObject":
             obj_node = find(ds, "s:objectName")
             if obj_node is None or not text_of(obj_node):
@@ -380,7 +378,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 7. Field checks ──────────────────────────────────────────
+
 
 
 def check_data_set_fields(ds_node, ds_name):
@@ -413,7 +411,7 @@ def check_data_set_fields(ds_node, ds_name):
     if field_ok:
         report_ok(f'DataSet "{ds_name}": {len(fields)} fields, dataPath unique')
 
-    # Check union items recursively
+
     items = find_all(ds_node, "s:item")
     for item in items:
         item_name = find(item, "s:name")
@@ -430,7 +428,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 8. DataSetLink checks ────────────────────────────────────
+
 
 link_nodes = find_all(root, "s:dataSetLink")
 if len(link_nodes) > 0:
@@ -460,14 +458,14 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 9. CalculatedField checks ────────────────────────────────
+
 
 if len(calc_field_nodes) > 0:
     cf_ok = True
     cf_seen = {}
-    # Collect totalField dataPaths — an empty calculatedField is legitimate if a
-    # totalField with the same dataPath provides the expression (real-world
-    # pattern in vendor ERP/БП reports for fields visible only in totals).
+
+
+
     tf_paths = set()
     for tf in total_field_nodes:
         tf_dp = find(tf, "s:dataPath")
@@ -491,16 +489,16 @@ if len(calc_field_nodes) > 0:
             cf_seen[path] = True
 
         if expr is None or not text_of(expr):
-            # Empty expression is legitimate in several vendor patterns:
-            #   - totalField with same dataPath provides the calculation
-            #   - groupTemplate uses the field as group name (declarative only)
-            #   - field is referenced only by settingsVariants for grouping
-            # Surface as warning, not error, to avoid false positives on real
-            # ERP/БП reports while still flagging the unusual shape.
+
+
+
+
+
+
             if path not in tf_paths:
                 report_warn(f"CalculatedField '{path}' has empty expression (declarative-only?)")
 
-        # Warn if collides with a dataset field
+
         if path in all_field_paths:
             report_warn(f"CalculatedField '{path}' shadows dataSet field in '{all_field_paths[path]}'")
 
@@ -511,7 +509,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 10. TotalField checks ────────────────────────────────────
+
 
 if len(total_field_nodes) > 0:
     tf_ok = True
@@ -535,7 +533,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 11. Parameter checks ─────────────────────────────────────
+
 
 if len(param_nodes) > 0:
     param_ok = True
@@ -559,7 +557,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 12. Template checks ──────────────────────────────────────
+
 
 if len(template_nodes) > 0:
     tpl_ok = True
@@ -572,16 +570,16 @@ if len(template_nodes) > 0:
             continue
         t_name = inner_text(name_node)
         if t_name in tpl_seen:
-            # Vendor configs (ERP/БП) ship templates with repeating names — the
-            # platform identifies them by position/context, not by <name>. Demote
-            # to warning so the check still surfaces the collision without failing.
+
+
+
             report_warn(f"Duplicate template name: {t_name} (allowed by platform but ambiguous)")
         else:
             tpl_seen[t_name] = True
     if tpl_ok:
         report_ok(f"{len(template_nodes)} template(s) found")
 
-# ── 13. GroupTemplate checks ─────────────────────────────────
+
 
 if len(group_template_nodes) > 0:
     gt_ok = True
@@ -602,7 +600,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 14. Settings helper functions ─────────────────────────────
+
 
 valid_comparison_types = (
     "Equal", "NotEqual", "Greater", "GreaterOrEqual", "Less", "LessOrEqual",
@@ -637,7 +635,7 @@ def check_filter_items(parent_node, variant_name):
                 valid_group_types = ("AndGroup", "OrGroup", "NotGroup")
                 if inner_text(group_type) not in valid_group_types:
                     report_warn(f"Variant '{variant_name}' filter group: unusual groupType '{inner_text(group_type)}'")
-            # Recurse into nested items
+
             nested_items = find_all(fi, "dcsset:item")
             for ni in nested_items:
                 ni_type = ni.get(XSI_TYPE, "")
@@ -659,12 +657,12 @@ def check_structure_item(item_node, variant_name):
     if xsi_type not in valid_structure_types:
         report_warn(f"Variant '{variant_name}': unusual structure item type '{xsi_type}'")
 
-    # Recurse into nested items (groups can contain groups)
+
     nested_items = find_all(item_node, "dcsset:item")
     for ni in nested_items:
         check_structure_item(ni, variant_name)
 
-    # Check column/row in tables
+
     if xsi_type == "dcsset:StructureItemTable":
         columns = find_all(item_node, "dcsset:column")
         rows = find_all(item_node, "dcsset:row")
@@ -679,7 +677,7 @@ def check_settings(settings_node, variant_name):
     if stopped:
         return
 
-    # Selection
+
     sel_items = find_all(settings_node, "dcsset:selection/dcsset:item")
     for si in sel_items:
         xsi_type = si.get(XSI_TYPE, "")
@@ -688,12 +686,12 @@ def check_settings(settings_node, variant_name):
             if field is not None and inner_text(field) and inner_text(field) != "SystemFields.Number":
                 base_path = inner_text(field).split(".")[0]
                 if inner_text(field) not in known_fields and base_path not in known_fields:
-                    pass  # Soft check — autoFillFields may add fields not listed explicitly
+                    pass
 
-    # Filter
+
     check_filter_items(settings_node, variant_name)
 
-    # Order
+
     order_items = find_all(settings_node, "dcsset:order/dcsset:item")
     for oi in order_items:
         xsi_type = oi.get(XSI_TYPE, "")
@@ -702,13 +700,13 @@ def check_settings(settings_node, variant_name):
             if order_type is not None and inner_text(order_type) not in ("Asc", "Desc"):
                 report_warn(f"Variant '{variant_name}' order: invalid orderType '{inner_text(order_type)}'")
 
-    # Structure items
+
     struct_items = find_all(settings_node, "dcsset:item")
     for si in struct_items:
         check_structure_item(si, variant_name)
 
 
-# ── 15. SettingsVariant checks ────────────────────────────────
+
 
 if len(variant_nodes) == 0:
     report_warn("No settingsVariant elements found")
@@ -728,15 +726,15 @@ else:
             v_ok = False
             continue
 
-        # Check settings internals
+
         check_settings(settings, inner_text(v_name) if v_name is not None else "")
 
     if v_ok:
         report_ok(f"{len(variant_nodes)} settingsVariant(s) found")
 
-# ── 16. valueType structural checks ───────────────────────────
-# Catches broken XDTO that XML/structural checks miss (decimal without xs:,
-# missing qualifiers, mismatched qualifier blocks, unknown sign/length tokens).
+
+
+
 
 import re as _re_vt
 
@@ -757,9 +755,9 @@ _VALID_FRACTIONS = ('Date', 'DateTime', 'Time')
 _V8_NS_URI       = 'http://v8.1c.ru/8.1/data/core'
 _CONFIG_NS_URI   = 'http://v8.1c.ru/8.1/data/enterprise/current-config'
 
-# DCS supports composite types: multiple <v8:Type> blocks may share a single
-# trailing qualifier block (e.g. xs:string + CatalogRef.X + StringQualifiers).
-# So we collect all types and qualifiers per valueType, then check consistency.
+
+
+
 _QUALIFIER_PRODUCERS = {
     'v8:NumberQualifiers': 'xs:decimal',
     'v8:StringQualifiers': 'xs:string',
@@ -771,8 +769,8 @@ vt_checked = 0
 vt_ok = True
 for vt in vt_nodes:
     vt_checked += 1
-    types = []        # short type strings; '' marks a ref type
-    qualifiers = []   # list of (qName, node)
+    types = []
+    qualifiers = []
 
     for child in vt:
         if not isinstance(child.tag, str):
@@ -807,9 +805,9 @@ for vt in vt_nodes:
                         report_error(f"valueType: ref type '{t}' must look like '<prefix>:<Kind>.<Name>' (e.g. d5p1:CatalogRef.X)")
                         vt_ok = False
                     else:
-                        types.append('')   # ref — no qualifier needed
+                        types.append('')
                 elif prefix_ns == 'http://v8.1c.ru/8.1/data/enterprise':
-                    # System types: AccumulationRecordType etc. — no qualifiers
+
                     if not _re_vt.match(r'^[A-Za-z][A-Za-z0-9]*$', local_t):
                         report_error(f"valueType: system type '{t}' has unexpected local-name shape")
                         vt_ok = False
@@ -850,7 +848,7 @@ for vt in vt_nodes:
                     report_error(f"v8:DateQualifiers: <v8:DateFractions>{text_of(df)}</v8:DateFractions> — must be one of: {', '.join(_VALID_FRACTIONS)}")
                     vt_ok = False
 
-    # Cross-check: every qualifier must have a matching scalar type in this valueType
+
     for q_name, _ in qualifiers:
         producer = _QUALIFIER_PRODUCERS.get(q_name)
         if not producer:
@@ -866,9 +864,9 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 17. value content checks ──────────────────────────────────
-# Catches literal placeholders ('_') and empty strings in DesignTimeValue refs
-# that XDTO would reject at db-load-xml.
+
+
+
 
 value_nodes = find_all(root, "//s:value[@xsi:type]") + find_all(root, "//dcscor:value[@xsi:type]")
 v_checked = 0
@@ -887,7 +885,7 @@ for vn in value_nodes:
         elif not _re_vt.match(r'^[A-Za-zА-Яа-яЁё]+\.[A-Za-zА-Яа-яЁё0-9_]+', stripped):
             report_warn(f"<value xsi:type=\"dcscor:DesignTimeValue\">{text}</value> — doesn't look like a typical ref path")
     elif xsi_type == 'xs:boolean' and text.strip() not in ('true', 'false', '1', '0'):
-        # Платформа прощает True/False, чтение по схеме (XDTO) — нет
+
         report_error(f"<value xsi:type=\"xs:boolean\">{text}</value> — boolean must be true or false (lowercase)")
         v_ok = False
 
@@ -898,10 +896,10 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── 18. XSD (schemas of the platform, /v8-xsd-fetch) ──────────
-# Порядок элементов, типы и значения — по XSD платформы, если они есть в проекте. Нет схем —
-# нет проверки. Схемы XDTO совпадают с выгрузкой конфигуратора только в СКД, и то кроме
-# нескольких мест, которые платформа пишет иначе, — они отсекаются ниже (xsd_platform_noise).
+
+
+
+
 import json
 import re
 import shutil
@@ -924,8 +922,8 @@ def _sg_find_v8project(start_dir):
     return None
 
 
-# Штамп версии формата — атрибут version КОРНЕВОГО элемента файла. Именно корневого: в Form.xml
-# расширения ниже стоит <BaseForm version=…>. Читается только заголовок, без разбора файла.
+
+
 def root_version(xml_path):
     if not os.path.isfile(xml_path):
         return None
@@ -940,8 +938,8 @@ def root_version(xml_path):
     return None
 
 
-# Корень автономной внешней обработки/отчёта. Копия общего эталона (семья is_external_root,
-# авторитет — cf-edit).
+
+
 def _sg_is_external_root(xml_path):
     if not os.path.isfile(xml_path):
         return False
@@ -955,9 +953,9 @@ def _sg_is_external_root(xml_path):
     return False
 
 
-# Якорь выгрузки, в чьём дереве лежит файл: корень автономной EPF/ERF либо Configuration.xml,
-# ближайший вверх. Корень обработки проверяется первым — иначе обработка, лежащая в дереве
-# конфигурации, сверялась бы с конфигурацией. Нет якоря — сверять не с чем.
+
+
+
 def find_dump_anchor(start_dir):
     d = start_dir
     for _ in range(15):
@@ -1037,7 +1035,7 @@ def xsd_platform_noise(info):
         return True
     if info["xsiNs"] == "http://v8.1c.ru/8.2/data/chart":
         return True
-    # Пустое выражение параметра макета платформа не пишет, схема требует
+
     if e == "parameter" and info["xsiLocal"] == "ExpressionAreaTemplateParameter":
         return True
     return False
@@ -1060,9 +1058,9 @@ def _xsd_build_schema(vdir, tmp):
             visit(imp.get("namespace"))
         order.append(ns)
 
-    # Сначала замыкание СКД, затем остальные схемы каталога: значения в выгрузке ссылаются через
-    # xsi:type на типы, которые схема СКД не импортирует (data/enterprise: LinkedValueChangeMode,
-    # FoldersAndItemsUse …) — как и в PS-мастере, где в набор кладутся все схемы.
+
+
+
     visit(XSD_DCS_NS)
     for ns in idx:
         visit(ns)
@@ -1124,11 +1122,11 @@ def _xsd_error_element(err):
     return None
 
 
-# ── Подсказка по схеме: что именно исправить ──
-# Текст валидатора про порядок («недопустимый дочерний X, ожидается A, B») читается как «добавь A»,
-# а означает «X стоит слишком поздно». Поэтому для нарушений порядка строим свою подсказку: тип
-# родителя и порядок его детей берём из XSD, сравниваем с соседями нарушителя в документе. Обход
-# схемы — свой, по XSD-документам, как в PS-мастере: так подсказки портов совпадают.
+
+
+
+
+
 
 def xsd_model(vdir):
     m = {"types": {}, "elems": {}, "orders": {}}
@@ -1166,7 +1164,7 @@ def xsd_child_order(model, type_key):
         return None
     if type_key in model["orders"]:
         return model["orders"][type_key]
-    model["orders"][type_key] = None   # защита от циклов
+    model["orders"][type_key] = None
     ct = model["types"].get(type_key)
     if ct is None:
         return None
@@ -1188,7 +1186,7 @@ def xsd_child_order(model, type_key):
                 return None
             base_key = xsd_resolve_qname(ext, ext.get("base"))
             base = xsd_child_order(model, base_key)
-            # База известна, но порядок у неё не определён — не определён и здесь
+
             if base is None and base_key in model["types"]:
                 return None
             if base:
@@ -1312,7 +1310,7 @@ def xsd_check():
         xsd_note = "XSD not checked: template outside a dump"
         return
 
-    # Точная версия — ошибки; ближайшая более новая — предупреждения; только старше — пропуск
+
     cands = sorted((d for d in os.listdir(xsd_root)
                     if re.match(r'^\d+\.\d+$', d) and os.path.isdir(os.path.join(xsd_root, d))
                     and format_rank(d) >= format_rank(ver)), key=format_rank)
@@ -1327,7 +1325,7 @@ def xsd_check():
     try:
         try:
             schema = _xsd_build_schema(os.path.join(xsd_root, use_ver), tmp)
-            # Модель — после компиляции, как в PS-мастере: битый .xsd даёт предупреждение, а не трейсбэк
+
             model = xsd_model(os.path.join(xsd_root, use_ver))
         except Exception as ex:
             report_warn(f"XSD: schemas in '{os.path.join(xsd_root, use_ver)}' do not compile — not checked: {ex}")
@@ -1345,12 +1343,12 @@ def xsd_check():
         info = _xsd_elem_info(el)
         if xsd_platform_noise(info):
             continue
-        # Недопустимое булево значение уже сообщила собственная проверка значений (раздел 17)
+
         if info["elem"] == "value" and info["xsiNs"] == XS_NS and info["xsiLocal"] == "boolean":
             continue
         found += 1
         hint = None
-        # «Лишний/не на месте» у libxml2 — «This element is not expected» (текст не локализуется)
+
         if el is not None and "This element is not expected" in err.message:
             ancestors = [_xsd_ancestor(a) for a in reversed(list(el.iterancestors()))]
             preceding = [etree.QName(x).localname for x in reversed(list(el.itersiblings(preceding=True)))
@@ -1372,7 +1370,7 @@ if stopped:
     finalize()
     sys.exit(1)
 
-# ── Final output ──────────────────────────────────────────────
+
 
 finalize()
 

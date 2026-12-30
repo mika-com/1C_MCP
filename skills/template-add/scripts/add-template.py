@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# template-add v1.27 — Add template to 1C object (+write_xml_file/write_utf8_bom: общий эталон записи)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
+
+
 
 import argparse
 import json
@@ -11,8 +11,8 @@ import uuid
 
 from lxml import etree
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -20,7 +20,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -36,12 +36,12 @@ def ci_parse_args(parser, argv=None):
 NSMAP = {"md": "http://v8.1c.ru/8.3/MDClasses"}
 
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -107,7 +107,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -243,15 +243,15 @@ def _finalize_xml_bytes(xml_bytes, style):
     xml_bytes = xml_bytes.replace(
         b"<?xml version='1.0' encoding='UTF-8'?>",
         b'<?xml version="1.0" encoding="' + enc_decl.encode("ascii") + b'"?>')
-    # Канонизировать переносы к LF (убирает &#13; от \r в tail'ах)
+
     xml_bytes = (xml_bytes.replace(b"&#13;\n", b"\n").replace(b"&#13;", b"")
                  .replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-    # Финальный перенос — как в оригинале (новый файл → нет, канон #57)
+
     want_final_nl = style["final_nl"] if style else False
     xml_bytes = xml_bytes.rstrip(b"\n")
     if want_final_nl:
         xml_bytes += b"\n"
-    # EOL — как в оригинале (новый файл → CRLF, канон #57)
+
     if (style["crlf"] if style else True):
         xml_bytes = xml_bytes.replace(b"\n", b"\r\n")
     return xml_bytes
@@ -269,8 +269,8 @@ def save_xml_with_bom(tree, path):
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -310,8 +310,8 @@ def write_xml_file(path, content):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -365,7 +365,7 @@ def main():
     tmpl = TYPE_MAP[template_type]
 
 
-    # --- Checks ---
+
 
     object_type_folders = [
         "Reports", "DataProcessors", "Documents", "Catalogs",
@@ -404,9 +404,9 @@ def main():
         print("Ожидается код вида ru, en (буквы, цифры, дефис, подчёркивание; имена устройств Windows недопустимы)", file=sys.stderr)
         sys.exit(1)
 
-    # Существующий HTML-макет — не всегда повод отказать: в один макет платформа кладёт
-    # несколько языков (<Page> на каждый, страницы рядом), и повторный вызов с другим -Lang
-    # добавляет страницу. Для остальных типов поведение прежнее — отказ.
+
+
+
     add_lang_mode = False
     if os.path.exists(template_meta_path):
         with open(template_meta_path, "r", encoding="utf-8-sig") as f:
@@ -426,8 +426,8 @@ def main():
 
     assert_edit_allowed(root_xml_path, "editable")
 
-    # Версию берём прежде всего из корня самого объекта — он её несёт всегда, а у автономной
-    # внешней обработки/отчёта подниматься к Configuration.xml просто некуда.
+
+
     format_version = None
     with open(root_xml_path, "r", encoding="utf-8-sig") as f:
         obj_head = f.read(2000)
@@ -437,8 +437,8 @@ def main():
     if not format_version:
         format_version = detect_format_version(os.path.abspath(src_dir))
 
-    # Объявления пространств имён — одной переменной: место эмиссии её только подставляет.
-    # Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
     xmlns_decl = (
         'xmlns="http://v8.1c.ru/8.3/MDClasses"'
         ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -459,22 +459,22 @@ def main():
         ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
     )
 
-    # 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-    # Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-    # дописать в конец нельзя.
+
+
+
     if format_rank(format_version) >= 221:
         xmlns_decl = xmlns_decl.replace(
             ' xmlns:style=',
             ' xmlns:pal="http://v8.1c.ru/8.1/data/ui/colors/palette" xmlns:style=')
 
-    # --- Create directories ---
+
 
     template_ext_dir = os.path.join(templates_dir, template_name, "Ext")
     os.makedirs(template_ext_dir, exist_ok=True)
 
-    # Скелет HTML-страницы макета — в том же виде, в каком его пишет редактор платформы
-    # (одной строкой, парный </meta>): первое сохранение в Конфигураторе даст минимальный
-    # дифф. Нужен в двух местах (новый макет и добавление языка) — поэтому одной переменной.
+
+
+
     html_skeleton = (
         '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">'
         '<html><head>'
@@ -483,10 +483,10 @@ def main():
         '</body></html>'
     )
 
-    # --- 1a. Добавление страницы на другом языке в существующий HTML-макет ---
-    # Метаданные макета и ChildObjects здесь НЕ трогаем: и то и другое уже на месте,
-    # перезапись сменила бы UUID. Язык, не объявленный в Languages/ конфигурации, платформа
-    # принимает и возвращает при выгрузке (проверено на 8.3.27) — состав языков не проверяем.
+
+
+
+
     if add_lang_mode:
         desc_path = os.path.join(template_ext_dir, "Template.xml")
         page_dir = os.path.join(template_ext_dir, "Template")
@@ -494,29 +494,29 @@ def main():
         langs = []
         desc_version = format_version
 
-        # Сначала РАЗБОР состояния, и только в самом конце запись: иначе отказ на полпути
-        # оставляет макет разобранным (страница есть, дескриптора нет) — а такую раскладку
-        # платформа снова молча игнорирует.
+
+
+
         legacy_pending = False
         page_path = os.path.join(page_dir, f"{lang}.html")
 
         if os.path.exists(desc_path):
             with open(desc_path, "r", encoding="utf-8-sig") as f:
                 desc_text = f.read()
-            # Версию берём из самого дескриптора: правка чужой выгрузки не должна менять формат.
+
             m_dv = re.search(r'<Help[^>]+version="(\d+\.\d+)"', desc_text)
             if m_dv:
                 desc_version = m_dv.group(1)
             langs = re.findall(r"<Page>([^<]+)</Page>", desc_text)
-            # Полумигрированное дерево: дескриптор уже есть, а старый Ext/Template.html остался рядом.
-            # Платформа его игнорирует, поэтому текст в нём пропадёт незаметно — говорим вслух.
+
+
             if os.path.exists(legacy_page_path):
                 print("[WARN] Рядом лежит старый Ext/Template.html — платформа его игнорирует.")
                 print("       Перенесите нужное в Template/<язык>.html и удалите его.")
         elif os.path.exists(legacy_page_path):
-            # Раскладка до v1.24 — одиночный Ext/Template.html, который платформа молча игнорирует.
-            # Языка у него нет, но создать его могла только версия навыка без параметра -Lang,
-            # то есть это страница на языке по умолчанию.
+
+
+
             if os.path.exists(os.path.join(page_dir, "ru.html")):
                 print("Макет разобран: есть и старый Ext/Template.html, и Template/ru.html — что из них актуально, решать не навыку.", file=sys.stderr)
                 print("Оставьте один файл и повторите.", file=sys.stderr)
@@ -524,22 +524,22 @@ def main():
             legacy_pending = True
             langs = ["ru"]
 
-        # Файл страницы НИКОГДА не перезаписываем: в нём может лежать текст макета.
-        # Ошибка — только когда добавлять нечего: язык уже в дескрипторе И страница на диске.
-        # Сравнение без учёта регистра — зеркало -contains в PS, который регистр не различает.
+
+
+
         lang_known = lang.lower() in [x.lower() for x in langs]
-        # Существование страницы — тоже без учёта регистра: os.path.exists на Linux различает
-        # регистр, а PS -contains и Test-Path на Windows — нет, и порты разошлись бы на -Lang RU.
+
+
         page_exists = False
         if os.path.isdir(page_dir):
             want = f"{lang}.html".lower()
             page_exists = any(f.lower() == want for f in os.listdir(page_dir))
-        # При миграции проверять нечего: langs там задан нами же, а страница появится переносом.
+
         if lang_known and page_exists and not legacy_pending:
             print(f"Страница макета на языке '{lang}' уже существует: {page_path}", file=sys.stderr)
             sys.exit(1)
 
-        # Порядок страниц — по коду языка (в выгрузке ERP так во всех 54 двуязычных макетах).
+
         if not lang_known:
             langs = langs + [lang]
         langs = sorted(langs)
@@ -555,7 +555,7 @@ def main():
             '</Help>'
         )
 
-        # --- запись ---
+
         os.makedirs(page_dir, exist_ok=True)
         if legacy_pending:
             os.replace(legacy_page_path, os.path.join(page_dir, "ru.html"))
@@ -563,7 +563,7 @@ def main():
             print("       Страница считана как ru и перенесена в Template/ru.html.")
         write_xml_file(desc_path, desc_xml)
         if os.path.exists(page_path):
-            # При миграции про сохранённое содержимое уже сказано выше — не повторяемся.
+
             if not legacy_pending:
                 print(f"[WARN] Страница {lang}.html уже лежала на диске — содержимое сохранено, дописан только <Page>.")
         else:
@@ -574,7 +574,7 @@ def main():
         print(f"     Дескриптор: {desc_path}")
         sys.exit(0)
 
-    # --- 1. Template metadata (Templates/<TemplateName>.xml) ---
+
 
     template_uuid = str(uuid.uuid4())
 
@@ -599,18 +599,18 @@ def main():
 
     write_xml_file(template_meta_path, template_meta_xml)
 
-    # --- 2. Template content (Templates/<TemplateName>/Ext/Template.<ext>) ---
+
 
     template_file_path = os.path.join(template_ext_dir, f"Template{tmpl['Ext']}")
-    # Куда класть текст макета. Совпадает с template_file_path у всех типов, кроме HTML:
-    # там содержимое живёт в отдельной странице, а Template.xml — только дескриптор.
+
+
     template_body_path = template_file_path
 
     if template_type == "HTML":
-        # HTML-макет платформа хранит парой, как справку: дескриптор Ext/Template.xml
-        # со списком страниц и сама страница Ext/Template/<язык>.html (картинки —
-        # рядом в _files/). Одиночный Ext/Template.html платформа молча игнорирует:
-        # загрузка проходит без ошибок, а макет в базе пустой.
+
+
+
+
         page_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<Help xmlns="http://v8.1c.ru/8.3/xcf/extrnprops"'
@@ -626,18 +626,18 @@ def main():
         os.makedirs(page_dir, exist_ok=True)
         template_body_path = os.path.join(page_dir, f"{lang}.html")
 
-        # Шапка — в том же виде, в каком её пишет редактор платформы (одной строкой,
-        # парный </meta>): первое сохранение в Конфигураторе даст минимальный дифф.
-        # Страница — с LF: платформа хранит HTML именно так.
+
+
+
         write_utf8_bom(template_body_path, html_skeleton)
 
     elif template_type == "Text":
         write_utf8_bom(template_file_path, "")
 
     elif template_type == "SpreadsheetDocument":
-        # Пустой макет — самозакрывающимся корнем: пустых пар платформа не пишет
-        # ни в одной форме (0 на 65 040 XML выгрузки acc_8.3.27, включая разнесённые
-        # по строкам). Для XML `<A/>` и `<A></A>` тождественны по спецификации.
+
+
+
         content = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<SpreadsheetDocument xmlns="http://v8.1c.ru/spreadsheet/document"'
@@ -649,7 +649,7 @@ def main():
 
     elif template_type == "BinaryData":
         with open(template_file_path, "wb") as f:
-            pass  # empty file
+            pass
 
     elif template_type == "DataCompositionSchema":
         content = (
@@ -670,7 +670,7 @@ def main():
         )
         write_xml_file(template_file_path, content)
 
-    # --- 3. Modify root XML ---
+
 
     root_xml_full = os.path.abspath(root_xml_path)
     parser_xml = etree.XMLParser(remove_blank_text=False)
@@ -683,36 +683,36 @@ def main():
         print(f"Не найден элемент ChildObjects в {root_xml_path}", file=sys.stderr)
         sys.exit(1)
 
-    # Add <Template> to end of ChildObjects — idempotent (do not duplicate already-registered template)
+
     already_registered = child_objects.find(f"md:Template[.='{template_name}']", NSMAP) is not None
 
     if not already_registered:
         template_elem = etree.SubElement(child_objects, f"{{{ns}}}Template")
         template_elem.text = template_name
-        # Remove auto-appended element to reinsert with proper whitespace
+
         child_objects.remove(template_elem)
 
         children = list(child_objects)
         if len(children) == 0 and (child_objects.text is None or child_objects.text.strip() == ""):
-            # Empty ChildObjects (self-closing)
+
             child_objects.text = "\n\t\t\t"
             child_objects.append(template_elem)
             template_elem.tail = "\n\t\t"
         else:
             if len(children) > 0:
                 last_child = children[-1]
-                # last_child.tail is the trailing whitespace before </ChildObjects>
+
                 old_tail = last_child.tail
                 last_child.tail = "\n\t\t\t"
                 child_objects.append(template_elem)
                 template_elem.tail = old_tail if old_tail else "\n\t\t"
             else:
-                # Has text content but no element children
+
                 child_objects.text = (child_objects.text or "") + "\n\t\t\t"
                 child_objects.append(template_elem)
                 template_elem.tail = "\n\t\t"
 
-    # --- 4. MainDataCompositionSchema (for ExternalReport / Report) ---
+
 
     main_dcs_updated = False
     if template_type == "DataCompositionSchema":
@@ -736,7 +736,7 @@ def main():
                     main_dcs.text = f"{object_type_name}.{obj_name}.Template.{template_name}"
                     main_dcs_updated = True
 
-    # Save with BOM
+
     save_xml_with_bom(tree, root_xml_full)
 
     print(f"[OK] Создан макет: {template_name} ({template_type})")

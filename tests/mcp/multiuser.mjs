@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Тесты многопользовательской безопасности (несколько пользователей RDP на одном сервере):
-// свои/чужие процессы, lock-файлы по пользователю, отбор целей в kill-bsl-ls.
-//   node tests/mcp/multiuser.mjs
+
+
+
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,7 @@ const ok = (c, n) => { if (c) { passed++; console.log(`  ok   ${n}`); } else { f
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 console.log('multi-user:');
 
-// владелец процесса
+
 ok(isOwnProcess(process.pid), 'свой процесс распознан как свой');
 if (process.platform !== 'win32' && process.getuid() !== 0) ok(!isOwnProcess(1), 'процесс другого пользователя (PID 1, root) — чужой');
 const me = currentOwner();
@@ -31,7 +31,7 @@ if (process.platform === 'win32') {
 }
 ok(!isOwnProcess(123, { owner: () => null, me }), 'нет данных о владельце — не трогаем');
 
-// lock-файлы
+
 const root = '/srv/1c/project';
 ok(lockPath(root, 'ivan') !== lockPath(root, 'petr'), 'один проект у двух пользователей — разные lock-файлы');
 ok(lockPath(root, 'ivan') === lockPath(root, 'ivan'), 'ключ стабилен');
@@ -39,11 +39,11 @@ delete process.env.BSL_LS_LOCK_DIR;
 const ld = lockDir();
 ok(process.platform === 'win32' ? /1c-opencode/.test(ld) : new RegExp(`${process.getuid()}|XDG|1c-bsl-ls`).test(ld), `каталог lock-файлов пользовательский (${ld})`);
 
-// singleton не гасит чужие / не наши процессы
+
 {
   const dir = mkdtempSync(join(tmpdir(), 'mu-'));
   process.env.BSL_LS_LOCK_DIR = join(dir, 'locks');
-  const victim = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });  // свой, но не BSL LS
+  const victim = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
   await sleep(300);
   const lf = lockPath(dir);
   mkdirSync(dirname(lf), { recursive: true });
@@ -59,7 +59,7 @@ ok(process.platform === 'win32' ? /1c-opencode/.test(ld) : new RegExp(`${process
   }
 }
 
-// отбор целей kill-bsl-ls
+
 {
   const list = [
     { pid: 10, own: true, cmd: 'C:\\Users\\ivan\\.config\\opencode\\tools\\bsl-language-server\\bsl-language-server.exe mcp' },

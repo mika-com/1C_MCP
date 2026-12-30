@@ -1,5 +1,3 @@
-# xdto-compile v1.16 — Build a 1C XDTO package from an XML Schema (XSD) (Python port) (+support-guard: общая реализация вместо урезанной)
-# Source: https://github.com/Nikolay-Shirokov/cc-1c-skills
 import argparse
 import json
 import os
@@ -10,8 +8,8 @@ import xml.etree.ElementTree as ET
 
 from lxml import etree
 
-# Эти пространства имён предоставляет сама платформа — пакетов в конфигурации
-# для них нет и быть не должно (выведено по корпусу)
+
+
 PLATFORM_NS = {
     "http://v8.1c.ru/8.1/data/core",
     "http://v8.1c.ru/8.1/data/enterprise",
@@ -25,8 +23,8 @@ PLATFORM_NS = {
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-# Регистронезависимый ввод — паритет с PS1: в PowerShell имена параметров и [ValidateSet]
-# регистр не различают, в argparse совпадение точное.
+
+
 def ci_parse_args(parser, argv=None):
     """parse_args по правилам PS: имена параметров и значения choices регистронезависимы."""
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -34,7 +32,7 @@ def ci_parse_args(parser, argv=None):
     for i, tok in enumerate(argv):
         if tok.startswith('-') and tok.lower() in names:
             argv[i] = names[tok.lower()]
-    # choices — зеркало [ValidateSet]; канонизируем ДО разбора, иначе argparse отвергнет регистр
+
     choice_map = {}
     for a in parser._actions:
         if a.choices:
@@ -79,12 +77,12 @@ def _parse_xml(source, from_string=False):
         p = etree.XMLParser(recover=True)
         return (etree.fromstring(source, p) if from_string else etree.parse(source, p))
 
-# ============================================================
-# Support guard (Ext/ParentConfigurations.bin) — see docs/1c-support-state-spec.md
-# Blocks edits of vendor objects "на замке" / read-only configs. Trigger = bin
-# present; reaction from .v8-project.json editingAllowedCheck (deny|warn|off,
-# default deny). Never throws (except sys.exit on deny) — errors degrade to allow.
-# ============================================================
+
+
+
+
+
+
 
 def _sg_root_uuid(xml_path):
     if not os.path.isfile(xml_path):
@@ -150,7 +148,7 @@ def _sg_get_edit_mode(cfg_dir):
 def assert_edit_allowed(target_path, require):
     try:
         rp = os.path.abspath(target_path)
-        # Autonomous external object (EPF/ERF): never part of a config on support (issue #39).
+
         if _sg_is_external_root(rp):
             return
         elem_uuid = _sg_root_uuid(rp)
@@ -257,8 +255,8 @@ def assert_edit_allowed(target_path, require):
 
 def detect_format_version(d):
     while d:
-        # Автономная внешняя обработка/отчёт: своего Configuration.xml у неё нет, версию несёт
-        # корень самой обработки. Без этого форма и макет внутри обработки 2.21 писались бы 2.17.
+
+
         ext_path = d + ".xml"
         if os.path.isfile(ext_path):
             with open(ext_path, "r", encoding="utf-8-sig") as f:
@@ -287,7 +285,7 @@ def format_rank(ver):
     return int(m.group(1)) * 100 + int(m.group(2)) if m else 0
 
 
-# ── load the schema ──────────────────────────────────────────
+
 
 if args.Xsd:
     xsd_bytes = args.Xsd.encode("utf-8")
@@ -305,7 +303,7 @@ else:
 
 try:
     schema = _parse_xml(xsd_bytes, from_string=True)
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     print(f"Не удалось разобрать XSD: {e}", file=sys.stderr)
     sys.exit(1)
 
@@ -320,7 +318,7 @@ if local(schema) != "schema" or etree.QName(schema).namespace != XS_NS:
 
 target_ns = schema.get("targetNamespace") or ""
 
-# ── emit-tree primitives ─────────────────────────────────────
+
 
 
 class Node:
@@ -328,7 +326,7 @@ class Node:
 
     def __init__(self, tag):
         self.tag = tag
-        self.attrs = []       # список dict: name, value | (ns, local) | list
+        self.attrs = []
         self.children = []
         self.text = None
         self.prefix = None
@@ -353,8 +351,8 @@ def add_qlist_attr(node, name, pairs, clark):
     node.attrs.append({"name": name, "list": pairs, "clark": clark})
 
 
-# Канонический порядок атрибутов — топологическая сортировка по корпусу 8.3.24
-# (acc + erp, 760 пакетов), см. docs/1c-xdto-spec.md.
+
+
 ATTR_ORDER = {
     "package": ["targetNamespace", "elementFormQualified", "attributeFormQualified"],
     "import": ["namespace"],
@@ -395,7 +393,7 @@ def esc_text(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-# ── serializer with the dNpM prefix scheme ───────────────────
+
 
 out = []
 
@@ -404,9 +402,9 @@ def serialize_node(node, depth, inherited):
     indent = "\t" * (depth - 1)
     attrs_sorted = sort_attrs(node)
 
-    # Объявляем здесь только те ns, которых ещё нет в области видимости:
-    # сериализатор платформы объявляет префикс на первом нуждающемся узле,
-    # а потомки переиспользуют — отсюда d2p1 у property внутри objectType.
+
+
+
     local_ns = []
 
     def need_prefix(ns):
@@ -419,7 +417,7 @@ def serialize_node(node, depth, inherited):
 
     for a in attrs_sorted:
         if "list" in a:
-            # Нотация Кларка несёт ns в значении и префикса не требует
+
             if not a["clark"]:
                 for p in a["list"]:
                     need_prefix(p[0])
@@ -435,7 +433,7 @@ def serialize_node(node, depth, inherited):
     prefix_of = dict(inherited)
     ns_decls = ""
     for i, ns in enumerate(local_ns):
-        # Осмысленный префикс из исходника (зеркало xdto:prefix) имеет приоритет
+
         px = node.prefix if (i == 0 and node.prefix) else f"d{depth}p{i + 1}"
         prefix_of[ns] = px
         ns_decls += f' xmlns:{px}="{esc(ns)}"'
@@ -466,7 +464,7 @@ def serialize_node(node, depth, inherited):
     tag_name = f"{prefix_of[XDTO_NS]}:{node.tag}" if has_qualified else node.tag
 
     has_children = bool(node.children)
-    # Пустое значение пишется самозакрывающимся тегом: <enumeration/>
+
     has_text = node.text is not None and node.text != ""
 
     if not has_children and not has_text:
@@ -481,10 +479,10 @@ def serialize_node(node, depth, inherited):
     out.append(f"{indent}</{tag_name}>\r\n")
 
 
-# ── XSD reading helpers ──────────────────────────────────────
 
-# Предупреждения о том, что XSD выражает, а модель XDTO — нет. Молча ронять
-# такие конструкции нельзя: пакет соберётся, а половина свойств исчезнет.
+
+
+
 warnings_list = []
 
 
@@ -498,8 +496,8 @@ ATTR_GROUPS = {}
 
 
 def MA(el, name):
-    # xdto: mirror attribute — литеральное значение для Package.bin.
-    # Ищем по namespace, а не по строке префикса.
+
+
     return el.get(f"{{{XDTO_NS}}}{name}")
 
 
@@ -521,7 +519,7 @@ def split_qname(el, qname):
         ns = el.nsmap.get(parts[0])
         loc = parts[1]
     else:
-        # Прощающий ввод: голое имя типа — тип целевого пространства имён
+
         ns = el.nsmap.get(None) or target_ns
         loc = parts[0]
     return (ns, loc)
@@ -537,7 +535,7 @@ FACETS = ["length", "minLength", "maxLength", "totalDigits", "fractionDigits",
           "minInclusive", "maxInclusive", "minExclusive", "maxExclusive", "whiteSpace"]
 
 
-# ── simpleType -> valueType / typeDef(ValueType) ─────────────
+
 
 def fill_simple_type(node, st):
     restriction = xfirst(st, "restriction")
@@ -555,13 +553,13 @@ def fill_simple_type(node, st):
         mv = MA(union, "variety")
         set_attr_value(node, "variety", mv if mv is not None else "Union")
         members = split_qname_list(union, union.get("memberTypes"))
-        # По умолчанию нотация Кларка — так записано 125 из 135 memberTypes корпуса
+
         use_clark = MA(union, "memberTypesForm") != "prefixed"
         if members:
             add_qlist_attr(node, "memberTypes", members, use_clark)
         node.declare_ns = MA(union, "declareNs")
         for anon in xchildren(union, "simpleType"):
-            # typeDef в контексте простого типа xsi:type не несёт (40 узлов корпуса)
+
             td = Node("typeDef")
             fill_simple_type(td, anon)
             node.children.append(td)
@@ -573,7 +571,7 @@ def fill_simple_type(node, st):
         mv = MA(restriction, "variety")
         if mv is not None:
             add_attr(node, "variety", mv)
-        # Анонимный базовый тип внутри xs:restriction — typeDef без xsi:type
+
         anon_base = xfirst(restriction, "simpleType")
         if anon_base is not None:
             td = Node("typeDef")
@@ -634,7 +632,7 @@ def reorder_properties(node, names):
     node.children = ordered + others
 
 
-# ── element / attribute -> property ──────────────────────────
+
 
 def build_property(el, is_attribute):
     p = Node("property")
@@ -667,8 +665,8 @@ def build_property(el, is_attribute):
             add_attr(p, "upperBound", "-1" if max_occ == "unbounded" else max_occ)
         add_attr(p, "nillable", el.get("nillable"))
 
-    # XSD-шный fixed="V" несёт значение, в модели это fixed="true" + default="V".
-    # Прощающий ввод: модельная форма через зеркало xdto:fixed тоже принимается.
+
+
     m_fixed = MA(el, "fixed")
     if m_fixed is not None:
         add_attr(p, "fixed", m_fixed)
@@ -708,7 +706,7 @@ def build_property(el, is_attribute):
     return p
 
 
-# ── complexType -> objectType / typeDef(ObjectType) ──────────
+
 
 def resolve_group(el, kind):
     ref = el.get("ref")
@@ -721,8 +719,8 @@ def resolve_group(el, kind):
     return m.get(q[1])
 
 
-# Модель XDTO знает только плоский список свойств: вложенные частицы уплощаются.
-# Каждое уплощение — предупреждение, потому что меняется смысл схемы.
+
+
 def collect_particle(particle, elem_list, open_flag, type_name, depth, optionalize=False):
     if depth > 20:
         return
@@ -732,8 +730,8 @@ def collect_particle(particle, elem_list, open_flag, type_name, depth, optionali
         ln = local(c)
         if ln == "element":
             prop = build_property(c, False)
-            # Ветка уплощённого xs:choice обязана стать необязательной: иначе
-            # «одно из двух» превращается в «оба сразу», и тип нельзя заполнить
+
+
             if optionalize:
                 set_attr_value(prop, "lowerBound", "0")
             elem_list.append(prop)
@@ -809,7 +807,7 @@ def fill_complex_type(node, ct):
                 add_qattr(node, "base", b[0], b[1])
             body = ext
 
-    # xs:simpleContent -> свойство "Text", хранящее значение самого элемента
+
     simple = xfirst(ct, "simpleContent")
     if simple is not None:
         ext = xfirst(simple, "extension")
@@ -827,7 +825,7 @@ def fill_complex_type(node, ct):
             add_attr(tp, "nillable", MA(ext, "textnillable"))
             add_attr(tp, "form", "Text")
             node.children.append(tp)
-            # xs:simpleContent не отменяет флаги самого xs:complexType
+
             set_type_flags(node, ct, False, None)
             return
 
@@ -838,14 +836,14 @@ def fill_complex_type(node, ct):
     particle = seq if seq is not None else (cho if cho is not None else (all_ if all_ is not None else grp))
     open_flag = [False]
 
-    # Порядок в XDTO: сначала form="Attribute", потом остальные (96.5% типов корпуса)
+
     elem_props = []
     type_name = ct.get("name") or "(анонимный тип)"
     if particle is not None:
         if all_ is not None:
             warn(type_name + " : xs:all трактуется как последовательность")
         if grp is not None and seq is None and cho is None and all_ is None:
-            # Корневая частица задана ссылкой на группу — раскрываем её содержимое
+
             g = resolve_group(grp, "group")
             if g is not None:
                 for gc in g:
@@ -859,7 +857,7 @@ def fill_complex_type(node, ct):
     is_open = open_flag[0]
     for a in xchildren(body, "attribute"):
         node.children.append(build_property(a, True))
-    # xs:attributeGroup раскрываем по ссылке
+
     for ag in xchildren(body, "attributeGroup"):
         g = resolve_group(ag, "attributeGroup")
         if g is not None:
@@ -878,7 +876,7 @@ def fill_complex_type(node, ct):
     set_type_flags(node, ct, is_open, cho)
 
 
-# ── build the package tree ───────────────────────────────────
+
 
 pkg_node = Node("package")
 add_attr(pkg_node, "targetNamespace", target_ns)
@@ -916,7 +914,7 @@ if ann is not None:
                 elif ln == "synonym":
                     meta_synonym.append({"Lang": f.get("lang") or "", "Content": f.text or ""})
 
-# Реестр глобальных групп — нужен до обхода, чтобы раскрывать ссылки
+
 for node in schema:
     if not isinstance(node.tag, str) or etree.QName(node).namespace != XS_NS:
         continue
@@ -926,7 +924,7 @@ for node in schema:
     if local(node) == "attributeGroup" and nm:
         ATTR_GROUPS[nm] = node
 
-# Конструкции XSD, которым в модели XDTO нет соответствия
+
 for sg in schema.iter():
     if isinstance(sg.tag, str) and local(sg) == "element" and sg.get("substitutionGroup"):
         warn("Подстановочные группы (substitutionGroup) не поддерживаются моделью XDTO — объявление "
@@ -965,12 +963,12 @@ for node in schema:
         fill_complex_type(n, node)
         pkg_node.children.append(n)
 
-# ── serialize Package.bin ────────────────────────────────────
 
-# Модель XDTO требует строгой последовательности элементов верхнего уровня:
-# import → property → valueType → objectType. Порядок объявлений в XSD произвольный,
-# поэтому пересортировываем — иначе платформа отвергает пакет с «Ошибка преобразования
-# данных XDTO». Все 760 пакетов корпуса этому порядку удовлетворяют.
+
+
+
+
+
 TOP_ORDER = ["import", "property", "valueType", "objectType"]
 pkg_node.children = (
     [c for t in TOP_ORDER for c in pkg_node.children if c.tag == t]
@@ -985,7 +983,7 @@ out.append("</package>")
 
 bin_text = "".join(out)
 
-# ── resolve the package name ─────────────────────────────────
+
 
 name = args.Name or meta_name or default_name
 name = re.sub(r"[^\wЀ-ӿ]", "_", name, flags=re.UNICODE)
@@ -996,8 +994,8 @@ assert_edit_allowed(args.OutputDir, "editable")
 
 format_version = detect_format_version(os.path.abspath(args.OutputDir))
 
-# Объявления пространств имён — одной переменной: место эмиссии её только подставляет.
-# Правки шапки (как xmlns:pal в формате 2.21) делаются здесь, в одном месте.
+
+
 xmlns_decl = (
     'xmlns="http://v8.1c.ru/8.3/MDClasses"'
     ' xmlns:app="http://v8.1c.ru/8.2/managed-application/core"'
@@ -1018,9 +1016,9 @@ xmlns_decl = (
     ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 )
 
-# 2.21 (8.5) добавила в шапку пространство палитры — ради <Color> у значений перечисления.
-# Вставляем НА МЕСТО (после lf, перед style): платформа держит объявления по алфавиту,
-# дописать в конец нельзя.
+
+
+
 if format_rank(format_version) >= 221:
     xmlns_decl = xmlns_decl.replace(
         ' xmlns:style=',
@@ -1040,7 +1038,7 @@ os.makedirs(ext_dir, exist_ok=True)
 with open(bin_file, "wb") as f:
     f.write(b"\xef\xbb\xbf" + bin_text.encode("utf-8"))
 
-# ── metadata object file ─────────────────────────────────────
+
 
 if not args.Synonym and meta_synonym:
     syn_items = meta_synonym
@@ -1073,9 +1071,9 @@ md_lines += ["\t\t</Properties>", "\t</XDTOPackage>", "</MetaDataObject>"]
 with open(md_file, "wb") as f:
     f.write(b"\xef\xbb\xbf" + "\r\n".join(md_lines).encode("utf-8"))
 
-# ── register in Configuration.xml ────────────────────────────
 
-# Ранняя диагностика: отказ платформы при db-update дешевле поймать на сборке
+
+
 xdto_root_dir = os.path.join(args.OutputDir, "XDTOPackages")
 declared_imports = [a["value"] for c in pkg_node.children if c.tag == "import"
                     for a in c.attrs if a["name"] == "namespace"]
@@ -1087,7 +1085,7 @@ if declared_imports and os.path.isdir(xdto_root_dir):
             continue
         try:
             known_ns.add(_parse_xml(ob).getroot().get("targetNamespace"))
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     for imp in declared_imports:
         if imp not in known_ns and imp not in PLATFORM_NS:
@@ -1095,13 +1093,13 @@ if declared_imports and os.path.isdir(xdto_root_dir):
                  "Платформа отвергнет пакет при обновлении — соберите зависимость первой")
 
 def esc_xml_text(s):
-    # Эскейп ТЕКСТА элемента: только & < > (кавычки в тексте 1С держит raw).
+
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
 def write_utf8_bom(path, content):
-    # newline='' — без трансляции: иначе текстовый режим Python дал бы CRLF на Windows
-    # и LF на macOS, то есть вывод навыка зависел бы от ОС.
+
+
     with open(path, 'w', encoding='utf-8-sig', newline='') as f:
         f.write(content)
 
@@ -1182,10 +1180,10 @@ def compare_metadata_names(a, b):
     return 0
 
 
-# Канонический порядок видов в <ChildObjects> — эталон в docs/1c-configuration-spec.md,
-# таблица «Порядок типов в ChildObjects». Нужен, чтобы новая группа вида вставала на своё
-# место: иначе платформа переставит её при первой же выгрузке и даст диф на ровном месте.
-# Реестр карт: tests/skills/check-type-maps.mjs.
+
+
+
+
 CHILD_OBJECT_TYPES = [
     'Language', 'Subsystem', 'StyleItem', 'Style',
     'CommonPicture', 'SessionParameter', 'Role', 'CommonTemplate',
@@ -1212,25 +1210,25 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     if not os.path.isfile(parent_xml_path):
         return 'no-config'
 
-    # Read raw content, preserving BOM/EOL byte-for-byte (newline='' => no translation)
+
     with open(parent_xml_path, 'r', encoding='utf-8-sig', newline='') as f:
         config_content = f.read()
 
     ns = 'http://v8.1c.ru/8.3/MDClasses'
-    # ET is used ONLY read-only here: to locate ChildObjects and detect a duplicate.
-    # We deliberately do NOT re-serialize Configuration.xml with ElementTree.write():
-    # it drops every xmlns declaration used only inside attribute VALUES (e.g.
-    # xsi:type="app:ApplicationUsePurpose" in UsePurposes) because ET never sees such
-    # prefixes in element/attribute names. The dropped declaration makes XDTO read the
-    # value as anyType and Designer refuses to load the file (issue #38). Registration is
-    # therefore done by raw-text insertion, preserving BOM, EOL and all namespaces
-    # byte-for-byte (same approach as subsystem-compile).
+
+
+
+
+
+
+
+
     tree = ET.parse(parent_xml_path)
     root = tree.getroot()
 
     child_objects = root.find(f'{{{ns}}}{parent_tag}/{{{ns}}}ChildObjects')
     if child_objects is None:
-        # Try direct path
+
         parent_elem = root.find(f'{{{ns}}}{parent_tag}')
         if parent_elem is not None:
             child_objects = parent_elem.find(f'{{{ns}}}ChildObjects')
@@ -1247,7 +1245,7 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
 
     block = re.search(r'<ChildObjects\s*>.*?</ChildObjects>', config_content, re.S)
     if block is None:
-        # Empty self-closing <ChildObjects/> => open it with the first entry.
+
         empty = re.search(r'<ChildObjects\s*/>', config_content)
         if empty is None:
             return 'no-childobj'
@@ -1256,8 +1254,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
         write_utf8_bom(parent_xml_path, new_content)
         return 'added'
 
-    # byName: перед первым объектом того же вида, чьё имя больше нового.
-    # Виды с осмысленным порядком в дереве пропускаем — см. is_order_sensitive_type.
+
+
     if (not is_order_sensitive_type(child_tag)
             and get_new_object_position(os.path.dirname(os.path.abspath(parent_xml_path))) == 'byName'):
         line_rx = re.compile(rf'(?m)^([ \t]*)<{child_tag}>([^<]*)</{child_tag}>')
@@ -1272,15 +1270,15 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
     close_same = f'</{child_tag}>'
     last_same = config_content.rfind(close_same, block.start(), block.end())
     if last_same != -1:
-        # After the last element of the same type (keeps them grouped).
+
         insert_at = last_same + len(close_same)
         new_content = (config_content[:insert_at]
                        + f'{eol}\t\t\t{entry}'
                        + config_content[insert_at:])
     else:
-        # Группы своего вида ещё нет: ставим её в канонический порядок видов — перед первой
-        # группой вида старше по CHILD_OBJECT_TYPES. Дописать в конец блока нельзя: платформа
-        # переставит группу при первой же выгрузке и даст диф на ровном месте.
+
+
+
         anchor = None
         if child_tag in CHILD_OBJECT_TYPES:
             own_idx = CHILD_OBJECT_TYPES.index(child_tag)
@@ -1295,8 +1293,8 @@ def register_in_childobjects(parent_xml_path, parent_tag, child_tag, child_name)
                            + f'{anchor.group(1)}{entry}{eol}'
                            + config_content[anchor.start():])
         else:
-            # Видов старше в файле нет — новая строка перед </ChildObjects>,
-            # отступ закрывающего тега переиспользуется.
+
+
             close_at = config_content.rfind('</ChildObjects>', block.start(), block.end())
             new_content = (config_content[:close_at]
                            + f'\t{entry}{eol}\t\t'

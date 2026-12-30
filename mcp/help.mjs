@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// help.mjs v1.0 — MCP-сервер «синтакс-помощник» (1c-help): поиск и описание типов, методов, свойств,
-// событий, конструкторов, операторов встроенного языка и языка запросов по справке УСТАНОВЛЕННОЙ платформы 1С
-// (shcntx_<lang>.hbk, shlang_<lang>.hbk, shquery_<lang>.hbk в каталоге bin). Справка 1С в репозиторий не входит.
-//
-// Где ищется платформа (первое найденное):
-//   1) V8_HELP_PATH — файл .hbk, каталог с .hbk или каталог bin платформы;
-//   2) v8path из .v8-project.json проекта (каталог bin или путь к 1cv8.exe/ibcmd.exe);
-//   3) самая новая установленная: %ProgramFiles%\1cv8\<версия>\bin, %ProgramFiles(x86)%\1cv8\…,
-//      %LOCALAPPDATA%\Programs\1cv8\…; Linux: /opt/1cv8/x86_64/<версия>, /opt/1cv8/<версия>, /opt/1C/v8.3/x86_64.
-// Язык справки — V8_HELP_LANG (ru по умолчанию; en → *_root.hbk).
-// Индекс (только оглавление: имена, вид, владелец, путь к странице) строится один раз в дочернем процессе
-// с таймаутом (HELP_BUILD_TIMEOUT_MS, 120 с) и кэшируется у пользователя: %LOCALAPPDATA%\1c-opencode\help-cache
-// (Windows) или $XDG_CACHE_HOME|~/.cache/1c-opencode/help-cache; ключ — версия платформы и язык.
-// Страницы читаются из .hbk по запросу. При завершении сервера дерево процессов сборки гасится.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
@@ -39,7 +39,7 @@ const GROUPS = { методы: 'method', methods: 'method', свойства: 'p
   events: 'event', конструкторы: 'ctor', constructors: 'ctor', значения: 'property', values: 'property' };
 const GLOBAL_RE = /^(глобальный контекст|global context)$/i;
 
-// ---------- платформа ----------
+
 
 const VER_RE = /(\d+\.\d+\.\d+\.\d+)/;
 export function compareVersions(a, b) {
@@ -109,7 +109,7 @@ export function installedPlatforms({ env = process.env, lang = 'ru', bases = ins
     const direct = dirWithHelp(base, lang);
     if (direct) found.push({ version: base.match(VER_RE)?.[1] || '', ...direct, source: 'установка' });
     let names = [];
-    try { names = readdirSync(base); } catch { /* */ }
+    try { names = readdirSync(base); } catch {   }
     for (const n of names) {
       if (!VER_RE.test(n)) continue;
       const hit = dirWithHelp(join(base, n), lang);
@@ -120,7 +120,7 @@ export function installedPlatforms({ env = process.env, lang = 'ru', bases = ins
   return found.filter((p) => !seen.has(p.dir) && seen.add(p.dir)).sort((a, b) => compareVersions(b.version, a.version));
 }
 
-// Выбор платформы: V8_HELP_PATH → .v8-project.json → самая новая установленная (или запрошенная версия).
+
 export function resolvePlatform({ root, version, lang = process.env.V8_HELP_LANG || 'ru', env = process.env, bases } = {}) {
   if (env.V8_HELP_PATH) {
     const hit = dirWithHelp(env.V8_HELP_PATH, lang);
@@ -142,7 +142,7 @@ export function resolvePlatform({ root, version, lang = process.env.V8_HELP_LANG
     'или v8path в .v8-project.json.', searched: installBases(env) };
 }
 
-// ---------- индекс ----------
+
 
 export function cacheDir(env = process.env) {
   if (env.HELP_CACHE_DIR) return env.HELP_CACHE_DIR;
@@ -157,7 +157,7 @@ export function cacheKey(platform) {
 
 function fileStamp(f) { const s = statSync(f); return { path: f, size: s.size, mtimeMs: Math.round(s.mtimeMs) }; }
 
-// Оглавление всех файлов → плоский список записей { ru, en, k, o, p, f, c }.
+
 export function buildIndex(files) {
   const meta = []; const entries = [];
   for (const [kind, file] of Object.entries(files)) {
@@ -176,7 +176,7 @@ export function buildIndex(files) {
     for (const n of nodes) {
       const grp = groupOf(n);
       const type = isType(n);
-      if (grp && !type) continue;           // «Методы»/«Свойства» — только группировка
+      if (grp && !type) continue;
       if (!n.path && !type) continue;
       let k = 'page';
       if (kind === 'lang') k = 'lang';
@@ -215,9 +215,9 @@ function indexValid(idx, files) {
   return idx.files.every((f) => { try { const s = fileStamp(f.path); return s.size === f.size && s.mtimeMs === f.mtimeMs; } catch { return false; } });
 }
 
-const loaded = new Map();     // путь кэша → индекс
-const building = new Map();   // путь кэша → Promise
-const builders = new Set();   // pid дочерних процессов сборки
+const loaded = new Map();
+const building = new Map();
+const builders = new Set();
 
 process.on('exit', () => { for (const pid of builders) killTree(pid); });
 
@@ -242,7 +242,7 @@ export async function ensureIndex(platform, { env = process.env } = {}) {
   const mem = loaded.get(file);
   if (mem && indexValid(mem, platform.files)) return { idx: mem, file };
   if (existsSync(file)) {
-    try { const idx = JSON.parse(readFileSync(file, 'utf8')); if (indexValid(idx, platform.files)) { loaded.set(file, idx); return { idx, file }; } } catch { /* пересоберём */ }
+    try { const idx = JSON.parse(readFileSync(file, 'utf8')); if (indexValid(idx, platform.files)) { loaded.set(file, idx); return { idx, file }; } } catch {   }
   }
   if (!building.has(file)) {
     mkdirSync(dirname(file), { recursive: true });
@@ -255,7 +255,7 @@ export async function ensureIndex(platform, { env = process.env } = {}) {
   return { idx, file };
 }
 
-// ---------- поиск ----------
+
 
 export const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\(\)/g, '').replace(/[\s_]+/g, '');
 
@@ -323,9 +323,9 @@ function line(idx, id) {
   return `- \`${ru}\`${en && en !== ru ? ` (${en})` : ''} — ${KIND_RU[e.k] || e.k}${glob}${e.c && e.k === 'type' ? ` · ${e.c}` : ''} [id ${id}]`;
 }
 
-// ---------- страницы ----------
 
-const storages = new Map();   // путь .hbk → { zip, files, lower }
+
+const storages = new Map();
 function storage(path) {
   let s = storages.get(path);
   if (!s) {
@@ -409,7 +409,7 @@ export function members(idx, typeName, { kind, limit = 300 } = {}) {
   return { typeId, list: list.slice(0, limit), total: list.length };
 }
 
-// ---------- MCP ----------
+
 
 const NAME_ARG = { type: 'string', description: 'Имя (рус. или англ.), можно «Тип.Метод»: «ТаблицаЗначений.Добавить», «СтрНайти», «ValueTable»' };
 const COMMON = {
@@ -440,7 +440,7 @@ export async function handleCall(name, a, ctx = { root: (r) => r || process.cwd(
   if (name === 'help_status' && a.refresh) {
     const f = join(cacheDir(env), cacheKey(platform));
     loaded.delete(f);
-    try { writeFileSync(f, '{}'); } catch { /* */ }
+    try { writeFileSync(f, '{}'); } catch {   }
   }
   const { idx, file } = await ensureIndex(platform, { env });
   switch (name) {
@@ -485,11 +485,11 @@ export async function handleCall(name, a, ctx = { root: (r) => r || process.cwd(
   }
 }
 
-// ---------- точка входа ----------
+
 
 if (process.argv[1] && resolve(process.argv[1]) === SELF) {
   if (process.argv[2] === '--build') {
-    // дочерний процесс сборки индекса
+
     const out = process.argv[3];
     const files = Object.fromEntries(process.argv.slice(4).map((s) => { const i = s.indexOf('='); return [s.slice(0, i), s.slice(i + 1)]; }));
     try {
@@ -503,7 +503,7 @@ if (process.argv[1] && resolve(process.argv[1]) === SELF) {
       process.exit(1);
     }
   } else {
-    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0)); // → 'exit' гасит сборку
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
     const { startServer } = await import('./lib/stdio-server.mjs');
     startServer({ name: '1c-help', version: agentVersion(), instructions: INSTRUCTIONS, tools: TOOLS, onCall: (name, a, ctx) => handleCall(name, a, ctx) });
   }
